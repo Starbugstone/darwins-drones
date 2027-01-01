@@ -17,12 +17,12 @@ The game plays back flights that the worker recorded: a group from training, or 
 
 - Watch the group in `Training` once the scene reads `Recorded flight · Gen`.
 - Choose `Compare flights` after a run, or `Compare` as soon as it is available.
-- Use the play button, `Playback position` and `Playback speed` below the cave.
+- Use the play button, `Playback position` and `Playback speed` below the cave. Tap a checkpoint, finish, impact or zero HP mark to seek to it. Arrow keys move up to 100 ms and stop at intervening marks.
 - Choose `Follow`, `Whole cave` or `Animated effects` on the cave. In a comparison, choose `Trails` or `Sensors` below it.
 - On a phone the cave has only `Whole cave`. The rest is in `Flight options`, beside the timeline. It holds `Group`, `Compare`, the cameras, the speed and the visible pilots too.
-- Look at the portrait in the corner of the cave for the reaction and HP.
+- Look at the portrait in the corner of the cave for the reaction and HP. [Display settings](display-and-credits.md) can hide HP.
 - Choose `Load latest replay` when a newer comparison arrives.
-- Sound is on from the first gesture. Choose `Sound` on the flight panel to turn it off. Open `Sound settings` beside it for the five volume sliders.
+- Sound is on from the first gesture. Choose `Sound` on the flight panel to turn it off. Open `Sound settings` beside it for the five volume sliders. On a phone use the header for sound and `Menu` for volumes.
 
 ## Driving it with game-verify
 
@@ -33,7 +33,7 @@ Preconditions: the baseline. Each drive trains its own bot first.
 - **Check readings and cameras.** Run `"$G" offline "$RUN" desktop`. Commands and HP match the worker's recording at three times, and `Follow`, `Whole cave`, `Trails` and `Sensors` each change the scene.
 - **Check the reaction.** The same drive compares the portrait at launch and at the end with the recorded ending and HP.
 - **Keep the open comparison.** The same drive seeks to 55% and lets training continue. The pair and position stay until `Load latest replay` is chosen.
-- **Watch with reduced motion.** Run `"$G" offline "$RUN" mobile`. Playback waits for `Lire le vol`.
+- **Watch with reduced motion.** Run `"$G" offline "$RUN" mobile`. Playback waits for `Lire le vol`. The touch check taps a timeline mark and checks the time, highlighted word and spoken value. Some flights have no marks.
 - **Check Pip and sound.** The desktop, mobile and fallback drives revisit both endings, compare HP around recorded impacts when present, and identify collision and ending sounds during group playback. Inspect `group-ending`, `compare-ending` and `sound-settings` in the journey screenshots. The `sound` report lists the cues heard and the number of different portrait frames at the natural ending.
 - **Proof.** Compare `comparison-start.png` with `comparison-playing.png` in `web-replay/`, then look at `desktop-pinned.png` and `desktop-compare-sensors.png`.
 
@@ -42,7 +42,7 @@ Preconditions: the baseline. Each drive trains its own bot first.
 - Recordings are not saved. After a reload, `Compare` is unavailable until the bot trains again. That is correct.
 - In generation 1 of a new bot both champions are the same pilot. A continued level compares with the champion it inherited, so its first generation can show two different pilots.
 - With group graphics off, a new comparison may arrive only when the level ends.
-- Moving the position slider pauses playback.
+- Moving the position slider pauses playback. Group playback ends with the first pilot and Compare ends with the solid-line champion, even if another pilot is still flying.
 - Seeking to the last frame shows the final expression. Play through the ending to see the motion. If the last tick includes a hit, Pip gasps before reacting to the outcome.
 - Training signs follow the selected reward settings. Compare is unscored. Older single-room saves can only show a drop in HP once a pose records it.
 - Sound is on unless the player turned it off, here or in the Workshop. That choice and the volume sliders are kept when local storage is available. The flight must be visible and playing to hear it.
