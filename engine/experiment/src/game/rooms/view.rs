@@ -1,8 +1,7 @@
-//! What the planner and replay need to draw a cave. The route stays out,
-//! it only exists for scoring.
+//! The level as seen in a replay. Only a builder example adds a suggested line.
 
 use super::{Difficulty, HazardKind, Kind, Level, MoverKind, Point};
-use crate::game::TICKS_PER_SECOND;
+use crate::game::{PlanRoute, TICKS_PER_SECOND};
 use serde::Serialize;
 
 // Widen before writing, so JavaScript reads back the exact game numbers.
@@ -10,6 +9,39 @@ type Wide = [f64; 2];
 
 fn wide(p: Point) -> Wide {
     p.map(f64::from)
+}
+
+/// Draw a fresh example without a session or any pilot draws. Accept only the
+/// builder's static room plans. The same checks as training reject positional
+/// records, explicit nulls, duplicate fields and incompatible lengths.
+pub fn preview_rooms(route_json: &str, cave_seed: u32) -> Result<String, String> {
+    #[derive(Serialize)]
+    struct Example {
+        #[serde(flatten)]
+        level: LevelView,
+        path: Vec<Wide>,
+    }
+
+    PlanRoute::check_shape(&serde_json::from_str(route_json).map_err(|e| e.to_string())?)?;
+    let route: PlanRoute = serde_json::from_str(route_json).map_err(|e| e.to_string())?;
+    let PlanRoute::Rooms(plan) = route else {
+        return Err("expected a room plan".into());
+    };
+    if !super::valid_plan("custom", &plan)
+        || !plan
+            .plan
+            .as_ref()
+            .is_some_and(|rooms| rooms.iter().all(|r| r.mover == MoverKind::None))
+    {
+        return Err("expected a custom plan without moving obstacles".into());
+    }
+    let level = Level::build("custom", &plan, cave_seed);
+    let path = super::guide::example_path(&level).ok_or("no line through this example")?;
+    serde_json::to_string(&Example {
+        level: level.view(),
+        path: path.into_iter().map(wide).collect(),
+    })
+    .map_err(|e| e.to_string())
 }
 
 #[derive(Debug, PartialEq, Serialize)]

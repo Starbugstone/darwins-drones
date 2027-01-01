@@ -11,7 +11,7 @@ pub(super) fn offset(a: Point, d: Point, t: f32) -> Point {
     [a[0] + d[0] * t, a[1] + d[1] * t]
 }
 
-pub(super) fn dot(a: Point, b: Point) -> f32 {
+pub(in crate::game) fn dot(a: Point, b: Point) -> f32 {
     a[0] * b[0] + a[1] * b[1]
 }
 

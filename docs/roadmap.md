@@ -25,6 +25,8 @@ The [account build](../frontend/verification/accounts/README.md) has English and
 
 ## Local training in this build
 
+The [room builder](training/levels.md#build-a-cave-with-room-cards) is ready for review. Players can combine eight room types and mystery rooms with difficulty and static obstacles, preview fresh layouts, save a course and reuse earlier designs. Training unlocks up to six rooms. Each hairpin and zigzag adds two checkpoints beyond the joins. The finish is separate. Before releasing the editor, put the compatible save reader in the rollback build so it accepts room courses in training history.
+
 Choose one of [four flight bodies](project-brief.md#launch-roster) in the [Workshop](training/README.md#look-at-pip-in-the-workshop) before training. Pip stays the default. Miso, Zip and Luma have different handling, 3D models, voices and gestures. Each brain stays with its body. Guests must [erase their bot and brain](training/bot-memory.md#start-fresh-with-a-blank-brain) to train a new one. Account testers can keep five bots in separate slots. Outfits stay editable on every body. Before any competitive use, compare the bodies over longer training runs and agree on the rules for the closed challenge.
 
 The server keeps separate Normal and Advanced top tens and saved runs. Connected players see the distinction in the garage. The challenge stays closed. Before Normal entry opens, the server needs a trusted record of card-only training. A raw brain can enter Advanced only. The leaderboard screens and advanced editor are unavailable.
@@ -55,7 +57,7 @@ In this order. Each step goes to preprod on its own, and accounts and the challe
 The challenge will be hard, and most bots won't finish it. So training has to lead up to it step by step, for weeks.
 
 - **A path to follow.** One "Next" line suggests the next step: a course, a length or a refresher of an older skill. It's advice, and locks nothing.
-- **Mixed caves and a practice challenge.** Long caves that mix all skills, and a practice race that looks like the real one. Training ends at six screens today.
+- **Longer practice and a practice challenge.** Test endurance beyond six rooms and consider a practice race that keeps the official cave secret.
 - **Check the training goals** with players. Can they pick a card from what they saw in a replay and tell whether the next pilot improved?
 - **Vertical caves with six rooms.** A test with 12 fresh bots is running. It decides whether the step becomes gentler or gets the label "very hard".
 - **Missed checkpoints.** Pip rarely turns back. A test with 24 bots will show whether a gate that also counts backwards helps. The rule changes only if the owner agrees.
@@ -85,7 +87,6 @@ Smaller things: an accessory that is put on for the first time should appear wit
 | Question | What waits for it |
 | --- | --- |
 | Which goals help at each stage? | How to introduce cards along the training path |
-| Is the mockup of the room editor right? | The **room editor**, where players build a vertical cave from rooms. Not started. |
 | [Who is named in the text about privacy, which address and which retention periods?](opening-accounts.md#1-fill-the-gaps-in-the-text-about-privacy) | Opening accounts |
 | [Questions to the host](opening-accounts.md#2-ask-the-host) about emails, backups and logs | Opening accounts |
 | The proposed details in the [rules](monthly-championship.md#details-of-the-saved-run), such as what happens if nobody answers before the month ends | Opening a real race |

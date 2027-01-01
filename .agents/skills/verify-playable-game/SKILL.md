@@ -14,10 +14,10 @@ The game trains Pip pilots in a browser worker, saves them in IndexedDB, plays b
 | The web version starts its worker, trains, saves and reloads | `web saves` | Playback, French or phones |
 | The web version plays recorded flights, shows the saved network and trains a reloaded bot further | `web replay` | French or phones |
 | Once open, the web version trains, saves and opens Brain, Workshop and Profile while the host refuses all requests. After a refused reload, the same saved bot returns and gains exactly one generation | `web requests` | Playback or the real host |
-| Reward cards reach the worker and What changed compares the two pilots | `offline cards` | Resuming with cards, which needs `offline memory` |
+| Reward cards and room designs reach the worker, resume with two memories and replay on desktop and phone | `offline cards` | All earlier save formats, which need `offline memory` |
 | The offline file works across desktop, phone, no WebGL, cards and older saves | `offline` | The web version's page and script |
 | Node and Chromium get the same results on the scrolling courses that new bots fly | `parity --routes` | Older one-room saves, or anything on screen |
-| They also agree on vertical caves | `parity --rooms` | The other courses, or anything on screen |
+| They also agree on vertical caves and custom room plans | `parity --rooms` | The other courses, or anything on screen |
 | They also agree on one-room bots, their saves and resuming them | `parity --recovery` | **Scrolling courses**, or anything on screen |
 | The mock screens in `arcade/` work | [verify-arcade-ui](../verify-arcade-ui/SKILL.md) | **Anything about the game** |
 | The preprod package installs, plays and rolls back | [The disposable hosting test](../../../docs/deployment.md#test-locally) | Uncommitted changes, because it builds a commit |

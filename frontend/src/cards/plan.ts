@@ -110,11 +110,18 @@ export function points(key: Reward, value: number, lang: Lang, route: Config['ro
   if (!value) return lang === 'fr' ? 'Aucun point' : 'No points'
   const slider = sliders[key], extra = isExtra(key) ? extraPoints[key] : undefined
   const amount = value * (extra?.points ?? slider.points!) * (spreads(key) ? spread(route) : 1), rooms = route?.version === 5
+  // A custom course can be all short halls, all long hairpins, or change between flights.
+  // Show the bounds from 9 to 18 seconds per room instead of the vertical preset's estimate.
+  const custom = rooms && route.plan
+  const range = custom && spreads(key)
+  const seconds = custom ? 18 * route.rooms : flightSeconds(route)
   // The time has no limit of its own, so the longest flight sets it.
-  const limit = extra?.limit ? Math.abs(value) * extra.limit : key === 'time' ? Math.abs(amount) * flightSeconds(route) : 0
+  const limit = extra?.limit ? Math.abs(value) * extra.limit : key === 'time' ? Math.abs(amount) * seconds : 0
   const said = (points: number, about: boolean) => number(about ? Math.round(points) : points, lang)
-  const [about, most, flight] = lang === 'fr' ? ['environ', ', ', ' au plus par vol'] : ['about', ', at most ', ' per flight'], close = spreads(key) && rooms, loose = key === 'time' && rooms
-  return (close ? about[0].toUpperCase() + about.slice(1) + ' ' : '') + (slider.both || amount > 0 ? '+' : '−') + said(Math.abs(amount), close) + ' ' + inLang(value < 0 && slider.minus || slider.per, lang) +
+  const [about, most, flight] = lang === 'fr' ? ['environ', ', ', ' au plus par vol'] : ['about', ', at most ', ' per flight'], close = spreads(key) && rooms, loose = key === 'time' && rooms && !custom
+  const price = range ? [seconds, seconds / 2].map(time =>
+    said(Math.abs(value * extra!.points * 18 / time), true)).join('–') : said(Math.abs(amount), close)
+  return (close ? about[0].toUpperCase() + about.slice(1) + ' ' : '') + (slider.both || amount > 0 ? '+' : '−') + price + ' ' + inLang(value < 0 && slider.minus || slider.per, lang) +
     (limit ? most + (loose ? about + ' ' : '') + said(limit, loose) + flight : '')
 }
 export const times = (value: number, lang: Lang) => (value < 0 ? '−' : '') + '×' + displayMultiplier(Math.abs(value), lang)

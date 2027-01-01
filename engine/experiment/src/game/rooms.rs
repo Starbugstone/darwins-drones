@@ -13,8 +13,9 @@
 
 mod build;
 mod file;
-mod geometry;
+pub(super) mod geometry;
 mod grid;
+pub(super) mod guide;
 mod mover;
 mod plan;
 mod shapes;
@@ -26,6 +27,7 @@ pub(crate) use grid::Grid;
 pub(super) use grid::CELL;
 pub(crate) use mover::Mover;
 pub(crate) use plan::{valid_plan, Difficulty, HazardKind, Kind, MoverKind, RoomPlan, RoomSpec};
+pub use view::preview_rooms;
 pub(crate) use view::LevelView;
 
 use serde::Deserialize;

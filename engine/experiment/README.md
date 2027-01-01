@@ -123,6 +123,11 @@ A `custom` cave adds `route.plan` with one entry per room:
 Each entry also has a nonzero `stamp`. It gives the room its shape, so a room
 stays the same when it moves to another place in the plan.
 
+The builder sets `mover` to `none`. A `random` kind is drawn for each new layout,
+keeping the card's difficulty and hazard. [Previewing a course](src/game/rooms/view.rs)
+uses the same generator as training. Only the example includes a [suggested
+line](src/game/rooms/guide.rs) around spikes. Pilots never receive it.
+
 The walls are [closed outlines](src/game/rooms.rs), not a floor and a roof for
 each x. Every room is entered and left to the right through the same doorway,
 and only turns back inside. Its gates follow the way through. A hook and a

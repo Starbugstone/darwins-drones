@@ -201,7 +201,7 @@ bytes in that order.
 
 ### Caves made of rooms
 
-Run the vertical caves on their own. They use generator 5.
+Run Vertical caves and the Custom room builder with `practice-rooms-v2`. Both use generator 5.
 
 ```sh
 node frontend/verification/parity/run.mjs --rooms
@@ -211,9 +211,15 @@ The check trains 16 pilots for two generations in caves of two, four and six
 rooms, with practice seed 731 and route seed 4729. It compares every reply and
 save, then resumes each level after generation 1. Both runs of the two-room
 cave go on through its [final exam](../../../engine/experiment/README.md#final-exam).
+That saved bot continues on a six-card Custom course with a random room and
+all three natural obstacles. Its two memories alternate between Vertical caves
+and six hairpins with 17 checkpoints. Both runs go through the exam with the
+same replies and final save. The check compares the builder examples across
+runtimes and matches the Custom replay geometry to the example for its seed.
+
 A last case trains 16 pilots in Gentle turns and sends them on to a two-room
 cave. The report lists the kinds of room, the size, the time limit and the
-progress of each case, and the result of the exam.
+progress of each case, and the results of both exams.
 
 It also runs [official flights](../../../engine/experiment/README.md#official-flights),
 as the server will. For each case, it takes the champion's brain out of the

@@ -36,10 +36,11 @@ const workerUrl = moduleUrl(Buffer.from(`
   import * as engine from '${moduleUrl(glue)}'
   import { fly } from '${moduleUrl(read('./official.mjs'))}'
   import { play } from '${moduleUrl(read('./play.mjs'))}'
-  self.onmessage = ({ data: { binary, runs, options, ticks, flights } }) => {
+  self.onmessage = ({ data: { binary, runs, options, ticks, flights, preview } }) => {
     try {
       engine.initSync({ module: Uint8Array.from(atob(binary), c => c.charCodeAt(0)) })
-      if (flights) self.postMessage({ flown: fly(engine, flights) })
+      if (preview) self.postMessage({ raw: engine.previewRooms(...preview) })
+      else if (flights) self.postMessage({ flown: fly(engine, flights) })
       else self.postMessage(ticks ? { raw: engine.practiceFixtures() } : play(engine.Practice, runs, options))
     } catch (error) {
       self.postMessage({ error: String(error) })
@@ -231,8 +232,15 @@ try {
     receipt.cases = cases
     receipt.routes = { ...routes, checkpointsSha256: checkpointDigest.digest('hex') }
   } else if (values.rooms) {
-    receipt.fixture = 'practice-rooms-v1'
-    const { cases, ...rooms } = await verifyRooms(compare, plan, official)
+    receipt.fixture = 'practice-rooms-v2'
+    async function example(route, seed) {
+      const preview = [JSON.stringify(route), seed]
+      const node = engine.previewRooms(...preview)
+      const worker = await page.evaluate(inWorker, { ...workerJob, label: 'custom preview', preview })
+      sameTrace([node], [worker.raw], 'custom preview')
+      return JSON.parse(node)
+    }
+    const { cases, ...rooms } = await verifyRooms(compare, plan, official, example)
     receipt.cases = cases
     receipt.rooms = { ...rooms, checkpointsSha256: checkpointDigest.digest('hex'), flightsSha256: flightDigest.digest('hex') }
   } else if (!values.recovery && !values.courses) {

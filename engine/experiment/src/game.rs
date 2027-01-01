@@ -49,6 +49,7 @@ pub(crate) use habits::Habits;
 pub(crate) use motion::Chassis;
 pub(crate) use room_trial::play_level;
 pub use room_trial::{OfficialCave, OfficialFlight};
+pub use rooms::preview_rooms;
 pub(crate) use rooms::{valid_plan, Level, LevelView, RoomPlan};
 #[cfg(test)]
 pub(crate) use route::Route;

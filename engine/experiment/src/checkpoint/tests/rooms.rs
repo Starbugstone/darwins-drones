@@ -107,6 +107,7 @@ fn malformed_plans_enter_neither_training_nor_a_resealed_save() {
     let header: Value = serde_json::from_slice(&saved[7..records_start(&saved)]).unwrap();
     let plain = custom().to_string();
     let reject = |json: &str| {
+        assert!(crate::preview_rooms(json, 18).is_err(), "{json}");
         let bad = config.to_string().replace(&plain, json);
         assert!(Session::new(&bad, 18).is_err(), "{json}");
         assert!(Session::continue_on(&saved, &bad, 18).is_err(), "{json}");
@@ -152,6 +153,17 @@ fn malformed_plans_enter_neither_training_nor_a_resealed_save() {
     // Neither lists in place of objects nor repeated keys.
     reject(&format!("[5,{},6,{}]", u32::MAX, custom()["plan"]));
     reject(&plain.replace(r#""version":5"#, r#""version":5,"version":5"#));
+}
+
+#[test]
+fn the_builder_previews_static_custom_rooms_only() {
+    let mut plan = custom();
+    let preview = |route: &Value| crate::preview_rooms(&route.to_string(), 18);
+    assert!(preview(&plan).is_ok());
+    plan["plan"][0]["mover"] = json!("lift");
+    assert!(preview(&plan).is_err());
+    assert!(preview(&drawn(1)["route"]).is_err());
+    assert!(preview(&json!({"version":4,"seed":4729,"screens":2})).is_err());
 }
 
 #[test]

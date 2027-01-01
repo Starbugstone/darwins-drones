@@ -17,6 +17,7 @@ A player picks a cave, rewards and a budget, then watches generations of pilots 
 - Open the game, or choose `Training` or the logo in the header.
 - Choose `Start training` in the dock below the cave. On a phone it reads `Teach Pip to fly`, with the bot's name. With a saved bot choose `Next level`. On a phone this opens `Where next?`, then `Train`. Pause before choosing `Stop` on a phone.
 - Open `Plan` to change the course, rewards, `Pilots per generation` and `Generations`. On a phone start with `Change` and choose `Full plan: every setting`. The plan is locked while pilots train.
+- Choose `Build a cave` beside Custom or on the phone’s first choice screen. Pick a numbered room and a shape. Choose its difficulty and obstacle. Try `Another example`, then `Save here` and `Use this course`.
 - Open the two card slots. Drag a card into a slot or select both in turn. Use `?` for help. Select a placed card to flip it. Adjust Balance when both slots are full.
 - After training, look below the cards in `Plan` or tap `Training memories` at the top of `Where next?`. Use `Add memory` to pick two earlier levels. Check the third flight changes between the two generation previews. Use `Remove` to clear each slot.
 - Change `Visible pilots` beside the playback controls. On a phone it is in `Flight options`, and in `Plan` until the first flight. Look for `Pace` in the dock on a wide screen or `Training pace` in the plan on a narrower one.
@@ -34,6 +35,7 @@ Preconditions: the baseline.
 - **Check cards.** Run `"$G" offline "$RUN" cards`. Both desktop and touch train with Explorer and Bullseye. Compare the dots with the counts in each `what-changed` picture.
 - **Change the balance.** The next level checks Armour with reversed Steady Flight at half strength and reloads both slots.
 - **Keep practising.** The `cards` drive selects the first memory, reloads, adds a second and checks both reports after training. Compare `two-memories` and `memory-results` on desktop and touch.
+- **Build a room course.** The same `cards` drive saves and reloads a three-room design, trains with both memories, resumes, then extends it to six rooms with nine checkpoints. Check `room-builder`, `ice-descent`, `room-six`, `room-zoom` and `room-replay` for desktop and touch. The worker must fly the selected rooms and obstacles. `parity --rooms` also compares a preview and a recorded cave with the same seed.
 - **Hide the group.** `desktop` changes `Visible pilots` to 0 during training. `Group graphics off` appears and generations keep completing.
 - **Proof.** Look at `desktop-training.png`, `desktop-custom.png`, `desktop-graphics-off.png` and `cards-touch-next-goals.png`. For vertical caves, look at `vertical-group.png`, `vertical-whole-cave.png` and `vertical-phone.png`.
 

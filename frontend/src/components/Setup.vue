@@ -8,9 +8,11 @@ import { defaultConfig, type Config, type Lang, type RoomPlan, type RoutePlan } 
 import {
   budgets, warnings,
 } from '../setup/config'
+import { blueprint, describeRoom, roomSummary, startRooms, type Blueprint } from '../setup/roomBuilder'
+import Icon from './Icon.vue'
 import CoursePlanner from '../setup/CoursePlanner.vue'
 import {
-  chooseCourse, chooseLength, courseOf, courses, makeRoute, minScreens, normalizePlan, routeLength, screenLimit, validCourse, type CourseName,
+  chooseCourse, chooseLength, courseOf, courses, makeRoute, minScreens, normalizePlan, roomCourse, routeLength, screenLimit, validCourse, type CourseName,
 } from '../setup/course'
 import { labels } from '../setup/labels'
 import { parseBudget, preserveRows, useSetupDrafts, vValidity, type BudgetKey } from '../setup/setupDrafts'
@@ -19,7 +21,7 @@ import { undoOnEscape } from '../shell/escape'
 const props = withDefaults(defineProps<{
   modelValue: Config; lang: Lang; disabled: boolean; maxScreens?: number; name?: string; look?: Look
 }>(), { maxScreens: 2 })
-const emit = defineEmits<{ 'update:modelValue': [config: Config]; cards: [] }>()
+const emit = defineEmits<{ 'update:modelValue': [config: Config]; cards: []; build: [route: Blueprint] }>()
 const id = useId()
 const copy = computed(() => labels[props.lang])
 const alerts = computed(() => warnings(props.modelValue))
@@ -36,22 +38,47 @@ const course = computed(() => {
 })
 const picked = computed(() => courseOf(props.modelValue))
 const draft = shallowRef<Config>()
-const rooms = computed(() => course.value.route?.version === 5 && course.value.route.plan ? course.value.route : undefined)
-watch(() => course.value.route?.seed, () => { draft.value = undefined })
+const rooms = computed(() => blueprint(course.value.route) ? course.value.route : undefined)
+const previousRooms = shallowRef<Blueprint>()
+let restoreRooms = false
+const { seedText, budgetText, pendingSetup, editBudget, reset } = useSetupDrafts(course)
+
+function build() {
+  const { route } = course.value
+  if (!props.disabled && pendingSetup.value !== 'seed' && route) {
+    emit('build', rooms.value ?? previousRooms.value ?? startRooms(route.seed))
+  }
+}
+function applyRooms(route: Blueprint) {
+  if (props.disabled || route.rooms > limit.value) return
+  const config = course.value
+  if (config.route?.version === 4 && config.style === 'custom') draft.value = config
+  if (config.route && !rooms.value) lengths[config.route.version] = routeLength(config.route)
+  previousRooms.value = route
+  seedText.value = String(route.seed)
+  update(roomCourse({ ...config, route }, route.plan))
+}
+watch(() => course.value.route?.seed, () => {
+  if (!rooms.value && draft.value?.route?.seed !== course.value.route?.seed) draft.value = undefined
+})
 
 // Screens and rooms are counted apart, so neither choice changes the other's length.
 const lengths = { 4: minScreens, 5: minScreens }
 
 function selectCourse(name: CourseName) {
   const config = course.value, { route } = config
-  if (config.style === 'custom') draft.value = config
+  // Custom returns to the editor the player last used. Build always opens rooms.
+  if (config.style === 'custom') restoreRooms = !!rooms.value
+  if (rooms.value) previousRooms.value = rooms.value
+  else if (config.style === 'custom') draft.value = config
+  if (name === 'custom' && !rooms.value && restoreRooms && previousRooms.value) return applyRooms(previousRooms.value)
   if (!route) return update(chooseCourse(config, name))
-  lengths[route.version] = routeLength(route)
+  if (!rooms.value) lengths[route.version] = routeLength(route)
   const version = name === 'vertical' ? 5 : 4
   const own = name === 'custom' && draft.value?.route?.version === 4 ? draft.value.route : undefined
   // Another cave can have been made shorter since. The player's own one comes back whole.
   const length = Math.min(limit.value, Math.max(lengths[version], own?.screens ?? 0))
-  update(chooseCourse({ ...config, route: makeRoute(version, route.seed, length) }, name, draft.value?.sections, own?.picks))
+  update(chooseCourse({ ...config, route: makeRoute(version, own?.seed ?? route.seed, length) }, name, draft.value?.sections, own?.picks))
 }
 
 function selectLength(screens: number) {
@@ -71,7 +98,6 @@ function update(config: Config) {
 }
 
 const panel = ref<HTMLFieldSetElement>()
-const { seedText, budgetText, pendingSetup, editBudget, reset } = useSetupDrafts(course)
 const plannerKey = ref(0)
 const restored = ref(false)
 watch(() => props.disabled, disabled => { if (!disabled) restored.value = false })
@@ -85,6 +111,7 @@ function clearSetupDrafts() {
   // Resuming can replace a draft with a saved plan that has the same seed.
   reset()
   draft.value = undefined
+  previousRooms.value = undefined
   plannerKey.value++
   restored.value = true
 }
@@ -133,7 +160,7 @@ function dealCards(next: Slots) {
 
 defineExpose({
   invalidRewards, showRewards, pendingSetup, focusPendingSetup, clearSetupDrafts,
-  course, selectCourse, dealCards, selectLength,
+  course, selectCourse, dealCards, selectLength, build, applyRooms,
 })
 </script>
 
@@ -156,6 +183,9 @@ defineExpose({
             </span>
           </span>
         </label>
+        <button type="button" class="build" data-testid="build-cave" aria-haspopup="dialog" :disabled="pendingSetup === 'seed'" @click="build">
+          <Icon name="cave" /> {{ lang === 'fr' ? 'Construire une grotte' : 'Build a cave' }}
+        </button>
       </div>
       <p :id="id + '-course-hint'" aria-live="polite">
         {{ picked === 'starter' ? copy.gates.fullHeight : course.route?.version === 5 ? copy.gates.arrows : copy.gates.bands }}
@@ -164,7 +194,11 @@ defineExpose({
       <p v-if="restored && disabled && course.route" role="status" class="course-hint">
         {{ copy.plan.restored }} {{ course.route.seed }}.
       </p>
-      <p v-if="rooms" data-testid="route-length">{{ rooms.rooms }} {{ copy.plan.rooms.screens }} · {{ copy.plan.seed }} {{ rooms.seed }}</p>
+      <template v-if="rooms">
+        <p data-testid="route-length">{{ roomSummary(rooms.plan, lang) }} · {{ copy.plan.seed }} {{ rooms.seed }}</p>
+        <ol><li v-for="(card, i) of rooms.plan" :key="i">{{ describeRoom(card, lang) }}</li></ol>
+        <button type="button" @click="selectCourse('custom')">{{ lang === 'fr' ? 'Utiliser les tracés par écran' : 'Use the screen paths' }}</button>
+      </template>
       <CoursePlanner v-else-if="course.route" :key="plannerKey" v-model:seed-text="seedText"
         :route="course.route" :sections="course.sections"
         :max-screens="limit" :lang @change="changeRoute" />
@@ -269,6 +303,7 @@ p { color: var(--muted); font-size: .8125rem; margin-block-start: .4rem; }
   font-size: .8125rem;
 }
 
+.courses .build { display: flex; align-items: center; justify-content: center; gap: .35rem; background: #16425c; border-color: var(--accent); }
 .courses label > span { min-inline-size: 0; text-wrap: balance; }
 .intro { display: block; font-size: .75rem; color: var(--notice); }
 .course-hint { color: #f0f7ff; }

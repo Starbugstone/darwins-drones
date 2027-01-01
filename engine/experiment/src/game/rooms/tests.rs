@@ -775,3 +775,23 @@ fn drawn_caves_keep_their_exact_walls_in_this_generator() {
         assert_eq!(json!(level.view()).to_string(), kept, "{rooms} rooms");
     }
 }
+
+#[test]
+fn the_example_line_leaves_space_for_pip_at_spikes_and_bends() {
+    for spec in every_room().filter(|spec| spec.mover == MoverKind::None) {
+        for seed in 1..=24 {
+            let level = single(&spec, seed);
+            let path = guide::example_path(&level).unwrap();
+            assert_eq!(path[0], level.start);
+            for leg in path.windows(2) {
+                for wall in &level.walls {
+                    let distance = between(leg[0], leg[1], wall.a, wall.b);
+                    assert!(
+                        distance >= RADIUS,
+                        "{spec:?}, seed {seed}: {leg:?}, {wall:?}, gap {distance}"
+                    );
+                }
+            }
+        }
+    }
+}

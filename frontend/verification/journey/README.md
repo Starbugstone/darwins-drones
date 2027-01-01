@@ -53,7 +53,7 @@ Each visual journey starts on a two-screen **Open chamber** with 256 pilots and 
 
 Compare `fresh-group` with `inherited-group`. One extra generation with 16 pilots tests a continued level with one unchanged, ten mutated and one fresh pilot visible. The journey reduces the displayed group to three, two and one, then restores twelve. Each job’s `groups` records the visible caption, slots and generation. During live training, **Show latest group** must advance the displayed recording. Hiding graphics or opening a comparison must remove the group labels.
 
-The custom planner offers five illustrated paths per screen. Typing a **Plan seed** leaves the existing choices and applied seed in view until the player applies or reverts the draft. A pending seed or invalid zero blocks a new run. Escape reverts a seed or population draft and keeps focus in the field. A second Escape closes the desktop drawer and returns focus to the dock. Resume must discard either seed draft. Undo must restore the selected section and the summary of its original pick and edits. The training report and Bot memory must show the worker’s **training seed**. The comparison heading and scene description must use the recorded **cave seed**.
+The scrolling Custom planner offers five illustrated paths per screen. Typing a **Plan seed** leaves the existing choices and applied seed in view until the player applies or reverts the draft. A pending seed or invalid zero blocks a new run. Escape reverts a seed or population draft and keeps focus in the field. A second Escape closes the desktop drawer and returns focus to the dock. Resume must discard either seed draft. Undo must restore the selected section and the summary of its original pick and edits. The training report and Bot memory must show the worker’s **training seed**. The comparison heading and scene description must use the recorded **cave seed**.
 
 The desktop and mobile journeys type a population of 512 one key at a time with 64 pilots visible. Check `populationDraft` for the intermediate 51. Visibility must stay at 64 through the final commit. The test restores the defaults before training. After a completed level, the visible warning linked to **Next level**, or to **Train** on the phone, must explain when the previous population is replaced.
 
@@ -78,6 +78,12 @@ The vertical journey trains 16 pilots on **Vertical caves**. It picks two rooms 
 ## Card scoring
 
 A new plan starts with Explorer alone. The worker must receive zero for every other term. The card journey adds Bullseye, checks its points and reloads the pair. For the next level it selects Armour and a reversed Steady Flight at half strength. Reload must restore the sign, balance and population. The interrupted-level journey changes the draft and checks that resume still uses the saved cards.
+
+## Custom room cards
+
+Run `--only=cards` for both English desktop with the keyboard and French phone with touch. After the reward card checks, the same bot has nine lifetime generations. The player builds a three-room cave, asks for another example, saves the draft and loads it after a reload. Both training memories and the reversed card must reach the worker unchanged. Stop, reload and resume must preserve the plan, training seed and completed generation. The same room cards must produce different layouts.
+
+At 20 lifetime generations the player adds a hairpin up, a hard passage and a hairpin down, then trains with the three-room course as a memory. The preview, recorded flights and replay description must agree on nine checkpoints in six rooms, plus the finish. After another reload the exam result and the six editable rooms must return. Compare `room-builder`, `room-six` and `room-replay` in the `cards-` and `cards-touch-` pictures. The report keeps the two plans and the dimensions of the recorded caves under `roomCards`.
 
 ## Reviewing the evidence
 

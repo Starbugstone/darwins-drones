@@ -34,7 +34,7 @@ export const extraPoints: Record<Extra, Points> = {
   dance: { points: 100, per: 'hop', limit: 600 },
 }
 
-/** Seconds that a flight may take. A cave made of rooms has its own time, within a tenth of this. */
+/** Seconds that a flight may take. The 11 s estimate covers the vertical preset. Custom room cards use a range. */
 const seconds = { usual: 18, single: 10, screen: 9, room: 11 }
 
 type Course = { screens?: number, rooms?: number }

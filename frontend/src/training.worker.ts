@@ -1,4 +1,4 @@
-import { initSync, inspectChampion, measureChanges, measureMemory, Practice, replayChampion } from '../generated/dd_web.js'
+import { initSync, previewRooms, inspectChampion, measureChanges, measureMemory, Practice, replayChampion } from '../generated/dd_web.js'
 import wasmUrl from '../generated/dd_web_bg.wasm?url&inline'
 import { defaultVisible, examAhead } from './types'
 import type { Config, Snapshot, TrainingReply, TrainingRequest, TrainingStart } from './types'
@@ -12,12 +12,15 @@ let evaluated = 0
 let flown = 0
 let checkpoints = false
 
+let initialized = false
 function initEngine() {
+  if (initialized) return
   const prefix = /^data:[^,]*;base64,/.exec(wasmUrl)
   if (!prefix) throw new Error('Missing embedded training engine')
   const binary = atob(wasmUrl.slice(prefix[0].length))
   const module = Uint8Array.from(binary, byte => byte.charCodeAt(0))
   initSync({ module })
+  initialized = true
 }
 
 function answer(request: InspectionRequest): InspectionReply {
@@ -130,8 +133,14 @@ function fail(error: unknown) {
 }
 
 self.onmessageerror = () => fail('Cannot read training request')
-self.onmessage = ({ data }: MessageEvent<TrainingRequest | InspectionRequest>) => {
+self.onmessage = ({ data }: MessageEvent<TrainingRequest | InspectionRequest | { preview: string; seed: number; id: number }>) => {
   try {
+    if (data !== 'advance' && 'preview' in data) {
+      if (practice) return
+      initEngine()
+      self.postMessage({ id: data.id, level: JSON.parse(previewRooms(data.preview, data.seed)) })
+      return
+    }
     if (data !== 'advance' && ('inspect' in data || 'measure' in data)) return inspect(data)
     if (data !== 'advance' && 'configJson' in data) start(data)
     if (!practice) throw new Error('Training has not started')

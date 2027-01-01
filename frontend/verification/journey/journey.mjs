@@ -24,6 +24,7 @@ import {
 } from './graphics.mjs'
 import { backToBrain, learnPage, visitLesson } from './learn.mjs'
 import { roomOnEveryPage } from './room.mjs'
+import { roomCards } from './room-cards.mjs'
 import { checkCardScore, clipboardOptions, testRewards } from './rewards.mjs'
 import {
   checkChoices, checkFinishCount, checkLength, checkPausedReplay, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
@@ -54,6 +55,7 @@ const report = {
   htmlSha256: digest(await readFile(file)), scriptSha256: digest(await readFile(new URL(import.meta.url))),
   brainSha256: digest(await readFile(new URL('./brain.mjs', import.meta.url))),
   cardsSha256: digest(await readFile(new URL('./cards.mjs', import.meta.url))),
+  roomCardsSha256: digest(await readFile(new URL('./room-cards.mjs', import.meta.url))),
   deckSha256: digest(await readFile(new URL('./deck.mjs', import.meta.url))),
   guestSha256: digest(await readFile(new URL('./guest.mjs', import.meta.url))),
   graphicsSha256: digest(await readFile(new URL('./graphics.mjs', import.meta.url))),
@@ -3753,6 +3755,7 @@ async function scenario(id, fr, fallback) {
     } else if (id.startsWith('cards')) {
       await page.goto(url)
       await rewardCards(page, run, name => shot(page, run, name))
+      await roomCards(page, run, name => shot(page, run, name))
     } else await journey(page, run)
     if (id === 'desktop') {
       await context.close()

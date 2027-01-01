@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { roomCard } from '../setup/course'
 import { effect, rewards, valueOf } from '../setup/config'
 import { defaultConfig, type Config } from '../types'
 import { hasPicture } from './art'
@@ -95,6 +96,9 @@ describe('the list', () => {
     expect(points('up', -1, 'en', rooms)).toBe('About −55 per second at full power, at most 150 per flight')
     expect(points('up', 1, 'fr', rooms)).toBe('Environ +55 par seconde à pleine puissance, 150 au plus par vol')
     expect([points('time', 1, 'en', rooms), points('height', 1, 'en', rooms)]).toEqual(['−0.5 per second, at most about 17 per flight', '+150 at most, for flying in the upper half'])
+    const custom = { ...rooms, plan: [roomCard('zigzag'), roomCard('random'), roomCard('hall')] }
+    expect(points('up', 1, 'en', custom)).toBe('About +33–67 per second at full power, at most 150 per flight')
+    expect(points('time', 1, 'fr', custom)).toBe('−0,5 par seconde, 27 au plus par vol')
     expect(points('time', 10, 'fr', rooms)).toBe('−5 par seconde, environ 165 au plus par vol')
     // What the tag says and what the points say agree.
     for (const key of rewards) for (const value of [-2, .5, 3]) expect(points(key, value, 'en', short).startsWith('+'), key + value).toBe(effect(key, value) === 'reward')

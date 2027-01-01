@@ -5,6 +5,8 @@ import CardSlots from '../cards/CardSlots.vue'
 import { words } from '../cards/words'
 import type { Look } from '../guest'
 import type { Config, Lang } from '../types'
+import RoomArt from './RoomArt.vue'
+import { blueprint, roomSummary } from './roomBuilder'
 import { courseOf, maxScreens, minScreens, nextUnlock, routeLength } from './course'
 import { labels } from './labels'
 import { places, type Place } from './places'
@@ -14,17 +16,18 @@ import { blink, useSettled } from '../shell/settled'
  * too. A cave that the player made by hand there is named above the pictures that would replace it, and stays in sight for
  * as long as they do. */
 const props = defineProps<{
-  config: Config; lang: Lang; name: string; look?: Look; disabled?: boolean
+  config: Config; lang: Lang; name: string; look?: Look; disabled?: boolean; pendingSeed?: boolean
   /** The most screens or rooms this bot may fly. Without it, the bot is new and always flies the shortest cave. */
   limit?: number
 }>()
-const emit = defineEmits<{ place: [place: Place]; length: [length: number]; cards: [] }>()
+const emit = defineEmits<{ place: [place: Place]; length: [length: number]; cards: []; build: [] }>()
 const id = useId()
 const copy = computed(() => labels[props.lang])
 const course = computed(() => courseOf(props.config))
 const elsewhere = computed(() => !(course.value in places))
 const vertical = computed(() => course.value === 'vertical')
 // The length of a cave made by hand is part of the work. Fewer screens would cut it.
+const rooms = computed(() => blueprint(props.config.route) ? props.config.route : undefined)
 const handmade = computed(() => course.value === 'custom')
 const lengths = Array.from({ length: maxScreens - minScreens + 1 }, (_, i) => minScreens + i)
 // A card can take such a line away, and another card moves up under the finger. Keys don't press a place.
@@ -57,7 +60,10 @@ const t = computed(() => props.lang === 'fr' ? {
     <fieldset :disabled>
       <!-- For a returning player the title of the sheet is this question. -->
       <legend :class="{ unseen: limit }">{{ t.where }}</legend>
-      <p v-if="elsewhere" :id="id + '-elsewhere'" class="own" data-testid="choice-elsewhere" data-pinned>{{ t.elsewhere }} <b>{{ copy.styles[course].name }}</b>. {{ handmade && limit ? t.there + ' ' + t.replace : t.replace }}</p>
+      <p v-if="elsewhere" :id="id + '-elsewhere'" class="own" data-testid="choice-elsewhere" data-pinned>
+        <template v-if="rooms">{{ copy.styles.custom.name }} · {{ roomSummary(rooms.plan, lang) }}. {{ t.replace }}</template>
+        <template v-else>{{ t.elsewhere }} <b>{{ copy.styles[course].name }}</b>. {{ handmade && limit ? t.there + ' ' + t.replace : t.replace }}</template>
+      </p>
       <div class="cards">
         <label v-for="(picture, place) in places" :key="place" class="card place">
           <input type="radio" :name="id + '-place'" :value="place" :checked="course === place"
@@ -66,6 +72,12 @@ const t = computed(() => props.lang === 'fr' ? {
           <span>{{ copy.styles[place].name }}<small :id="id + '-' + place">{{ about[place] }}</small></span>
           <Icon v-if="course === place" class="picked" name="check" />
         </label>
+        <button class="card builder" type="button" :disabled="pendingSeed" aria-haspopup="dialog" data-testid="build-cave" @click="emit('build')">
+          <RoomArt :kind="rooms?.plan[0].kind ?? 'zigzag'" />
+          <span>{{ lang === 'fr' ? 'Construire une grotte' : 'Build a cave' }}
+            <small>{{ lang === 'fr' ? 'Salles sur mesure' : 'Custom rooms' }}</small>
+          </span>
+        </button>
       </div>
     </fieldset>
     <fieldset v-if="limit && config.route && !handmade" :disabled>
@@ -121,14 +133,13 @@ legend small { color: var(--muted); font: 600 .84rem var(--body); }
 .length > span { display: flex; align-items: center; gap: .25rem; }
 .length svg { width: 1em; height: 1em; }
 .length:has(:checked) { color: var(--cyan); }
-/* The fifth cave has a row of its own, with its picture beside its name. */
-@container (max-width: 35.99rem) {
-  .place:last-child { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: .5rem; }
-  .place:last-child img { contain: size; height: 100%; min-height: 3.4rem; }
-  .place:last-child .picked { right: calc(50% + .6rem); }
-}
-@container (min-width: 36rem) { .cards { grid-template-columns: repeat(5, minmax(0, 1fr)); } .again img { height: 3.7rem; } }
-@media (max-height: 33rem) { img, .again img { height: 2rem; } }
+.builder { padding: 0; text-align: left; color: var(--cyan); border-color: #36809e; }
+.builder svg { display: block; width: 100%; height: 3.7rem; }
+.again .builder svg { height: 2rem; }
+.builder span { display: block; padding: .3rem .5rem .4rem; }
+.builder small { display: block; color: var(--amber); font-size: .78rem; }
+@container (min-width: 36rem) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } .again img, .again .builder svg { height: 3.7rem; } }
+@media (max-height: 33rem) { img, .again img, .builder svg { height: 2rem; } }
 @media (forced-colors: active) {
   .card:has(:checked) { border-color: Highlight; outline: 2px solid Highlight; outline-offset: -4px; }
   .card:has(:disabled) { color: GrayText; opacity: 1; }

@@ -131,7 +131,7 @@ For `custom`, each screen has one ordered section and one entry in `route.picks`
 
 The app [unlocks longer routes](bot-memory.md#how-experience-changes-the-next-level) as your bot completes generations. The engine accepts lengths of two to six screens.
 
-[**Vertical caves**](levels.md#climb-through-vertical-caves) don't use this generator. Their rooms come from [generator 5](architecture.md#caves-made-of-rooms), and each opening is a line across the way through instead of a window at one distance.
+[**Vertical caves**](levels.md#climb-through-vertical-caves) and [custom room plans](levels.md#build-a-cave-with-room-cards) use a different generator. Their rooms come from [generator 5](architecture.md#caves-made-of-rooms), and each opening is a line across the way through instead of a window at one distance.
 
 Scrolling recordings add `screenWidth`, `timeLimitMs`, and an ordered `checkpoints` list. Each entry gives `x` and an optional `window`. The original `gate` and `gateWindow` fields describe the first checkpoint.
 

@@ -34,7 +34,7 @@ Rust advances the game at 120 ticks per game second. The [neural network](neural
 
 ## How a plan becomes a cave
 
-New [training courses](levels.md) use generator 4, except [vertical caves](#caves-made-of-rooms). Each screen adds 64 game units to one continuous cave, 44 units high. The engine places a checkpoint at each join and the finish five units before the end. A two-screen cave has one checkpoint at 64, a finish at 123 and an 18-second limit. Each extra screen adds nine game seconds.
+New [training courses](levels.md) use generator 4, except [courses made of rooms](#caves-made-of-rooms). Each screen adds 64 game units to one continuous cave, 44 units high. The engine places a checkpoint at each join and the finish five units before the end. A two-screen cave has one checkpoint at 64, a finish at 123 and an 18-second limit. Each extra screen adds nine game seconds.
 
 Pip uses motion v7 in every cave. [Miso, Zip and Luma](../../engine/experiment/README.md#flight-bodies) use motion v8. The engine reads the body from the level plan for training and replays. The Workshop locks the body when training starts. The engine rejects any new plan that changes the saved body. Single rooms keep an older corner rule: rounding can stop a slide when Pip touches the [same slope twice](results.md#why-native-rust-counted-one-more-finish). In scrolling caves, a corner stop requires two faces whose contact normals point against each other, with a negative dot product. Pip stops only if the second correction would push her back into the first face. The correction costs no extra HP.
 
@@ -52,7 +52,11 @@ The training seed determines the level's pilot draws and schedule of cave seeds.
 
 ### Caves made of rooms
 
-**Vertical caves** use generator 5. Its caves have rooms instead of screens, and [closed outlines](../../engine/experiment/README.md#caves-made-of-rooms-v5) instead of one floor and one roof. That's what lets a shaft go straight up and a passage turn back over itself.
+**Vertical caves** and [custom room cards](levels.md#build-a-cave-with-room-cards) use generator 5. The preset uses style `random`. Style `custom` supplies an ordered `route.plan` with a kind, difficulty, hazard, `mover: "none"` and nonzero stamp for each room. Screens, picks and sections are absent. A stamp keeps the room recognisable when moved. A duplicate gets a fresh stamp. The generator resolves mystery rooms from the cave seed before joining the doors.
+
+The editor calls `previewRooms` in its own worker, using the same generator and an independent example seed. It adds a suggested path only to this drawing. The separate browser draft holds the route alone. Training, exams and memories take the plan and generate fresh layouts.
+
+The rooms use [closed outlines](../../engine/experiment/README.md#caves-made-of-rooms-v5) instead of one floor and one roof. That's what lets a shaft go straight up and a passage turn back over itself.
 
 | | Screens, generator 4 | Rooms, generator 5 |
 | --- | --- | --- |

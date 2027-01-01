@@ -2,11 +2,11 @@
 
 Open **Training**, then **Plan**, and find **Training course**. In French, look for **Parcours d’entraînement** in **Plan**. The plan stays locked while a run is active or paused.
 
-On a phone, [a simple choice of five caves](first-run.md#choose-a-cave-and-cards-on-a-phone) comes first. The courses, budget, and seed on this page are behind **Full plan: every setting**, or **Plan complet : tous les réglages** in French.
+On a phone, [five presets and the room builder](first-run.md#choose-a-cave-and-cards-on-a-phone) come first. The other settings are behind **Full plan: every setting**, or **Plan complet : tous les réglages** in French.
 
 ## Choose the length
 
-Open **Bot** and check **Lifetime generations**. A new bot starts with two screens. Every five completed generations unlock one more screen for the next level, up to six.
+Open **Bot** and check **Lifetime generations**. A new bot starts with two screens. Every five completed generations unlock one more screen for the next level, up to six. The table covers screen courses. [Room courses](#build-a-cave-with-room-cards) use the same unlocks, with extra gates at turns and extra time for longer rooms.
 
 | Lifetime generations | Maximum screens | Checkpoints at that length | Flight time limit |
 | --- | --- | --- | --- |
@@ -75,6 +75,34 @@ The bends in these rooms are round. Pip can slide along them into the new direct
 A new bot can choose this course, but it will crash a lot. Train it on **Open chamber** and **Gentle turns** first. When its flights finish often enough, add one room.
 
 Each room gives nine seconds. If the way through it is longer than 72 units, it gives one more second for every 12 units, or part of them.
+
+## Build a cave with room cards
+
+Choose **Build a cave** or **Construire une grotte** beside **Custom** in Plan. On a phone it’s beside **Vertical caves** on the first choice screen. All shapes are available right away. Your bot starts with two rooms and unlocks one more every five lifetime generations, up to six.
+
+1. Select a numbered room, then choose its replacement from the pictures. **Insert after** adds a new room after the selected one. Pick the same shape as often as you like.
+2. Choose **Easy**, **Medium** or **Hard**. Hard gives you less space to manoeuvre. Try a hard **Passage** for a long squeeze. Add **Ice**, **Magma** or **Thorns** to give the wall a solid point. Only the impact matters.
+3. Use **Move earlier** and **Move later** to bring a tricky room up front. You can also drag rooms on a computer. **Duplicate** copies the settings, **Shuffle** changes the order and **Undo** takes back an edit.
+4. Follow the dotted line from the white dot through the blue arrows to the gold finish. **Zoom to room** shows just the selected part. **Another example** draws new walls and updates the time for this example. Training draws fresh caves of its own. Each room allows nine seconds plus [extra time for distance](#climb-through-vertical-caves), up to 18 seconds per room.
+5. Choose **Use this course**. The room cards set where the bot flies. Choose [reward cards](first-run.md#give-pip-cards) for what to teach and up to two [memories](first-run.md#keep-practising-an-earlier-level) for what to keep practising.
+
+**Save here** keeps one editable course in this browser, even before training. **Load saved** brings it back. The game asks before replacing that copy. **Reuse a level** copies a recent room course without changing rewards, memories or the trained brain. A longer saved course waits until the bot has unlocked enough rooms. Choose **Use the screen paths** to return to the [earlier Custom editor](#design-a-cave-section-by-section).
+
+### Try the Ice Descent
+
+Start with the first two rooms. Add the others as your bot unlocks them.
+
+| Room | Difficulty | Obstacle |
+| --- | --- | --- |
+| Shaft down | Easy | None |
+| Passage | Medium | Ice |
+| Hall | Easy | Magma |
+| Hairpin up | Easy | None |
+| Passage | Hard | None |
+
+Five rooms give four joins. The hairpin adds two turning checkpoints, so Pip crosses six checkpoints and then the finish. Add a **Hairpin down** and you have six rooms, nine checkpoints and one finish. A **Zigzag** also adds two turning checkpoints. A **Mystery room** draws any of the eight shapes for each cave, so the count shows a range. Difficulty and obstacle stay as chosen.
+
+To practise a climb, swap the first room for **Shaft up**. To give Pip several ways around rock islands, try **Great cavern**. She senses the nearby walls and the next gate, without access to the plan or the dotted line. Her longer rays always point right, even when she turns back.
 
 ## Design a cave section by section
 
@@ -149,7 +177,7 @@ Return to the scrolling view. The inset tracks the first group pilot or the cham
 
 In a close view, an arrow points to the nearest opening ahead when it is off screen. A narrow display can show just its number, such as **01**. The arrow cannot tell you whether the pilot missed an earlier checkpoint.
 
-The bot's centre must cross each lit band from left to right in order, then cross the finish with HP left before time runs out. After a miss, the pilot must return to the left and try again. Only **First flight** accepts crossings at any height. In a vertical cave, each band has an arrow instead. It shows which way to cross, because some bands are crossed upwards, downwards, or to the left.
+On screen courses the bot's centre must cross each lit band from left to right in order, then cross the finish with HP left before time runs out. After a miss, the pilot must return to the left and try again. Only **First flight** accepts crossings at any height. In a cave made of rooms, follow the arrow on each band. It shows which way to cross, because some bands are crossed upwards or downwards.
 
 Select **Follow** for a close view. Use the bot's round body to judge wall contact. The ring, glow and map markers are visual aids. A careful touch costs nothing, but Pip is fragile: a clear hit often costs a third of her health, and flying fast straight into a wall ends the flight. Resting on a wall or scraping along it slowly is free, but sliding into something hard costs as much as flying into it.
 

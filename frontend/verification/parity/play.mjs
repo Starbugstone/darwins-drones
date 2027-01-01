@@ -23,6 +23,13 @@ export function play(Practice, runs, { checkpointAt, compareSaves, exam } = {}) 
     return bytes
   }
 
+  // Like the game, store the optional memory choices beside the save and
+  // reapply them to the new instance at the same generation boundary.
+  function add(session, { memories }) {
+    sessions.push(session)
+    if (memories) session.setMemories(memories.map(plan => JSON.stringify(plan)))
+  }
+
   function round(session, { config, batch, visible }, index, trace) {
     for (let slot = 0; slot < config.population; slot += batch) {
       trace.push(session.advance(Math.min(batch, config.population - slot)))
@@ -33,9 +40,10 @@ export function play(Practice, runs, { checkpointAt, compareSaves, exam } = {}) 
   }
 
   try {
-    for (const { config, seed, parent } of runs) {
+    for (const run of runs) {
+      const { config, seed, parent } = run
       const json = JSON.stringify(config)
-      sessions.push(parent === undefined ? new Practice(json, seed) : Practice.continueOn(parent, json, seed))
+      add(parent === undefined ? new Practice(json, seed) : Practice.continueOn(parent, json, seed), run)
     }
     for (let index = 0; index < runs[0].config.generations; index++) {
       runs.forEach((run, i) => round(sessions[i], run, index, traces[i]))
@@ -43,7 +51,7 @@ export function play(Practice, runs, { checkpointAt, compareSaves, exam } = {}) 
 
       const saves = sessions.map(checkpoint)
       while (sessions.length) sessions.pop().free()
-      for (const bytes of saves) sessions.push(Practice.resume(bytes))
+      saves.forEach((bytes, i) => add(Practice.resume(bytes), runs[i]))
 
       // Run a different plan while the resumed populations are still live.
       runs.forEach(({ child }, i) => {

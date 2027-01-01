@@ -243,6 +243,8 @@ If you close the tab during a save, the browser keeps either the whole new save 
 
 ## Which saves are compatible
 
+Custom room cards use the existing checkpoint format. Earlier Custom sections and the Vertical caves preset keep their original rules. A game built before the room plan reader can reject a bot once a custom room course enters its history. Reopen it with the newer game to recover the same bot. Leave the save in place.
+
 The game stores bot details and checkpoint bytes separately in version 2 of its IndexedDB database. A digest links the bytes to the bot ID, revision, update time, size, plan, seed, progress, and history. The digest excludes the name, look, and visible count in the bot details. Version 1 entries lack the digest. They stay in the browser but can't load or accept new writes.
 
 The checkpoint records which body flew the level. If an earlier game let you pick another body without training it, your bot keeps the body from its last checkpoint and the outfit you applied. The browser [keeps the recorded body beside the plan](../../frontend/src/bot-store/metadata.ts) so an older game can still read the plan and explain why it can't fly that body. Opening the save restores the recorded body even if an older game dropped the label during a rename.
@@ -253,7 +255,7 @@ The engine checks the binary checkpoint separately on resume and continuation. I
 | --- | --- |
 | Single room without `route` | Generator 3 |
 | Scrolling cave | Generator 4 |
-| Vertical cave | Generator 5 |
+| Vertical cave or [custom room cards](levels.md#build-a-cave-with-room-cards) | Generator 5 |
 | Plan with [extra rewards](evolution.md#rewards-for-how-she-flies), or with `time` above 3 | Rewards 7 |
 | Every other plan | Rewards 6 |
 | Pip | Motion 7, with no `chassis` field |
