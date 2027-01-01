@@ -33,20 +33,24 @@ const t = computed(() => props.lang === 'fr' ? {
     <TrainingMemories v-if="returning" compact :config :lang :disabled />
     <SimpleChoice :pending-seed="pendingSetup === 'seed'" :config :lang :look :disabled :name="session.name" :limit="returning ? session.maxScreens : undefined"
       @build="emit('build')" @place="emit('place', $event)" @length="emit('length', $event)" @cards="emit('cards')" />
-    <button id="open-full-plan" type="button" class="all" aria-haspopup="dialog" @click="emit('plan')">
-      <span>{{ config.population }} {{ lang === 'fr' ? 'pilotes' : 'pilots' }} · {{ config.generations }} {{ lang === 'fr' ? 'générations' : 'generations' }}<br>
-        {{ lang === 'fr' ? '3 vols par pilote' : '3 flights per pilot' }}</span>
-      {{ lang === 'fr' ? 'Plan complet' : 'Full plan' }} ›
-    </button>
     <template #foot>
       <slot v-if="!returning" name="body" />
       <StartLevel :lang :disabled :pending-setup :invalid-rewards @train="emit('train')" @fix-name="emit('fixName')" @fix-setup="emit('fixSetup')" @fix-rewards="emit('fixRewards')" />
+      <button id="open-full-plan" type="button" class="all" aria-haspopup="dialog" @click="emit('plan')">
+        <span>{{ config.population }} {{ lang === 'fr' ? 'pilotes' : 'pilots' }} · {{ config.generations }} {{ lang === 'fr' ? 'générations' : 'generations' }}<br>
+          {{ lang === 'fr' ? '3 vols par pilote' : '3 flights per pilot' }}</span>
+        {{ lang === 'fr' ? 'Plan complet' : 'Full plan' }} ›
+      </button>
     </template>
   </Sheet>
 </template>
 
 <style scoped>
 .all span { text-align: left; color: var(--muted); font-size: .84rem; }
-.all { display: flex; width: 100%; gap: .6rem; justify-content: space-between; align-items: center; margin-top: 1rem; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: .65rem; background: #102441; color: var(--cyan); font-weight: 800; font-size: .92rem; }
+.all { display: flex; width: 100%; gap: .6rem; justify-content: space-between; align-items: center; padding: .4rem .7rem; border: 1px solid var(--line); border-radius: .65rem; background: #102441; color: var(--cyan); font-weight: 800; font-size: .92rem; }
 .all:hover { text-decoration: underline; }
+@media (min-width: 34rem) and (max-height: 33rem) {
+  :slotted(.body-choice) { grid-column: 1 / -1; }
+  .all { max-width: 19rem; }
+}
 </style>
