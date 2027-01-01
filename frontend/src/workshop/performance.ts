@@ -456,12 +456,18 @@ export function performer(voice: Voice, random: () => number = Math.random, body
   let nextBlink = 1400, again = false
   let previous: ActName | undefined
   const recent: ActName[] = []
-  let shown: Pose = { ...still }, blendFrom: Pose | undefined, blendAge = 0
+  let shown: Pose = { ...still }, blendFrom: Pose | undefined, blendAge = 0, blendMs = 0
   let gazeX = 0, gazeY = 0, drag = 0
 
   function leave() {
     // A twirl cut short takes the short way back to the front.
     blendFrom = { ...shown, spin: shown.spin - Math.PI * 2 * Math.round(shown.spin / Math.PI / 2) }
+    // Peeking may turn the entire airframe as well as the head. Allow
+    // time for both to return without slowing down an interrupted twirl.
+    const { turn, spin, pawLX, pawLY, pawLZ, pawRX, pawRY, pawRZ } = blendFrom
+    const far = Math.max(Math.hypot(pawLX, pawLY, pawLZ), Math.hypot(pawRX, pawRY, pawRZ))
+    const swivel = previous === 'peek' ? 95 * Math.abs(spin) : 0
+    blendMs = 110 + Math.max(140 * Math.abs(turn), swivel) + 60 * far
     blendAge = 0
   }
 
@@ -630,10 +636,7 @@ export function performer(voice: Voice, random: () => number = Math.random, body
 
     if (blendFrom) {
       blendAge += ms
-      // Blend a longer turn or reach back to rest more gently when interrupted.
-      const { turn, spin, pawLX, pawLY, pawLZ, pawRX, pawRY, pawRZ } = blendFrom
-      const far = Math.max(Math.hypot(pawLX, pawLY, pawLZ), Math.hypot(pawRX, pawRY, pawRZ))
-      const k = ease(blendAge / (110 + Math.max(140 * Math.abs(turn), 95 * Math.abs(spin)) + 60 * far))
+      const k = ease(blendAge / blendMs)
       for (const key of Object.keys(p) as (keyof Pose)[]) p[key] = blendFrom[key] + (p[key] - blendFrom[key]) * k
       if (k === 1) blendFrom = undefined
     }
