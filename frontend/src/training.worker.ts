@@ -1,4 +1,4 @@
-import { initSync, inspectChampion, Practice, replayChampion } from '../generated/dd_web.js'
+import { initSync, inspectChampion, measureChanges, Practice, replayChampion } from '../generated/dd_web.js'
 import wasmUrl from '../generated/dd_web_bg.wasm?url&inline'
 import { defaultVisible, examAhead } from './types'
 import type { Config, Snapshot, TrainingReply, TrainingRequest, TrainingStart } from './types'
@@ -20,13 +20,18 @@ function initEngine() {
   initSync({ module })
 }
 
-function inspect({ inspect: bytes, replay }: InspectionRequest) {
+function answer(request: InspectionRequest): InspectionReply {
+  if ('measure' in request) return { changes: measureChanges(request.measure) }
+  const champion = inspectChampion(request.inspect)
+  return request.replay ? { champion, replay: replayChampion(request.inspect) } : { champion }
+}
+
+function inspect(request: InspectionRequest) {
   // Only a fresh instance can inspect. Never involve a live Practice.
   if (practice) return
   try {
     initEngine()
-    const champion = inspectChampion(bytes)
-    self.postMessage((replay ? { champion, replay: replayChampion(bytes) } : { champion }) satisfies InspectionReply)
+    self.postMessage(answer(request))
   } catch (error) {
     // wasm-bindgen throws a string for the reader's Result<_, String>.
     const failure = typeof error === 'string' ? 'incompatible' : 'error'
@@ -123,7 +128,7 @@ function fail(error: unknown) {
 self.onmessageerror = () => fail('Cannot read training request')
 self.onmessage = ({ data }: MessageEvent<TrainingRequest | InspectionRequest>) => {
   try {
-    if (data !== 'advance' && 'inspect' in data) return inspect(data)
+    if (data !== 'advance' && ('inspect' in data || 'measure' in data)) return inspect(data)
     if (data !== 'advance' && 'configJson' in data) start(data)
     if (!practice) throw new Error('Training has not started')
     if (data !== 'advance' && 'visible' in data) {

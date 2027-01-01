@@ -8,6 +8,7 @@ use crate::score::{Score, Terms};
 use crate::Session;
 
 mod autopilot;
+mod habits;
 mod progress;
 
 const PRACTICE: u32 = 0x5000_002a;
@@ -193,7 +194,7 @@ fn one_checkpoint_is_worth_the_same_in_a_hall_or_a_course_with_seventeen_gates()
         [trial(0, 1), trial(1, 17), trial(0, 3)],
         [trial(0, 1), trial(0, 17), trial(1, 3)],
     ] {
-        let score = json!(Score::new(&trials, Terms::default()));
+        let score = json!(Score::new(&trials, Terms::default(), None));
         assert_eq!(score["terms"]["checkpoint"], 200.0 * (1.0 / 21.0));
     }
 }

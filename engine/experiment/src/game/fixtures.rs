@@ -61,6 +61,55 @@ pub(super) fn timeout_pilot() -> Network {
     Network::from_slice(&weights).unwrap()
 }
 
+/// Compare the habits of one flight with everything that its pilot saw and chose.
+/// This repeats the numbers of the game on purpose, so a change of either one shows.
+#[cfg(test)]
+pub(super) fn recount(fly: impl Fn(Recording<'_>) -> super::Trial) {
+    let mut seen = Vec::new();
+    let flown = fly(Recording::Inputs(&mut seen));
+    let habits = flown.habits;
+    // Pip's radius is 1.25, and each of the first 16 inputs is a look line of 20 units.
+    let near = |inputs: &[f32]| inputs[..16].iter().any(|f| f * 20.0 < 1.25 + 1.0);
+    let seconds = seen.iter().filter(|inputs| near(&inputs[..])).count() as f32 / 30.0;
+    assert!(0.2 < seconds && seconds < flown.ms as f32 / 1000.0 - 0.2);
+    assert!(
+        (habits.near - seconds).abs() < 0.001,
+        "{} {seconds}",
+        habits.near
+    );
+
+    // Inputs 26 to 29 are the choices before. Only the recording has the last ones.
+    let tape = fly(Recording::Comparison).tape.unwrap();
+    let last = tape["frames"].as_array().unwrap().last().unwrap()["choices"].clone();
+    let mut choices: Vec<[f32; 4]> = seen.iter().map(|i| i[26..30].try_into().unwrap()).collect();
+    choices.push(serde_json::from_value(last).unwrap());
+    let power = |choice: f32| {
+        if choice > 0.5 {
+            2.0 * choice - 1.0
+        } else {
+            0.0
+        }
+    };
+    let jet = |jet: usize| {
+        choices
+            .windows(2)
+            .map(move |c| (power(c[1][jet]) - power(c[0][jet])).abs())
+    };
+    let changes: f32 = (0..4).flat_map(jet).sum();
+    assert!(changes > 1.0);
+    assert!(
+        (habits.jumpy - changes).abs() < 0.001,
+        "{} {changes}",
+        habits.jumpy
+    );
+
+    assert!(flown.gates.unwrap().passed > 0);
+    assert!(habits.centred > 0.0 && habits.aside.is_some());
+    // She covers the way in both halves of the cave, and as far as she got ahead.
+    assert!(habits.high > 0.1 && habits.low > 0.1);
+    assert!((habits.high + habits.low - flown.progress).abs() < 0.01);
+}
+
 // Widen game values exactly for JSON, as in the comparison tape and live poses.
 #[derive(Serialize)]
 struct Row {
@@ -121,7 +170,7 @@ fn run(id: &'static str, seed: u32, style: &'static str, network: Network) -> Fi
         seed,
         style,
         rows,
-        score: Score::for_trials(&[result], Terms::default()),
+        score: Score::for_trials(&[result], Terms::default(), None),
     }
 }
 

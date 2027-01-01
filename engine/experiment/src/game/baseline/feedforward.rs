@@ -491,7 +491,11 @@ fn ff32_flies_exactly_like_the_games_network_without_gates_or_memory() {
         pinned[gru.end..].copy_from_slice(&genes[rest..genes_used(HIDDEN)]);
         let game = |weights: &[f32]| {
             let network = Network::from_slice(weights).unwrap();
-            trial(&network, seed, "chamber", Recording::None)
+            // The comparison's own loop doesn't watch how she flies.
+            Trial {
+                habits: Default::default(),
+                ..trial(&network, seed, "chamber", Recording::None)
+            }
         };
         let cave = Cave::new(seed, "chamber");
         let plain = flight(&cave, feedforward::<HIDDEN>, &genes);

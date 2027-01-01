@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRenderer, h, KeepAlive, nextTick, ref } from 'vue'
-import { defaultConfig, type Comparison, type Snapshot } from '../types'
+import { defaultConfig, type Changes, type Comparison, type Measured, type Snapshot } from '../types'
 import { listBots, loadBot, saveBot, type BotSave } from '../bot-store'
 import { useSession } from '../session'
 import { useBrainInspection } from './index'
@@ -202,7 +202,7 @@ it('reads a reloaded save only on demand, using a separate worker and an owned c
   open.value = true
   expect(state.value.status).toBe('loading')
   const [reader] = workers
-  const message = (reader.messages[0] as InspectionRequest)
+  const message = reader.messages[0] as Extract<InspectionRequest, { inspect: Uint8Array }>
   expect(message.inspect).toEqual(original.bytes)
   expect(message.inspect.buffer).not.toBe(original.bytes.buffer)
   message.inspect.fill(0)
@@ -568,4 +568,74 @@ it('terminates on malformed data, worker failure or timeout and never publishes 
   expect(state.value).toEqual({ status: 'error' })
   for (const worker of workers) expect(worker.terminate).toHaveBeenCalledOnce()
   expect(saveBot).not.toHaveBeenCalled()
+})
+
+const flight: Measured = {
+  finished: true, progress: 1, gates: 1, gateCount: 1, missed: 0, back: 0, middle: .8, lost: 12, time: 11.4,
+  near: 3.1, still: .2, detour: .12, up: 1.2, down: .9, left: .3, right: 1.1, jumpy: 2.7, high: .6, bobs: 1,
+}
+const changes = (): Changes => ({
+  from: 'previous', before: Array.from({ length: 16 }, () => ({ ...flight })),
+  after: Array.from({ length: 16 }, () => ({ ...flight, finished: false, middle: null, detour: null, high: null })),
+  earned: { finish: 0, near: -62 },
+})
+
+it('compares before and after from a copy of the save, and drops an answer for an older save', () => {
+  let bot = save()
+  const source = createBrainSource(() => bot)
+  const receive = vi.fn()
+  source.measureChanges(new AbortController().signal, receive)
+  const worker = workers.at(-1)!
+  expect(worker.messages).toEqual([{ measure: bot.bytes }])
+  deliver(worker, { changes: JSON.stringify(changes()) })
+  expect(receive).toHaveBeenLastCalledWith({ status: 'ready', changes: changes() })
+  expect(worker.terminate).toHaveBeenCalledOnce()
+
+  // A new bot after one generation: the answer says that there is nothing to compare yet.
+  const alone: Changes = { ...changes(), from: 'none', before: changes().after }
+  source.measureChanges(new AbortController().signal, receive)
+  deliver(workers.at(-1)!, { changes: JSON.stringify(alone) })
+  expect(receive).toHaveBeenLastCalledWith({ status: 'ready', changes: alone })
+
+  source.measureChanges(new AbortController().signal, receive)
+  bot = save(8)
+  deliver(workers.at(-1)!, { changes: JSON.stringify(changes()) })
+  expect(receive).toHaveBeenLastCalledWith({ status: 'changed' })
+
+  source.measureChanges(new AbortController().signal, receive)
+  deliver(workers.at(-1)!, { failure: 'incompatible' })
+  expect(receive).toHaveBeenLastCalledWith({ status: 'incompatible' })
+
+  const aborted = new AbortController(), count = receive.mock.calls.length
+  source.measureChanges(aborted.signal, receive)
+  aborted.abort()
+  expect(workers.at(-1)!.terminate).toHaveBeenCalledOnce()
+  createBrainSource(() => undefined).measureChanges(new AbortController().signal, receive)
+  expect(receive.mock.calls.slice(count)).toEqual([[{ status: 'unavailable' }]])
+})
+
+it('shows no comparison that is incomplete or out of range', () => {
+  const bot = save()
+  const broken = (edit: (value: any) => void) => {
+    const value = changes()
+    edit(value)
+    return JSON.stringify(value)
+  }
+  for (const reply of [
+    { champion: '{}' }, { changes: '{' }, { changes: 'null' }, { changes: 7 },
+    { changes: broken(v => { v.from = 'someone' }) },
+    { changes: broken(v => { v.before.pop() }) },
+    { changes: broken(v => { delete v.after[3].near }) },
+    { changes: broken(v => { v.after[3].time = null }) },
+    { changes: broken(v => { v.after[3].bobs = -1 }) },
+    { changes: broken(v => { v.after[3].progress = 1.5 }) },
+    { changes: broken(v => { v.after[3].finished = 1 }) },
+    { changes: broken(v => { v.earned.near = 'many' }) },
+    { changes: broken(v => { delete v.earned }) },
+  ]) {
+    const receive = vi.fn()
+    createBrainSource(() => bot).measureChanges(new AbortController().signal, receive)
+    deliver(workers.at(-1)!, reply)
+    expect(receive.mock.calls, JSON.stringify(reply).slice(0, 80)).toEqual([[{ status: 'error' }]])
+  }
 })

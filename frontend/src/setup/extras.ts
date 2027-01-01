@@ -1,0 +1,38 @@
+import type { Extra } from '../types'
+
+interface Points {
+  /** At a multiplier of 1. */
+  points: number
+  /** What they count for. `flight`: at most, for a whole flight. */
+  per: 'flight' | 'second' | 'change' | 'hop'
+  /** One flight never earns or loses more than this at a multiplier of 1. */
+  limit?: number
+}
+
+/** The points that the engine gives for each extra reward. Points per second, change or hop are
+ * those of a course with two screens. Multiply them by `spread` for any other course. */
+export const extraPoints: Record<Extra, Points> = {
+  miss: { points: -150, per: 'flight' },
+  centre: { points: 150, per: 'flight' },
+  near: { points: -8, per: 'second', limit: 150 },
+  idle: { points: -30, per: 'second', limit: 150 },
+  detour: { points: -150, per: 'flight' },
+  up: { points: 100, per: 'second', limit: 150 },
+  down: { points: 100, per: 'second', limit: 150 },
+  left: { points: 100, per: 'second', limit: 150 },
+  right: { points: 100, per: 'second', limit: 150 },
+  jumpy: { points: -25, per: 'change', limit: 150 },
+  /** Below zero, the lower half pays as much instead. */
+  height: { points: 150, per: 'flight' },
+  dance: { points: 100, per: 'hop', limit: 600 },
+}
+
+/** Seconds that a flight may take. A cave made of rooms has its own time, within a tenth of this. */
+const seconds = { usual: 18, single: 10, screen: 9, room: 11 }
+
+/** Longer flights spread the points per second, change or hop, so a whole flight weighs the same.
+ * For a cave made of rooms, say "about". */
+export function spread(route?: { screens?: number, rooms?: number }): number {
+  if (route?.rooms) return seconds.usual / (seconds.room * route.rooms)
+  return seconds.usual / (route?.screens ? seconds.screen * route.screens : seconds.single)
+}

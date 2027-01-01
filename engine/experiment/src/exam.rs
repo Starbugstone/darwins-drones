@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::evaluation::Validation;
 use crate::evolution::{Pilot, EXAM_COURSES};
 use crate::game::Trial;
-use crate::score::{Score, Terms};
+use crate::score::{Extras, Score, Terms};
 
 pub(super) const CANDIDATES: usize = 16;
 
@@ -52,8 +52,8 @@ impl Exam {
 
     /// Add the next pilot's flights. The player's own rewards decide here too.
     /// A tie keeps the pilot who did better in training.
-    pub fn add(&mut self, trials: &[Trial; EXAM_COURSES], weights: Terms) {
-        let total = Score::for_trials(trials, weights).total;
+    pub fn add(&mut self, trials: &[Trial; EXAM_COURSES], weights: Terms, extras: Option<Extras>) {
+        let total = Score::for_trials(trials, weights, extras).total;
         if self.leader.as_ref().is_none_or(|l| total > l.total) {
             self.leader = Some(Leader {
                 rank: self.flown,
@@ -93,7 +93,7 @@ mod tests {
     use crate::evolution::{Caves, Random};
     use crate::game::Recording;
     use crate::score::Outcomes;
-    use crate::{flyer, Levels, Session};
+    use crate::{flyer, Config, Levels, Session};
     use dd_neural::{Network, State, INPUTS};
     use serde_json::{json, Value};
 
@@ -160,7 +160,7 @@ mod tests {
                 .map(|pilot| {
                     let network = pilot.network();
                     let trials = run.caves.exam.map(|seed| play(&network, seed, "", false));
-                    Score::for_trials(&trials, weights).total
+                    Score::for_trials(&trials, weights, None).total
                 })
                 .collect();
             let best = totals.iter().copied().fold(f64::MIN, f64::max);
@@ -268,13 +268,97 @@ mod tests {
             let weights: Terms = serde_json::from_value(weights).unwrap();
             let mut exam = Exam::default();
             for trials in [&careful, &fast, &careful, &fast] {
-                exam.add(trials, weights);
+                exam.add(trials, weights, None);
             }
             let leader = exam.leader.unwrap();
             (leader.rank, leader.finishes)
         };
         assert_eq!(winner(json!({"finish":3, "damage":0, "health":0})), (1, 12));
         assert_eq!(winner(json!({"finish":0, "damage":3})), (0, 11));
+    }
+
+    /// Let the exam choose with and without the rewards for how she flies. A reload between
+    /// its two saves finds the old champion and a complete level, and both saves go on.
+    fn check_extras(
+        mut course: Value,
+        seed: u32,
+        mut fly: impl FnMut(&Network, u32, &str, bool) -> Trial,
+    ) {
+        let plain = course.to_string();
+        course["extras"] = json!({"jumpy":3, "up":-3, "height":2});
+        let mut run = Session::new(&course.to_string(), seed).unwrap();
+        while run.exam.is_none() {
+            run.advance_with(16, &mut fly);
+        }
+        let before = run.checkpoint().unwrap();
+        let ranked = run.parents.clone();
+        let mut flights = Vec::new();
+        for _ in 0..CANDIDATES {
+            run.advance_with(1, |network, cave, style, record| {
+                let trial = fly(network, cave, style, record);
+                flights.push(Trial {
+                    tape: None,
+                    ..trial
+                });
+                trial
+            });
+        }
+        let best = |extras| {
+            let totals: Vec<f64> = (flights.chunks_exact(EXAM_COURSES).take(CANDIDATES))
+                .map(|trials| {
+                    let trials = trials.try_into().unwrap();
+                    Score::for_trials::<EXAM_COURSES>(trials, run.config.weights, extras).total
+                })
+                .collect();
+            let best = totals.iter().copied().fold(f64::MIN, f64::max);
+            totals.iter().position(|&total| total == best).unwrap()
+        };
+        let winner = best(run.config.extras);
+        assert!(winner > 0, "this seed must have a new champion");
+        assert_ne!(winner, best(None));
+        assert!(run.parents[0] == ranked[winner]);
+
+        let after = run.checkpoint().unwrap();
+        for (saved, champion) in [(&before, &ranked[0]), (&after, &ranked[winner])] {
+            let mut again = Session::resume(saved).unwrap();
+            again.advance(1);
+            assert!(again.exam.is_none() && again.checkpoint().unwrap() == *saved);
+            assert!(again.config.extras == run.config.extras);
+            for next in [&course.to_string(), &plain] {
+                let next = Session::continue_on(saved, next, 6).unwrap();
+                assert!(next.prior.as_ref() == Some(champion));
+            }
+        }
+    }
+
+    #[test]
+    fn rewards_for_how_she_flies_pick_the_winner_on_screens() {
+        let course = serde_json::from_str(&plan(16, 2, json!({}))).unwrap();
+        check_extras(course, 1, |network, seed, style, record| {
+            let mut trial = play(network, seed, style, record);
+            trial.habits.pace = 1.0;
+            trial.habits.jumpy = trial.progress * 6.0;
+            trial
+        });
+    }
+
+    // Real flights here, because rooms have a flight loop of their own.
+    #[test]
+    fn rewards_for_how_she_flies_pick_the_winner_in_rooms() {
+        let mut course: Value = serde_json::from_str(&plan(16, 1, json!({}))).unwrap();
+        course["style"] = json!("random");
+        course["route"] = json!({"version":5, "seed":42, "rooms":2});
+        let config = Config::parse(&course.to_string()).unwrap();
+        let mut levels = Levels::new();
+        let mut fly = flyer(&config, &mut levels);
+        check_extras(course, 9, |network, seed, style, record| {
+            let record = if record {
+                Recording::Comparison
+            } else {
+                Recording::None
+            };
+            fly(network, seed, style, record)
+        });
     }
 
     #[test]

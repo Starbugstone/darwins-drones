@@ -1,17 +1,26 @@
 import type { BotSave } from '../bot-store'
 import { TrainingWorker } from '../runtime'
+import type { Changes } from '../types'
 import { parseChampion, type Champion } from './champion'
+import { parseChanges } from './changes'
 import { parseReplay, type Replay } from './replay'
 
-/** With `replay`, the worker also flies the champion again. That takes longer. */
-export type InspectionRequest = { inspect: Uint8Array, replay?: boolean }
-export type InspectionReply = { champion: string, replay?: string } | { failure: 'incompatible' | 'error' }
-type Result = { status: 'ready', champion: Champion, replay?: Replay } | { status: 'incompatible' | 'error' }
+/** With `replay`, the worker also flies the champion again. `measure` flies 32 times. Both take longer. */
+export type InspectionRequest = { inspect: Uint8Array, replay?: boolean } | { measure: Uint8Array }
+export type InspectionReply =
+  | { champion: string, replay?: string }
+  | { changes: string }
+  | { failure: 'incompatible' | 'error' }
+type Result<T> = { status: 'ready' } & T | { status: 'incompatible' | 'error' }
 
 // Bound a failed load as well as terminating on cancellation and completion.
 const timeoutMs = 15_000
 
-export function readChampion(bot: BotSave, signal: AbortSignal, receive: (result: Result) => void, again = false) {
+/** Ask a fresh worker about a saved bot. `read` returns nothing if the reply is malformed. */
+function ask<T extends object>(
+  bot: BotSave, signal: AbortSignal, request: (bytes: Uint8Array) => InspectionRequest,
+  read: (reply: InspectionReply) => T | undefined, receive: (result: Result<T>) => void,
+) {
   if (signal.aborted) return
   let worker: Worker | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -28,7 +37,7 @@ export function readChampion(bot: BotSave, signal: AbortSignal, receive: (result
     }
   }
 
-  function finish(result: Result) {
+  function finish(result: Result<T>) {
     if (stopped) return
     stop()
     receive(result)
@@ -53,22 +62,42 @@ export function readChampion(bot: BotSave, signal: AbortSignal, receive: (result
       if ('failure' in data) {
         return finish({ status: data.failure === 'incompatible' ? 'incompatible' : 'error' })
       }
-      let champion: Champion | undefined
-      let replay: Replay | undefined
+      let found: T | undefined
       try {
-        if (typeof data.champion === 'string') champion = parseChampion(data.champion, bot)
-        if (again && champion && typeof data.replay === 'string') replay = parseReplay(data.replay, champion)
+        found = read(data)
       } catch {
         // Never log a malformed response or expose raw checkpoint errors.
       }
-      if (!champion || (again && !replay)) return finish({ status: 'error' })
-      finish(replay ? { status: 'ready', champion, replay } : { status: 'ready', champion })
+      finish(found ? { status: 'ready', ...found } : { status: 'error' })
     }
     // Structured clone owns the copy. Never transfer the library's buffer.
-    const inspect = bytes.buffer instanceof ArrayBuffer && bytes.buffer.byteLength === bytes.byteLength
+    const copy = bytes.buffer instanceof ArrayBuffer && bytes.buffer.byteLength === bytes.byteLength
       ? bytes : new Uint8Array(bytes)
-    worker.postMessage((again ? { inspect, replay: true } : { inspect }) satisfies InspectionRequest)
+    worker.postMessage(request(copy))
   } catch {
     finish({ status: 'error' })
   }
+}
+
+export function readChampion(
+  bot: BotSave, signal: AbortSignal,
+  receive: (result: Result<{ champion: Champion, replay?: Replay }>) => void, again = false,
+) {
+  ask(bot, signal, inspect => again ? { inspect, replay: true } : { inspect }, reply => {
+    if (!('champion' in reply) || typeof reply.champion !== 'string') return
+    const champion = parseChampion(reply.champion, bot)
+    if (!champion || !again) return champion && { champion }
+    const replay = typeof reply.replay === 'string' ? parseReplay(reply.replay, champion) : undefined
+    return replay && { champion, replay }
+  }, receive)
+}
+
+/** Fly the bot from before this training and the saved one through the same fresh caves. */
+export function readChanges(
+  bot: BotSave, signal: AbortSignal, receive: (result: Result<{ changes: Changes }>) => void,
+) {
+  ask(bot, signal, measure => ({ measure }), reply => {
+    const changes = 'changes' in reply && typeof reply.changes === 'string' ? parseChanges(reply.changes) : undefined
+    return changes && { changes }
+  }, receive)
 }

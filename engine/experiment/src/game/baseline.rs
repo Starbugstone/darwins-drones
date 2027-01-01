@@ -303,7 +303,7 @@ fn search_grid(training: &[[u32; COURSES]], weights: Terms) -> (Jets, f64) {
         let mut total = 0.0;
         for &batch in training {
             let trials = batch.map(|id| fly(&Cave::new(id, "chamber"), |_, _, _| fixed).trial);
-            total += Score::new(&trials, weights).total;
+            total += Score::new(&trials, weights, None).total;
         }
         let mean = total / training.len() as f64;
         if mean > best.1 {

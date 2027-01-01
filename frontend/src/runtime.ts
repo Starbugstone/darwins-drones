@@ -135,7 +135,8 @@ export function startTraining(
 
   try {
     // Vue reactive objects cannot be sent through structured clone.
-    const configJson = JSON.stringify({ ...config, visible })
+    // The cards belong to the screens. The engine refuses fields that it doesn't know.
+    const configJson = JSON.stringify({ ...config, cards: undefined, visible })
     const request: TrainingStart = { configJson, seed }
     if (memory?.from) {
       // postMessage copies this bot's previous buffer. The caller still owns it.

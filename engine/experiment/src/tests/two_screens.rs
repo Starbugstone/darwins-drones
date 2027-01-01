@@ -624,7 +624,7 @@ fn train(
         let scores: Vec<Score> = log
             .trials
             .chunks_exact(COURSES)
-            .map(|trials| Score::new(trials.try_into().unwrap(), weights))
+            .map(|trials| Score::new(trials.try_into().unwrap(), weights, None))
             .collect();
         let slot_of = |id: &u64| pilots.iter().position(|other| other == id).unwrap();
         let order: Vec<usize> = ranked.iter().map(slot_of).collect();
@@ -730,7 +730,7 @@ fn rescore(winner: &Winner, session: &Session) -> (f64, Value) {
     let network = winner.pilot.network();
     let trials: [Trial; GENERATIONS * COURSES] =
         std::array::from_fn(|i| fly(&network, caves[i], route, style, Recording::None));
-    let score = Score::for_trials(&trials, session.config.weights);
+    let score = Score::for_trials(&trials, session.config.weights, None);
     let flights = columns(&trials);
     let again = recompute(&flights, 0..trials.len(), &json!(session.config.weights));
     assert!((again - score.total).abs() < 1e-9);

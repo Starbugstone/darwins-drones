@@ -281,7 +281,7 @@ fn checkpoint_credit(cave: &Cave, passed: usize, multiplier: f64) -> f64 {
     };
     let mut weights = [0.0; 8];
     weights[2] = multiplier;
-    Score::for_trials(&[run], Terms::from_values(weights)).total
+    Score::for_trials(&[run], Terms::from_values(weights), None).total
 }
 
 #[test]

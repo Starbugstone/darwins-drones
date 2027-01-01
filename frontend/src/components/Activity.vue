@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { Snapshot } from '../types'
-import { copy, planOrigin } from '../activity/copy'
+import { copy, planOrigin, scoreTerms } from '../activity/copy'
 import {
   completedScores, formats, frameAt, latestValidation, replayInfo, replayReadings, results, scoreChart, startingFlights,
 } from '../activity/measurements'
@@ -53,11 +53,9 @@ const stats = computed(() => {
 const breakdown = computed(() => {
   const terms = latest.value?.summary.terms
   if (!terms) return []
-  const scale = Math.max(...Object.values(terms).map(Math.abs)) || 1
-  return Object.entries(text.value.terms).map(([key, label]) => {
-    const value = terms[key]
-    return { key, label, value, ratio: value === undefined ? 0 : value / scale }
-  })
+  const parts = scoreTerms(terms, props.lang)
+  const scale = Math.max(...parts.map(part => Math.abs(part.value ?? 0))) || 1
+  return parts.map(part => ({ ...part, ratio: (part.value ?? 0) / scale }))
 })
 
 const memoryOpen = ref(false)

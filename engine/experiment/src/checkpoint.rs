@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::{
     game::{CourseSection, PlanRoute},
-    plan_object, Config, Pilot, Random, Session, Terms, VALIDATE_EVERY,
+    plan_object, Config, Extras, Pilot, Random, Session, Terms, USUAL_REWARD, VALIDATE_EVERY,
 };
 
 const MAGIC: &[u8; 4] = b"PIPS";
@@ -44,17 +44,28 @@ const RULES: Rules = Rules {
 // rewards 6, which stopped scoring rotation. Only the generator tells them
 // apart. Earlier games and unmerged drafts used 1 to 6 for motion and 1 to 5
 // for rewards, so never reuse those.
-fn rules_for(route: Option<&PlanRoute>) -> Rules {
+//
+// Rewards 7 added the extra rewards and more room for time. It marks only the
+// plans that use them, so every other save stays exactly as rewards 6 wrote it.
+// The brains are the same in both. A game that knows only 6 calls such a save
+// incompatible instead of training on without a part of its plan.
+fn rules_for(route: Option<&PlanRoute>, weights: &Terms, extras: Option<&Extras>) -> Rules {
+    let newer = extras.is_some() || weights.values()[Terms::TIME] > USUAL_REWARD;
     let generator = match route {
         None => 3,
         Some(PlanRoute::Screens(_)) => 4,
         Some(PlanRoute::Rooms(_)) => 5,
     };
-    Rules { generator, ..RULES }
+    Rules {
+        generator,
+        rewards: if newer { 7 } else { 6 },
+        ..RULES
+    }
 }
 
-// Every generator that `rules_for` can name.
+// Every generator and every version of the rewards that `rules_for` can name.
 const GENERATORS: [u8; 3] = [3, 4, 5];
+const REWARDS: [u8; 2] = [6, 7];
 const INCOMPATIBLE_RULES: &str = "incompatible Pip checkpoint rules, input order or pilot layout";
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
@@ -103,6 +114,8 @@ struct Header {
     preset: String,
     // Preserve the actual multipliers, including the last bit and signed zero.
     weights: [u64; 8],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extras: Option<[u64; 12]>,
 }
 
 impl Header {
@@ -121,9 +134,15 @@ impl Header {
             return Err(invalid("rules must be an object".into()));
         }
         let known = Rules::deserialize(&raw["rules"]).is_ok_and(|rules| {
-            GENERATORS
-                .into_iter()
-                .any(|generator| rules == Rules { generator, ..RULES })
+            let (generator, rewards) = (rules.generator, rules.rewards);
+            GENERATORS.contains(&generator)
+                && REWARDS.contains(&rewards)
+                && rules
+                    == Rules {
+                        generator,
+                        rewards,
+                        ..RULES
+                    }
         });
         if !known {
             return Err(INCOMPATIBLE_RULES.into());
@@ -133,7 +152,11 @@ impl Header {
     }
 
     fn config(&self) -> Result<Config, String> {
-        if self.rules != rules_for(self.route.as_ref()) {
+        let weights = Terms::from_values(self.weights.map(f64::from_bits));
+        let extras = self
+            .extras
+            .map(|bits| Extras::from_values(bits.map(f64::from_bits)));
+        if self.rules != rules_for(self.route.as_ref(), &weights, extras.as_ref()) {
             return Err(INCOMPATIBLE_RULES.into());
         }
         Config {
@@ -144,7 +167,8 @@ impl Header {
             sections: self.sections.clone(),
             route: self.route.clone(),
             preset: self.preset.clone(),
-            weights: Terms::from_values(self.weights.map(f64::from_bits)),
+            weights,
+            extras,
         }
         .validate()
     }
@@ -229,6 +253,21 @@ impl<'a> Checkpoint<'a> {
         }
     }
 
+    // The pilot that the winner is compared with: the winner of the previous
+    // level, or in a bot's first level her champion of generation one.
+    fn earlier(&self) -> Option<(&'static str, &'a [u8])> {
+        let (kind, index) = if self.header.continued {
+            // After the older champions, the previous level's winner is either
+            // frozen initial slot zero or the sole remaining record.
+            ("previous", self.header.older_champions().count())
+        } else if self.header.generation > 1 {
+            ("first", 0)
+        } else {
+            return None;
+        };
+        Some((kind, &self.archive[index * PILOT_BYTES..][..PILOT_BYTES]))
+    }
+
     fn read(bytes: &'a [u8]) -> Result<Self, String> {
         let (prefix, rest) = bytes
             .split_first_chunk::<7>()
@@ -306,7 +345,11 @@ impl Session {
         }
         let header = Header {
             build: GAME_BUILD.to_owned(),
-            rules: rules_for(self.config.route.as_ref()),
+            rules: rules_for(
+                self.config.route.as_ref(),
+                &self.config.weights,
+                self.config.extras.as_ref(),
+            ),
             seed: self.caves.seed,
             random: self.random.0,
             generation: self.generation,
@@ -319,6 +362,7 @@ impl Session {
             route: self.config.route.clone(),
             preset: self.config.preset.clone(),
             weights: self.config.weights.values().map(f64::to_bits),
+            extras: self.config.extras.map(|e| e.values().map(f64::to_bits)),
         };
         let metadata = serde_json::to_vec(&header).map_err(|e| e.to_string())?;
         if metadata.len() > MAX_HEADER {
@@ -418,6 +462,7 @@ impl Session {
     }
 }
 
+mod changes;
 mod inspection;
 mod replay;
 

@@ -169,18 +169,27 @@ fn guided(level: &Level) -> (Trial, f32) {
     let mut movers = [false; MAX_ROOMS];
     let mut trial = Trial::default();
     let mut leg = Leg::at(level, 0);
+    let mut watch = Watch::default();
     let mut choices = Jets::default();
     let mut tick = 0;
     while tick < level.time_ticks && !trial.finished && pip.hp > 0 {
         if tick % DECISION_TICKS == 0 {
+            let along = leg.project(level, [pip.x, pip.y]);
+            watch.look(level, &pip, leg.passed, along, &[]);
             choices = pilot.choices(&pip);
         }
         let from = [pip.x, pip.y];
         pip.step_level(level, tick, choices, &mut movers);
         tick += 1;
+        let opening = leg.passed;
         leg.advance(level, &mut trial, tick, from, &pip, false);
+        if leg.passed != opening || trial.finished {
+            watch.pass(level, from, &pip, opening);
+        }
     }
     trial.hp = pip.hp;
+    let along = leg.project(level, [pip.x, pip.y]);
+    trial.habits = watch.end(level, &pip, leg.passed, along, &trial);
     (trial, tick as f32 / level.time_ticks as f32)
 }
 
@@ -190,6 +199,14 @@ fn check(level: &Level, name: &str) {
     assert!(trial.finished, "{name}: stopped at {}", trial.progress);
     assert_eq!(trial.hp, 100, "{name}");
     assert!(share < 0.9, "{name}: took {share} of the time");
+    // She followed the whole way, close to the middle and without a detour.
+    let habits = trial.habits;
+    assert_eq!((habits.missed, habits.back), (0, 0), "{name}");
+    let covered = habits.high + habits.low;
+    assert!((0.9..1.01).contains(&covered), "{name}: covered {covered}");
+    let [aside, detour] = [habits.aside, habits.detour].map(Option::unwrap);
+    assert!(aside < 1.0, "{name}: {aside} aside");
+    assert!(detour < 0.1, "{name}: a detour of {detour}");
 }
 
 #[test]

@@ -28,7 +28,7 @@ flowchart TD
 
 *Figure 1. Rank all 256 pilots by mean score on three fresh caves. Keep the top 13 unchanged, mutate 230 copies of tournament winners and add 13 fresh pilots. Validation and comparison never affect rank. After the last generation, the [final exam](#the-final-exam) can change who comes first.*
 
-`Caves::new` draws three fresh practice seeds per generation. All pilots in that generation face the same three caves. Separate random streams keep reproduction independent of the cave schedule. The five sets of seeds for training, validation, replay, comparison statistics, and the final exam cannot overlap within a session.
+`Caves::new` draws three fresh practice seeds per generation. All pilots in that generation face the same three caves. Separate random streams keep reproduction independent of the cave schedule. The six sets of seeds for training, validation, replay, comparison statistics, the final exam, and the [comparison before and after a training](../../engine/experiment/README.md#extra-rewards-v7) cannot overlap within a session.
 
 `Session` in `engine/experiment/src/lib.rs` ranks the population once every pilot has completed all three trials. The highest mean score wins. A stable sort keeps the earlier slot first when the full `f64` totals tie. Two scores that look equal after rounding can still rank differently. A pilot cannot become a parent during its own generation.
 
@@ -187,11 +187,17 @@ For example, the synthetic finish in `engine/experiment/src/tests.rs` takes four
 
 Three identical trials give the pilot a mean of 1,728.
 
+### Rewards for how she flies
+
+The engine can also score twelve habits, such as flying close to a wall or using one jet. A plan lists them in `extras`, each with a multiplier from −3 to 3. The [engine guide](../../engine/experiment/README.md#extra-rewards-v7) gives their points. No page of the game offers them yet, and `nextPlan` in `frontend/src/bot-ui/memory.ts` leaves them out when the page prepares a new level. An unfinished level keeps the rewards it started with.
+
+The engine counts these habits in every training flight, even if the plan doesn't use them. Without extra rewards, scores and saves stay exactly as they were.
+
 ## What a reward preset changes
 
 Players see seven multipliers on the page. The plan's `weights` object supplies an eighth to `Score::new`, the retired `spin`, which changes nothing. A multiplier can change which pilots become parents without changing any pilot's 6,688 network weights.
 
-Each multiplier ranges from −3 to 3. Zero disables a term. A negative multiplier reverses its sign. In the four-second example, a `time` multiplier of −1 changes the contribution from −2 to +2 points.
+Each multiplier ranges from −3 to 3 on the page. The engine accepts up to 10 for `time`, whose points are small. Zero disables a term. A negative multiplier reverses its sign. In the four-second example, a `time` multiplier of −1 changes the contribution from −2 to +2 points.
 
 `applyPreset` in `frontend/src/setup/config.ts` resets all multipliers to 1 before it applies the changes below. **Edited** marks a preset when any multiplier differs. Choosing another preset replaces your edits.
 

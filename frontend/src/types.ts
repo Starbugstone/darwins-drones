@@ -6,12 +6,19 @@ export interface Weights {
   progress: number
   checkpoint: number
   health: number
+  /** The only one that may go up to 10. The others end at 3. */
   time: number
   damage: number
   /** Always scores zero, because Pip no longer turns. The engine still expects it in every plan. */
   spin: number
   loss: number
 }
+
+/** Twelve more rewards, for how Pip flies. A missing one is 0 and changes nothing. */
+export type Extra =
+  | 'miss' | 'centre' | 'near' | 'idle' | 'detour'
+  | 'up' | 'down' | 'left' | 'right'
+  | 'jumpy' | 'height' | 'dance'
 
 /** Absolute x positions along the solid outline, with start < tip < end. */
 export interface Hazard {
@@ -60,6 +67,10 @@ export interface Config {
   sections?: CourseSection[]
   preset: 'balanced' | 'speed' | 'safety' | 'precision'
   weights: Weights
+  /** Only the values that aren't 0, from -3 to 3. Left out if there are none. */
+  extras?: Partial<Record<Extra, number>>
+  /** What lies in the three card slots, such as ['soft', null, 'left+']. Only the screens read it. */
+  cards?: (string | null)[]
 }
 
 export const defaultVisible = 12
@@ -212,6 +223,54 @@ export interface Comparison {
   latest: Run
   earlyStats: Stats
   latestStats: Stats
+}
+
+/** What one flight was like. Seconds and HP are plain numbers, shares go from 0 to 1.
+ * null means that this flight had nothing to measure. */
+export interface Measured {
+  finished: boolean
+  progress: number
+  /** Gates passed in order, out of gateCount. */
+  gates: number
+  gateCount: number
+  /** Gates and finish that lie behind her at the end, and that she never passed. */
+  missed: number
+  /** Gates she first flew past and then passed after all. */
+  back: number
+  /** Mean distance from the middle of the gates she crossed, in body widths. */
+  middle: number | null
+  /** HP lost. */
+  lost: number
+  time: number
+  /** Seconds near a wall, and seconds without moving. */
+  near: number
+  still: number
+  /** Extra way as a share of the way she got ahead. */
+  detour: number | null
+  /** Seconds at full power for each jet. */
+  up: number
+  down: number
+  left: number
+  right: number
+  /** Changes of power. One jet from off to full counts as 1. */
+  jumpy: number
+  /** Share of the way that she covered in the upper half of the cave. Waiting there adds nothing.
+   * In a cave made of rooms, the free space around her decides which half it is. */
+  high: number | null
+  bobs: number
+}
+
+/** The bot from before this training and the bot after it, in the same 16 fresh caves.
+ * Entry i of both lists is the same cave. */
+export interface Changes {
+  /** Before: the winner of the previous level, or this bot's first champion if there was none.
+   * 'none' means that a new bot has flown one generation, so there is nothing to compare yet.
+   * Both lists then show the same bot. */
+  from: 'previous' | 'first' | 'none'
+  before: Measured[]
+  after: Measured[]
+  /** Mean points per flight in `after` for each reward. Extra rewards appear only if the plan uses them. */
+  earned: Record<string, number>
 }
 
 export interface Summary {

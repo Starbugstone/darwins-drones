@@ -2,9 +2,10 @@
 //! between openings. The pilot sees the current opening and the same look
 //! lines as in every other cave.
 
+use super::habits::{Layout, Watch};
 use super::rooms::{Gate, Level, Point, DOOR, MAX_ROOMS};
 use super::{events, FlightEvent, Gates, Jets, Network, Pip, Recording, State, Trial};
-use super::{DECISION_TICKS, FRAME_TICKS, INPUTS, OUTPUTS};
+use super::{DECISION_TICKS, FRAME_TICKS, INPUTS, NEAR, OUTPUTS};
 use serde_json::{json, Value};
 
 #[cfg(test)]
@@ -15,28 +16,87 @@ impl Gate {
         std::array::from_fn(|i| (self.a[i] + self.b[i]) * 0.5)
     }
 
-    // The gate normal points along one of the four axes. Starting on its
-    // plane cannot earn a second pass or turn a missed window into a pass.
-    fn before(&self, point: [f32; 2]) -> bool {
+    // The gate normal points along one of the four axes.
+    fn beyond(&self, point: [f32; 2]) -> f32 {
         let axis = usize::from(self.dir[0] == 0.0);
-        (point[axis] - self.a[axis]) * self.dir[axis] < 0.0
+        (point[axis] - self.a[axis]) * self.dir[axis]
     }
 
-    fn crossed(&self, from: [f32; 2], to: [f32; 2]) -> bool {
-        if !self.before(from) || self.before(to) {
-            return false;
-        }
+    // Starting on its plane cannot earn a second pass or turn a missed
+    // window into a pass.
+    fn before(&self, point: [f32; 2]) -> bool {
+        self.beyond(point) < 0.0
+    }
+
+    /// Where a step from one side to the other crosses the plane, along the
+    /// gate, and the two ends of `opening` there.
+    fn crossing(&self, from: [f32; 2], to: [f32; 2], opening: [Point; 2]) -> [f64; 3] {
         let axis = usize::from(self.dir[0] == 0.0);
         let across = 1 - axis;
-        // Test the inclusive window at the crossing of the actual, corrected
-        // step. Widen first, including before subtraction at a distant gate.
+        // Test at the crossing of the actual, corrected step. Widen first,
+        // including before subtraction at a distant gate.
         let from = from.map(f64::from);
         let to = to.map(f64::from);
         let t = (f64::from(self.a[axis]) - from[axis]) / (to[axis] - from[axis]);
         let y = from[across] + t * (to[across] - from[across]);
-        let a = f64::from(self.a[across]);
-        let b = f64::from(self.b[across]);
-        (a.min(b)..=a.max(b)).contains(&y)
+        let [a, b] = opening.map(|p| f64::from(p[across]));
+        [y, a.min(b), a.max(b)]
+    }
+
+    fn crossed(&self, from: [f32; 2], to: [f32; 2]) -> bool {
+        self.within(from, to, [self.a, self.b])
+    }
+
+    fn within(&self, from: [f32; 2], to: [f32; 2], opening: [Point; 2]) -> bool {
+        if !self.before(from) || self.before(to) {
+            return false;
+        }
+        let [y, low, high] = self.crossing(from, to, opening);
+        (low..=high).contains(&y)
+    }
+}
+
+impl Layout for Level {
+    fn way(&self) -> f32 {
+        self.gates.last().unwrap().s
+    }
+
+    fn openings(&self) -> usize {
+        self.gates.len()
+    }
+
+    fn time_ticks(&self) -> u32 {
+        self.time_ticks
+    }
+
+    fn beyond(&self, opening: usize, at: [f32; 2]) -> f32 {
+        self.gates[opening].beyond(at)
+    }
+
+    // The way can lie on the far side long before it reaches the opening.
+    fn crosses(&self, opening: usize, from: [f32; 2], to: [f32; 2]) -> bool {
+        let gate = &self.gates[opening];
+        gate.within(from, to, gate.span)
+    }
+
+    fn aside(&self, opening: usize, from: [f32; 2], to: [f32; 2]) -> Option<[f32; 2]> {
+        let gate = &self.gates[opening];
+        let [y, low, high] = gate.crossing(from, to, [gate.a, gate.b]);
+        Some([
+            (y - (low + high) * 0.5).abs() as f32,
+            ((high - low) * 0.5) as f32,
+        ])
+    }
+
+    // Compare the free space above her with that below. Where she sees
+    // neither end, the middle of the whole room decides.
+    fn upper(&self, opening: usize, at: [f32; 2], near: &[f32]) -> bool {
+        let [up, down] = [4, 12].map(|line| near.get(line));
+        if up != down {
+            return up < down;
+        }
+        let [bottom, top] = self.rooms[self.gates[opening].room].y;
+        at[1] > (bottom + top) * 0.5
     }
 }
 
@@ -191,6 +251,7 @@ fn fly(
     let mut trial = Trial::default();
     let mut leg = Leg::at(level, 0);
     let mut lead = events.map(events::Lead::new);
+    let mut watch = Watch::default();
     for tick in 0..=level.time_ticks {
         let done = trial.finished || pip.hp == 0 || tick == level.time_ticks;
         if tick % FRAME_TICKS == 0 || done {
@@ -204,10 +265,15 @@ fn fly(
             let target = level.gates[leg.passed].centre();
             let inputs = pip.readings(fractions, target, choices);
             decide(&inputs);
-            choices = network.step(&inputs, &mut state);
+            let along = leg.project(level, [pip.x, pip.y]);
+            watch.look(level, &pip, leg.passed, along, &inputs[NEAR]);
+            let next = network.step(&inputs, &mut state);
+            watch.choose(choices, next);
+            choices = next;
         }
         let from = [pip.x, pip.y];
         pip.step_level(level, tick, choices, &mut movers);
+        let opening = leg.passed;
         leg.advance(
             level,
             &mut trial,
@@ -216,10 +282,15 @@ fn fly(
             &pip,
             movers.contains(&true),
         );
+        if leg.passed != opening || trial.finished {
+            watch.pass(level, from, &pip, opening);
+        }
         if let Some(lead) = &mut lead {
             lead.observe(&trial, leg.passed, &pip);
         }
     }
+    let along = leg.project(level, [pip.x, pip.y]);
+    trial.habits = watch.end(level, &pip, leg.passed, along, &trial);
     trial.gates = Some(Gates {
         passed: leg.passed,
         total: level.gates.len() - 1,

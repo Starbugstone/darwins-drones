@@ -1,6 +1,6 @@
 //! On-demand inspection of the saved winner, independent of any running session.
 
-use super::{values, Checkpoint, Header, Network, PlanRoute, Session, PILOT_BYTES};
+use super::{values, Checkpoint, Network, PlanRoute, Session, PILOT_BYTES};
 use serde::Serialize;
 use std::ops::Range;
 
@@ -96,18 +96,9 @@ fn parameters(record: &[u8]) -> (f64, Vec<f64>) {
     (f64::from(sigma), weights.map(f64::from).collect())
 }
 
-fn reference(header: &Header, archive: &[u8]) -> Option<Reference> {
-    let (kind, index) = if header.continued {
-        // After the older champions, the previous level's winner is either
-        // frozen initial slot zero or the sole remaining record.
-        ("previous", header.older_champions().count())
-    } else if header.generation > 1 {
-        ("first", 0)
-    } else {
-        return None;
-    };
-    let start = index * PILOT_BYTES;
-    let (sigma, weights) = parameters(&archive[start..start + PILOT_BYTES]);
+fn reference(saved: &Checkpoint) -> Option<Reference> {
+    let (kind, record) = saved.earlier()?;
+    let (sigma, weights) = parameters(record);
     Some(Reference {
         kind,
         sigma,
@@ -119,13 +110,14 @@ impl Session {
     /// Validate the whole checkpoint and return JSON for the current winner
     /// and the earlier comparison winners, if present. No session is rebuilt.
     pub fn inspect_champion(bytes: &[u8]) -> Result<String, String> {
+        let saved = Checkpoint::read(bytes)?;
+        let reference = reference(&saved);
         let Checkpoint {
             header,
             ranked,
-            archive,
             kept_first,
             ..
-        } = Checkpoint::read(bytes)?;
+        } = saved;
         // A validated population contains at least 16 complete records.
         let (sigma, weights) = parameters(&ranked[..PILOT_BYTES]);
         let route = header.route.as_ref();
@@ -147,7 +139,7 @@ impl Session {
             blocks: blocks(),
             sigma,
             weights,
-            reference: reference(&header, archive),
+            reference,
             first: kept_first.map(|record| {
                 let (sigma, weights) = parameters(record);
                 First { sigma, weights }

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::evolution::{Candidate, COURSES};
-use crate::game::{Gates, Trial};
+use crate::game::{Gates, Habits, Trial};
 
 // The same eight names describe the user's multipliers and the resulting
 // signed contributions. Only the former default to one on input.
@@ -34,6 +34,9 @@ impl Default for Terms {
 }
 
 impl Terms {
+    /// Where `values` holds the time.
+    pub const TIME: usize = 4;
+
     pub fn from_values(
         [finish, progress, checkpoint, health, time, damage, spin, loss]: [f64; 8],
     ) -> Self {
@@ -63,10 +66,147 @@ impl Terms {
     }
 }
 
+// Points of the extra rewards at a multiplier of one. The player reads the same
+// numbers, so frontend/src/setup/extras.ts repeats them and a check compares them.
+/// For a flight that ends 30 units or more beyond a missed opening.
+const MISS: f64 = -150.0;
+/// For the middle of every opening.
+const CENTRE: f64 = 150.0;
+/// Per second near a wall. In a cave made of rooms she spends most of her flight there, and even
+/// a whole flight stays below the limit. So a second less always pays.
+const NEAR: f64 = -8.0;
+/// Per second without moving.
+const IDLE: f64 = -30.0;
+/// For a way half as long again as needed, or longer.
+const DETOUR: f64 = -150.0;
+/// Per second at full power.
+const JET: f64 = 100.0;
+/// Per change of one jet from off to full power.
+const JUMPY: f64 = -25.0;
+/// For the whole course in one half.
+const HEIGHT: f64 = 150.0;
+/// Per hop.
+const HOP: f64 = 100.0;
+const DANCE: f64 = 600.0;
+/// No other amount that grows with time gives or takes more.
+const LIMIT: f64 = 150.0;
+
+/// Twelve more rewards, for how Pip flies. A plan leaves out the ones at zero,
+/// and a plan without any scores exactly as it did before they existed.
+#[derive(Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct Extras {
+    miss: f64,
+    centre: f64,
+    near: f64,
+    idle: f64,
+    detour: f64,
+    up: f64,
+    down: f64,
+    left: f64,
+    right: f64,
+    jumpy: f64,
+    height: f64,
+    dance: f64,
+}
+
+impl Extras {
+    pub fn from_values(
+        [miss, centre, near, idle, detour, up, down, left, right, jumpy, height, dance]: [f64; 12],
+    ) -> Self {
+        Self {
+            miss,
+            centre,
+            near,
+            idle,
+            detour,
+            up,
+            down,
+            left,
+            right,
+            jumpy,
+            height,
+            dance,
+        }
+    }
+
+    pub fn values(self) -> [f64; 12] {
+        [
+            self.miss,
+            self.centre,
+            self.near,
+            self.idle,
+            self.detour,
+            self.up,
+            self.down,
+            self.left,
+            self.right,
+            self.jumpy,
+            self.height,
+            self.dance,
+        ]
+    }
+
+    /// What each of these multipliers earns, as a mean over all caves.
+    fn earned(self, mean: impl Fn(&dyn Fn(&Trial) -> f64) -> f64) -> Self {
+        // Points that grow with the flight time stop at a limit. On a longer
+        // course they grow more slowly, so the limit stays just as far away.
+        let over_time = |multiplier: f64, points: f64, limit: f64, amount: fn(&Habits) -> f32| {
+            multiplier
+                * points.signum()
+                * mean(&|t| {
+                    let amount = f64::from(amount(&t.habits)) * f64::from(t.habits.pace);
+                    (points.abs() * amount).min(limit)
+                })
+        };
+        let share = |multiplier: f64, points: f64, amount: fn(&Habits) -> f32| {
+            multiplier * points * mean(&|t| f64::from(amount(&t.habits)).min(1.0))
+        };
+        Self {
+            miss: share(self.miss, MISS, |h| h.beyond / 30.0),
+            centre: share(self.centre, CENTRE, |h| h.centred),
+            near: over_time(self.near, NEAR, LIMIT, |h| h.near),
+            idle: over_time(self.idle, IDLE, LIMIT, |h| h.idle),
+            detour: share(self.detour, DETOUR, |h| h.detour.unwrap_or(0.0) * 2.0),
+            up: over_time(self.up, JET, LIMIT, |h| h.jets[0]),
+            down: over_time(self.down, JET, LIMIT, |h| h.jets[1]),
+            left: over_time(self.left, JET, LIMIT, |h| h.jets[2]),
+            right: over_time(self.right, JET, LIMIT, |h| h.jets[3]),
+            jumpy: over_time(self.jumpy, JUMPY, LIMIT, |h| h.jumpy),
+            // Below zero, the lower half pays instead.
+            height: if self.height < 0.0 {
+                share(-self.height, HEIGHT, |h| h.low)
+            } else {
+                share(self.height, HEIGHT, |h| h.high)
+            },
+            dance: over_time(self.dance, HOP, DANCE, |h| h.hops as f32),
+        }
+    }
+
+    /// Nothing when every value is zero, so such a plan is the same as one without them.
+    pub fn used(self) -> Option<Self> {
+        self.values().iter().any(|&v| v != 0.0).then_some(self)
+    }
+}
+
+fn mean_of<const N: usize>(trials: &[Trial; N], value: &dyn Fn(&Trial) -> f64) -> f64 {
+    trials.iter().map(value).sum::<f64>() / N as f64
+}
+
+/// What each reward added to a score. The extra ones appear only if the plan uses them.
+#[derive(Clone, Copy, Serialize)]
+pub(super) struct Earned {
+    #[serde(flatten)]
+    terms: Terms,
+    #[serde(flatten)]
+    extras: Option<Extras>,
+}
+
 #[derive(Serialize)]
 pub(super) struct Score {
     pub total: f64,
-    terms: Terms,
+    #[serde(rename = "terms")]
+    pub earned: Earned,
     #[serde(skip)]
     completion: f64,
     #[serde(skip)]
@@ -78,13 +218,17 @@ pub(super) struct Score {
 }
 
 impl Score {
-    pub fn new(trials: &[Trial; COURSES], weights: Terms) -> Self {
-        Self::for_trials(trials, weights)
+    pub fn new(trials: &[Trial; COURSES], weights: Terms, extras: Option<Extras>) -> Self {
+        Self::for_trials(trials, weights, extras)
     }
 
-    pub fn for_trials<const N: usize>(trials: &[Trial; N], weights: Terms) -> Self {
+    pub fn for_trials<const N: usize>(
+        trials: &[Trial; N],
+        weights: Terms,
+        extras: Option<Extras>,
+    ) -> Self {
         const { assert!(N > 0) };
-        let mean = |value: fn(&Trial) -> f64| trials.iter().map(value).sum::<f64>() / N as f64;
+        let mean = |value: fn(&Trial) -> f64| mean_of(trials, &value);
         let completion = mean(|t| f64::from(t.finished));
         let progress = mean(|t| f64::from(t.progress));
         let hp = mean(|t| f64::from(t.hp));
@@ -112,9 +256,14 @@ impl Score {
             spin: 0.0,
             loss: weights.loss * -60.0 * mean(|t| f64::from(t.hp == 0)),
         };
+        let extras = extras.map(|weights| weights.earned(|value| mean_of(trials, value)));
+        let mut total = terms.values().iter().sum();
+        if let Some(extras) = extras {
+            total += extras.values().iter().sum::<f64>();
+        }
         Self {
-            total: terms.values().iter().sum(),
-            terms,
+            total,
+            earned: Earned { terms, extras },
             completion,
             progress,
             hp,
@@ -131,7 +280,7 @@ pub(super) struct Summary {
     completion: f64,
     progress: f64,
     mean_hp: f64,
-    terms: Terms,
+    terms: Earned,
     simulated_ms: u32,
 }
 
@@ -150,7 +299,7 @@ impl Summary {
             completion: mean(|s| s.completion),
             progress: mean(|s| s.progress),
             mean_hp: mean(|s| s.hp),
-            terms: ranked[0].score.terms,
+            terms: ranked[0].score.earned,
             simulated_ms: ranked.iter().map(|p| p.score.simulated_ms).sum(),
         }
     }

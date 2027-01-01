@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Snapshot } from '../types'
-import { copy } from '../activity/copy'
+import { copy, scoreTerms } from '../activity/copy'
 import { completedScores, formats, replayInfo, results } from '../activity/measurements'
 
 const props = defineProps<{
@@ -45,9 +45,9 @@ const tests = computed(() => {
 const terms = computed(() => {
   const values = last.value?.summary.terms
   if (!values) return []
-  const scale = Math.max(...Object.values(values).map(Math.abs)) || 1
-  return Object.entries(text.value.terms)
-    .map(([key, label]) => ({ key, label, value: values[key] ?? 0, ratio: (values[key] ?? 0) / scale }))
+  const parts = scoreTerms(values, props.lang).map(part => ({ ...part, value: part.value ?? 0 }))
+  const scale = Math.max(...parts.map(part => Math.abs(part.value))) || 1
+  return parts.map(part => ({ ...part, ratio: part.value / scale }))
 })
 </script>
 
