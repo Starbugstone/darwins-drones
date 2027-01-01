@@ -23,7 +23,7 @@ final class Engine
     /** It ends a flight by the clock, and goes on counting if something kills PHP. The host's job runs under it too. */
     private const GUARD = '/usr/bin/timeout';
     /** Closes every file and connection of PHP and of its job, and then becomes what comes next. PHP can't close them for a program that it starts. If the system doesn't list them, nothing starts. */
-    private const ALONE = ['/bin/bash', '-c', 'set -e; [[ -e /proc/self/fd/0 ]] || exit 1; for file in /proc/self/fd/*; do n=${file##*/}; ((n < 3)) || exec {n}>&-; done; exec -c "$@"', 'bash'];
+    private const ALONE = ['/bin/bash', '-c', 'set -e; [[ -e /proc/self/fd/0 ]]; for file in /proc/self/fd/*; do n=${file##*/}; ((n < 3)) || exec {n}>&-; done; exec -c "$@"', 'bash'];
     /** It sets the limits and then becomes Node. If it can't set one, it ends, so nothing ever starts without them. */
     private const LIMITER = '/usr/bin/prlimit';
     /** Of computing time, and the same again by the clock. A flight needs a fifth of one. */
