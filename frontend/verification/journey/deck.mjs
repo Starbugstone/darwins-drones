@@ -267,8 +267,8 @@ async function crowded() {
     ])
     return { controls, problems }
   }
-  const strip = find('.strip', '.switcher button, .timeline > *, .visible-bots > *, .tools > button, .sound button, .facts > span, .newest > span, .facts button, .sound-note')
-  const dock = find('.dock', '.opener, .report, .pace-control, .actions button, .beside, .door')
+  const strip = find('.strip', '.plain > b, .plain > button, .switcher button, .timeline > *, .visible-bots > *, .tools > button, .sound button, .facts > span, .newest > span, .facts button, .sound-note')
+  const dock = find('.dock', '.opener, .simplify, .report, .pace-control, .actions button, .beside, .door')
   const top = find('.masthead', '.brand, .bot-link, button')
   const pinned = !matchMedia('(min-width: 60.01rem) and (min-height: 33.01rem)').matches
   // innerWidth also counts a scrollbar, which could hide an overflow as wide as itself.
@@ -618,6 +618,13 @@ export async function controlsFit(page, run, state, largeText) {
   let checked = 0, timelines = 0, panels = 0, results = 0
   async function check([width, height], extra) {
     await resize(page, { width, height })
+    // A phone turned into a desktop keeps the simple view. Check it before exposing every control.
+    if (await page.locator('.flightdeck.simple:not(.compact)').count()) {
+      const simple = await page.evaluate(crowded)
+      assert.deepEqual(simple.problems, [], 'Crowded controls in simple view')
+      await panel(page, 'plan')
+      await closePanel(page)
+    }
     const found = await page.evaluate(crowded)
     const place = width + 'x' + height + extra + ': '
     // A small window shows Play, the slider and the options. Everything else is in a sheet.
