@@ -514,6 +514,8 @@ sees() {
   view=$(challenge "$1" look)
   [[ "$view" == *"$2"* ]] || { echo "$view"; fail "$1 must see $2"; }
 }
+# The full minute from which on the results show. Nobody waits for it here.
+minute_comes() { host_sql "$database" -e 'UPDATE attempt SET shown_at = shown_at - INTERVAL 2 MINUTE; UPDATE tries_of_a_day SET unseen_until = unseen_until - INTERVAL 2 MINUTE'; }
 # enters NAME RACE BRAIN_HEX: straight into the database. No request takes the small brains of the pretend engine.
 enters() {
   local -n who=$1
@@ -564,8 +566,9 @@ cron
 [[ "$(flew newcomer "$official")" == "asks $(bot hover 4-)" ]] || fail "the host flew differently: $(flew newcomer "$official")"
 [[ "$(flew patient "$official")" == could_not_fly ]] || fail "the engine must refuse this: $(flew patient "$official")"
 for name in account newcomer patient; do sees "$name" '"state":"waiting"}'; done
+sees patient '"triesLeft":4'
 if player export "${account[@]}" | grep '"outcome"'; then fail 'no result may show before its minute'; fi
-host_sql "$database" -e 'UPDATE attempt SET shown_at = shown_at - INTERVAL 2 MINUTE'
+minute_comes
 sees account '"state":"asks","outcome":"finished"'
 sees newcomer '"state":"asks","outcome":"'
 sees patient '"state":"could_not_fly"}'
@@ -698,11 +701,13 @@ for release in "${older:?No other release with the server is left}" "$newest"; d
   comes_back 'another release on LiteSpeed'
 done
 fill_in "$settings" CHALLENGE_ENABLED 1
-enters account "$official" "$(bot hover 3)"
+challenge newcomer send "$(bot finish 3)" > /dev/null
 cron
-[[ "$(flew account "$official")" == "asks $(bot hover 4-)" ]] || fail "a bot must fly here too: $(flew account "$official")"
-player export "${account[@]}" > "$work/export.txt"
-grep -q '"outcome":"timeout"' "$work/export.txt" || fail 'the player must see this result too'
+[[ "$(flew newcomer "$official")" == "asks $(bot finish 4-)" ]] || fail "a bot must fly here too: $(flew newcomer "$official")"
+sees newcomer '"state":"waiting"}'
+minute_comes
+challenge newcomer choose new > /dev/null
+sees newcomer '"state":"saved","outcome":"finished"'
 keeps_the_cave_secret LiteSpeed
 fill_in "$settings" CHALLENGE_ENABLED 0
 # The owner deletes a player while accounts are closed, with the two blocks from docs/opening-accounts.md, word for word.
