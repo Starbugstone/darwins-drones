@@ -7,12 +7,12 @@ mod sight;
 #[cfg(test)]
 mod tests;
 
-use super::rooms::{Face, Level, Mover, MAX_ROOMS};
+use super::rooms::{Face, Level, Mover, OFFICIAL_ROOMS};
 use super::{Jets, Pip, RADIUS};
 use geometry::{Capsule, Hit, Point};
 
 const CELL: f64 = super::rooms::CELL as f64;
-const MOVERS: usize = MAX_ROOMS;
+const MOVERS: usize = OFFICIAL_ROOMS; // At most one in each room.
 const FACES: usize = 4;
 type Contacts = [bool; FACES + MOVERS];
 

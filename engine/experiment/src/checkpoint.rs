@@ -462,6 +462,7 @@ impl Session {
     }
 }
 
+mod brain;
 mod changes;
 mod inspection;
 mod replay;

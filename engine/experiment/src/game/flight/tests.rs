@@ -1,4 +1,4 @@
-use super::super::rooms::{Difficulty, HazardKind, Kind, MoverKind, RoomSpec};
+use super::super::rooms::{Difficulty, HazardKind, Kind, MoverKind, RoomSpec, MAX_SIZE};
 use super::geometry::clip;
 use super::*;
 use crate::game::Cave;
@@ -338,14 +338,25 @@ fn a_shutter_carries_pip_along_the_floor_without_billing_each_tick() {
 
 #[test]
 fn shafts_hooks_and_islands_match_a_full_wall_scan_and_keep_the_disc_clear() {
-    let level = level(&[
+    scan(&level(&[
         Kind::ShaftUp,
         Kind::HookDown,
         Kind::Cavern,
         Kind::HookUp,
         Kind::ShaftDown,
         Kind::Passage,
-    ]);
+    ]));
+}
+
+/// Further from the start than any practice cave, where `f32` is coarser.
+#[test]
+fn the_far_end_of_a_challenge_cave_is_as_exact() {
+    let level = Level::twelve_rooms(1, false);
+    assert!(level.size[0] > MAX_SIZE[0], "{:?}", level.size);
+    scan(&Level::read(&level.write()).unwrap());
+}
+
+fn scan(level: &Level) {
     let mut checked = 0;
     for wall in &level.walls {
         let a = Point::from(wall.a);
@@ -359,7 +370,7 @@ fn shafts_hooks_and_islands_match_a_full_wall_scan_and_keep_the_disc_clear() {
         // Her lean turns no look line.
         pip.a = 0.37;
         let p = Point::from([pip.x, pip.y]);
-        for (dx, dy, fraction) in pip.level_lines(&level, 0) {
+        for (dx, dy, fraction) in pip.level_lines(level, 0) {
             let d = Point::from([dx, dy]);
             let all = level
                 .walls
@@ -382,7 +393,7 @@ fn shafts_hooks_and_islands_match_a_full_wall_scan_and_keep_the_disc_clear() {
         }
         pip.dx = -0.14 * n.0 as f32;
         pip.dy = -0.14 * n.1 as f32;
-        pip.step_level(&level, 0, OFF, &mut [false; MOVERS]);
+        pip.step_level(level, 0, OFF, &mut [false; MOVERS]);
         // Beside a corner she can meet a second face, at an angle.
         assert!((40..=57).contains(&pip.hp), "{wall:?}, {} HP", pip.hp);
         let end = Point::from([pip.x, pip.y]);

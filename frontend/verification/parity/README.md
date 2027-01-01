@@ -208,6 +208,14 @@ A last case trains 16 pilots in Gentle turns and sends them on to a two-room
 cave. The report lists the kinds of room, the size, the time limit and the
 progress of each case, and the result of the exam.
 
+It also runs [official flights](../../../engine/experiment/README.md#official-flights),
+as the server will. For each case, it takes the champion's brain out of the
+save and makes a cave file from the replay. The official flight must then match
+that replay frame by frame, in Node and in Chromium. One more flight goes
+straight through twelve rooms to the finish. A brain or a file that can't be
+used must give the expected error. `rooms.flightsSha256` covers all of these,
+and `repliesSha256` only practice.
+
 ### First flight finish check
 
 Run the fixed starter case alone with the same Wasm in Node and Chromium.

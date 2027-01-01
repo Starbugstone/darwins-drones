@@ -3,13 +3,16 @@
 //! lines as in every other cave.
 
 use super::habits::{Layout, Watch};
-use super::rooms::{Gate, Level, Point, DOOR, MAX_ROOMS};
+use super::rooms::{Gate, Level, Point, DOOR, OFFICIAL_ROOMS};
 use super::{events, FlightEvent, Gates, Jets, Network, Pip, Recording, State, Trial};
 use super::{DECISION_TICKS, FRAME_TICKS, INPUTS, NEAR, OUTPUTS};
 use serde_json::{json, Value};
 
+mod official;
 #[cfg(test)]
 mod tests;
+
+pub use official::{OfficialCave, OfficialFlight};
 
 impl Gate {
     fn centre(&self) -> [f32; 2] {
@@ -236,16 +239,18 @@ impl Leg {
     }
 }
 
-/// Fly from launch to the finish. `decide` sees every input of every decision.
+/// Fly from launch to the finish. `decide` sees every input of every decision,
+/// and `observe` every completed tick.
 fn fly(
     network: &Network,
     level: &Level,
     events: Option<&mut Vec<FlightEvent>>,
     mut decide: impl FnMut(&[f32; INPUTS]),
+    mut observe: impl FnMut(&Trial, &Leg, &Pip),
     mut capture: impl FnMut(&Pip, u32, u32, &State, Jets),
 ) -> Trial {
     let mut pip = Pip::at(level.start);
-    let mut movers = [false; MAX_ROOMS];
+    let mut movers = [false; OFFICIAL_ROOMS];
     let mut state = State::default();
     let mut choices = [0.0; OUTPUTS];
     let mut trial = Trial::default();
@@ -285,6 +290,7 @@ fn fly(
         if leg.passed != opening || trial.finished {
             watch.pass(level, from, &pip, opening);
         }
+        observe(&trial, &leg, &pip);
         if let Some(lead) = &mut lead {
             lead.observe(&trial, leg.passed, &pip);
         }
@@ -304,19 +310,27 @@ fn fly(
 pub(crate) fn play_level(network: &Network, level: &Level, record: Recording<'_>) -> Trial {
     let capacity = level.time_ticks.div_ceil(FRAME_TICKS) as usize + 1;
     match record {
-        Recording::None => fly(network, level, None, |_| {}, |_, _, _, _, _| {}),
+        Recording::None => fly(
+            network,
+            level,
+            None,
+            |_| {},
+            |_, _, _| {},
+            |_, _, _, _, _| {},
+        ),
         Recording::Inputs(seen) => fly(
             network,
             level,
             None,
             |inputs| seen.push(*inputs),
+            |_, _, _| {},
             |_, _, _, _, _| {},
         ),
         Recording::Live(sampling) => {
             let (poses, events) = sampling.begin_level(level);
             poses.reserve_exact(capacity);
             let capture = |pip: &Pip, _, t, _: &State, _| poses.push(pip.pose(t));
-            fly(network, level, events, |_| {}, capture)
+            fly(network, level, events, |_| {}, |_, _, _| {}, capture)
         }
         Recording::Comparison | Recording::LeadComparison(_) => {
             let events = match record {
@@ -338,7 +352,7 @@ pub(crate) fn play_level(network: &Network, level: &Level, record: Recording<'_>
                     .collect();
                 frames.push(pip.observation(t, state, choices, rays));
             };
-            let mut trial = fly(network, level, events, |_| {}, capture);
+            let mut trial = fly(network, level, events, |_| {}, |_, _, _| {}, capture);
             let mut tape = json!({ "level": level.view() });
             tape["frames"] = Value::Array(frames);
             trial.tape = Some(tape);

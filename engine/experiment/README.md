@@ -138,6 +138,68 @@ on the way down, and at 0.3 it was 24 and 54. A cavern has no such arcs, and the
 wall with a spike may keep a sharper corner. Medium and hard shafts, hooks,
 zigzags and halls have square corners and upright walls.
 
+## Official flights
+
+The [monthly challenge](../../docs/monthly-championship.md) flies one saved
+brain through one finished cave. **Only the server will do this,** because only
+the server will have the cave. The game calls none of it. The server's part and
+the program that makes the cave don't exist yet.
+
+| Call | Result |
+| --- | --- |
+| `Session::champion_brain(save)` | The weights of the first in rank, as 26,752 bytes of little-endian `f32`. Nothing else in the save has to leave the browser. |
+| `Session::brain_kind()` | A name for the motion, the inputs and the network that a brain needs. A race takes brains of one kind only. |
+| `OfficialCave::read(file)` | A cave to fly any number of brains in, or an error. The message says what is wrong with the file, but never quotes a number from it. |
+| `cave.fly(brain)` | A [summary](#summary-of-an-official-flight) and a [recording](#recording-of-an-official-flight). The same brain in the same cave always gives the same. |
+
+**`fly` refuses a brain before the first step, and only because of the brain.**
+So a refusal tells nothing about the cave. It needs the exact length, and no
+weight may be larger than 10<sup>18</sup> or anything but a number.
+
+### Cave file
+
+JSON in UTF-8. The engine works out the walls' faces and the grid again, and
+refuses a file that a flight couldn't rely on.
+
+| Field | Meaning |
+| --- | --- |
+| `version` | 1 |
+| `size`, `start` | The cave's width and height, and Pip's centre at launch, as `[x, y]`. She stands on the ground there, so the ground is 1.25 below it. |
+| `ticks` | The time limit, with 120 ticks a second |
+| `rings` | The outer outline, then the islands, as lists of `[x, y]`. Open space is on the left of each. **Keep the order of rings and points.** It decides which wall counts when Pip touches two at once. |
+| `rooms` | From 1 to 12, from left to right: `spec` with `kind`, `difficulty`, `hazard`, `mover` and `stamp`, the corners as `x` and `y` from low to high, and the first gate and the one after the last as `gates.start` and `gates.end`. In a room of a [vertical kind](src/game/rooms/plan.rs), height counts as progress. |
+| `gates` | In the order of the way, the last one is the finish: the opening from `a` to `b`, the whole way there as `span`, the direction `dir`, the distance from the start along the way as `s`, `room`, and `turn` for a gate inside a room |
+| `movers` | Obstacles that move: `kind`, the ends `a` and `b`, the radius `r`, `travel`, `period` and `phase` in ticks, `anchored` and `room` |
+| `hazards` | Spikes, only for the picture: `kind`, `shape` with three points, and `room`. Their edges have to be in the outline too. |
+
+A practice cave has the same form, so a [replay](#replay-fields) shows all of
+it except `s`. The [Wasm check](../../frontend/verification/parity/official.mjs)
+makes files that way. Practice still ends at six rooms.
+
+### Summary of an official flight
+
+JSON for the [ranking rules](../../docs/monthly-championship.md#rules). The
+player must never see all of it.
+
+| Field | Meaning |
+| --- | --- |
+| `outcome` | `finished`, `destroyed` or `timeout` |
+| `hp` | The health at the end |
+| `gates` | The time in milliseconds and the health at each gate she passed, as `[ms, hp]`. The finish isn't one of them. |
+| `ms` | The time of the finish. **A failed flight has none,** because its end would tell how far away a wall is. |
+| `reached` | Only for a failed flight: how far along the way she got, in ten-thousandths of a unit. Turning back loses nothing, and flying past a gate brings no more than reaching it. |
+
+### Recording of an official flight
+
+Little-endian bytes, for the replay after the month. **It shows the cave,** so
+it stays on the server until then.
+
+| Bytes | Meaning |
+| --- | --- |
+| 0 to 4 | `PIPF` and the version, 1 |
+| 5 to 8 | The time of the last frame in milliseconds, as `u32`. The others are 1/15 of a second apart. |
+| Then 17 for each frame | `x`, `y` and the angle as `f32`, the health, and the power of the up, down, left and right jets in whole percent, one byte each |
+
 ## Motion v7
 
 Cave distances use illustration units with no defined SI scale.
