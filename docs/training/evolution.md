@@ -228,6 +228,7 @@ For example, **Explorer** and **Armour** at equal strength give up to 150 for pr
 ### How the cards were tested
 
 The [24-card audit](card-audit.md) compares both faces against a one-card control, continuing the same saved populations. Its results describe one course and budget. A changed score alone cannot show what Pip learned.
+A separate [checkpoint study](checkpoint-reward.md) tests what happens when every plan pays for crossings.
 
 ## How a pilot passes on its weights
 

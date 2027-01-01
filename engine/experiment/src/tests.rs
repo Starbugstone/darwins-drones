@@ -1,6 +1,7 @@
 //! Session fixtures use synthetic populations. Recording tests replay individual games.
 
 mod attribution;
+mod checkpoint_reward;
 mod extras;
 mod memories;
 mod two_screens;
