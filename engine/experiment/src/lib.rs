@@ -200,6 +200,8 @@ pub struct Session {
     config: Config,
     caves: Caves,
     levels: Levels,
+    memories: Vec<Config>,
+    memory_levels: Levels,
     random: Random,
     generation: usize,
     parents: Vec<Pilot>,
@@ -227,6 +229,8 @@ impl Session {
         Self {
             caves: Caves::new(seed, config.generations),
             levels: Levels::new(),
+            memories: Vec::new(),
+            memory_levels: Levels::new(),
             random: Random::new(seed),
             generation: 0,
             parents: Vec::new(),
@@ -240,6 +244,24 @@ impl Session {
             exam: None,
             config,
         }
+    }
+
+    /// The browser keeps these plans beside the checkpoint and reapplies them on resume.
+    /// The saved generation fixes which plan comes next, even across a reload.
+    pub fn set_memories(&mut self, plans: &[String]) -> Result<(), String> {
+        if self.prior.is_none() || !self.current.is_empty() || plans.len() > 2 {
+            return Err("expected up to two memories before a continued generation".into());
+        }
+        let mut memories = Vec::new();
+        for plan in plans {
+            let config = Config::parse(plan)?;
+            if config.chassis != self.config.chassis || config.route.is_none() {
+                return Err("memory requires a route and the same body".into());
+            }
+            memories.push(config);
+        }
+        self.memories = memories;
+        Ok(())
     }
 
     /// Change the number of real first-course tracks from the next generation
@@ -270,6 +292,7 @@ impl Session {
         let play = flyer(&self.config, &mut levels);
         let update = self.advance_recorded(count, play);
         if generation != self.generation {
+            self.memory_levels.clear();
             // Only the replay and the tests use the same caves again.
             let Caves { replay, test, .. } = &self.caves;
             levels.retain(|seed, _| seed == replay || test.contains(seed));
@@ -340,6 +363,10 @@ impl Session {
         }
 
         let round = self.generation + 1;
+        let memory = self
+            .memories
+            .get(self.generation % self.memories.len().max(1));
+        let mut revisit = memory.map(|plan| flyer(plan, &mut self.memory_levels));
         let scrolling = self.config.route.is_some();
         let take = (count as usize).min(population - self.current.len());
         for _ in 0..take {
@@ -363,6 +390,9 @@ impl Session {
             }
             let seeds = self.caves.training[self.generation];
             let trials = std::array::from_fn(|i| {
+                if let (2, Some(plan), Some(fly)) = (i, memory, &mut revisit) {
+                    return fly(&network, seeds[i], &plan.style, Recording::None);
+                }
                 if i == 0 && live {
                     let trial = (games.play)(
                         &network,
@@ -379,7 +409,10 @@ impl Session {
                     (games.play)(&network, seeds[i], games.style, Recording::None)
                 }
             });
-            let score = Score::new(&trials, self.config.weights, self.config.extras);
+            let score = match memory {
+                Some(plan) => Score::with_memory(trials, &self.config, plan),
+                None => Score::new(&trials, self.config.weights, self.config.extras),
+            };
             if round == 1 && self.config.generations >= VALIDATE_EVERY {
                 self.archive.initial.push(pilot.clone());
             }

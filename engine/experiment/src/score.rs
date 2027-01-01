@@ -258,6 +258,8 @@ pub(super) struct Earned {
     terms: Terms,
     #[serde(flatten)]
     extras: Option<Extras>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memory: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -278,6 +280,31 @@ pub(super) struct Score {
 impl Score {
     pub fn new(trials: &[Trial; COURSES], weights: Terms, extras: Option<Extras>) -> Self {
         Self::for_trials(trials, weights, extras)
+    }
+
+    /// Score each course with its own cards and gate count. Keep the third
+    /// flight separate in the breakdown, even if it uses the same rewards.
+    pub fn with_memory(
+        [a, b, c]: [Trial; COURSES],
+        current: &crate::Config,
+        memory: &crate::Config,
+    ) -> Self {
+        let mut score = Self::for_trials(&[a, b], current.weights, current.extras);
+        let old = Self::for_trials(&[c], memory.weights, memory.extras);
+        let mean = |here: f64, earlier: f64| (2.0 * here + earlier) / 3.0;
+        score.total = mean(score.total, old.total);
+        score.completion = mean(score.completion, old.completion);
+        score.progress = mean(score.progress, old.progress);
+        score.hp = mean(score.hp, old.hp);
+        score.simulated_ms += old.simulated_ms;
+        let here = |v| mean(v, 0.0);
+        let earned = &mut score.earned;
+        earned.terms = Terms::from_values(earned.terms.values().map(here));
+        earned.extras = earned.extras.map(|e| {
+            Extras::from_values(e.values().map(here)).with_technique(e.technique().map(here))
+        });
+        earned.memory = Some(old.total / 3.0);
+        score
     }
 
     pub fn for_trials<const N: usize>(
@@ -321,7 +348,11 @@ impl Score {
         }
         Self {
             total,
-            earned: Earned { terms, extras },
+            earned: Earned {
+                terms,
+                extras,
+                memory: None,
+            },
             completion,
             progress,
             hp,

@@ -7,6 +7,7 @@ import { botName, compact, createMemory, newBotId, nextPlan, plainConfig, screen
 import { namedLook, sameAppearance, trainedLook } from './bot-ui/look'
 import { bodyOf, robots, type Chassis } from './bot-ui/chassis'
 import { newSeed, normalizePlan } from './setup/course'
+import { earlierPlans, memoryPlans, remember, type MemorySlots } from './setup/memories'
 import { playable } from './cards/plan'
 import { createBrainSource } from './brain-data/source'
 import type { Look } from './guest'
@@ -35,6 +36,8 @@ export const useSession = defineStore('session', () => {
   const formerName = ref('')
   const draftLook = shallowRef<Look>()
   const memory = shallowRef<MemoryView>({ bots: [], id: '', status: 'local' })
+  const memorySlots = ref<MemorySlots>([null, null])
+  const earlier = computed(() => earlierPlans(memory.value.selected))
   const libraryKey = ref(0)
   // Profile remounts when changing bots. Keep the opt-in until this tab reloads.
   const accountsRequested = ref(false)
@@ -143,6 +146,7 @@ export const useSession = defineStore('session', () => {
 
   function prepareBot(id?: string) {
     const bot = memory.value.selected
+    memorySlots.value = bot?.practice ? [...bot.practice.slots] : [null, null]
     // Opening an old save prepares a separate plan for the next level. Keep
     // the original rules and bytes intact for an exact resume.
     const before = memory.value.guest?.before
@@ -279,6 +283,7 @@ export const useSession = defineStore('session', () => {
         if (body === 'pip') delete level.chassis
         else level.chassis = body
       }
+      const practice = recovery ? recovery.practice : remember(prior, memorySlots.value)
       const count = settings.visible ?? defaultVisible
       if (guestSlot.value && !guestSlot.value.memoryOnly) {
         if (!await library.admit(id, label, bodyOf(level.chassis)) || token !== revision) return
@@ -287,6 +292,7 @@ export const useSession = defineStore('session', () => {
       phase.value = 'running'
       if (recovery) showSavedLevel(recovery)
       else origin.value = prior?.total ?? 0
+      memorySlots.value = practice ? [...practice.slots] : [null, null]
       config.value = nextPlan(level)
       visible.value = pace.value === 'maximum' ? 0 : Math.min(count, level.population)
       levelName.value = label
@@ -297,6 +303,7 @@ export const useSession = defineStore('session', () => {
       let checkpoint = recovery?.generation ?? 0
       let examSaved = false
       const memoryOptions: TrainingMemory = {
+        memories: memoryPlans(practice),
         from: prior && { mode, bytes: prior.bytes, generation: recovery?.generation ?? 0 },
         onCheckpoint(bytes, update) {
           const examined = update.exam?.finishes !== undefined
@@ -308,7 +315,7 @@ export const useSession = defineStore('session', () => {
           rememberSummary(update)
           if (!same) brain.record(bytes, update.comparison ?? (examined ? snapshot.value?.comparison : undefined))
           library.write({
-            id, training, name: label, look: look.value, bytes: same ?? bytes, seed: levelSeed, config: plan.value,
+            id, training, ...(practice && { practice }), name: label, look: look.value, bytes: same ?? bytes, seed: levelSeed, config: plan.value,
             generation: update.generation, total: origin.value + update.generation,
             done: update.done, history: history.value, size: bytes.byteLength,
             revision: memory.value.selected?.revision ?? 0, updated: Date.now(),
@@ -380,7 +387,7 @@ export const useSession = defineStore('session', () => {
   return {
     libraryKey, accountsRequested, accountSlot, switching, canSwitch, switchLibrary,
     phase, active, snapshot, history, sample, replayGeneration, error, plan, seed,
-    config, visible, memory, maxScreens, chooseBot, draftKey, draftName, formerName, renameBot, name,
+    config, visible, memory, memorySlots, earlier, maxScreens, chooseBot, draftKey, draftName, formerName, renameBot, name,
     guestSlot, resetGuestBot, retryList, playInTab,
     retrySave: () => { if (!incompatibleSave.value) return library.retrySave() },
     available, canStart, incompatibleSave, origin, checkpointMissed,

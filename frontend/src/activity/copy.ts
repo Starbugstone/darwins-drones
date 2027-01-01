@@ -106,6 +106,7 @@ export function scoreTerms(terms: Record<string, number>, lang: Lang): { key: st
   // The rewards for how she flies appear only if they counted.
   const flown = extras.filter(key => key in terms).map(key => [key, labels[lang].terms[key]])
   const names: Record<string, string> = { ...copy[lang].terms, ...Object.fromEntries(flown) }
+  if ('memory' in terms) names.memory = lang === 'fr' ? 'Vol souvenir' : 'Memory flight'
   const named = Object.entries(names).map(([key, label]) => ({ key, label, value: terms[key] }))
   const other = Object.entries(terms).reduce((sum, [key, value]) => key in names ? sum : sum + value, 0)
   return other ? [...named, { key: 'other', label: copy[lang].otherTerms, value: other }] : named

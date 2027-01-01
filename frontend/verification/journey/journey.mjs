@@ -379,7 +379,7 @@ async function replacementNotice(page, fr, complete = true) {
   const text = await read(next, over)
   // What the bot keeps comes first, by name.
   const { name } = await selectedBot(page)
-  assert(text.startsWith(name + (fr ? ' garde ses acquis' : '’s pilots keep what they’ve learned.')), text)
+  assert(text.startsWith(name + (fr ? ' garde ses pilotes entraînés' : '’s trained pilots carry over.')), text)
   return text
 }
 

@@ -331,6 +331,7 @@ export interface CheckpointSource {
 }
 
 export interface TrainingStart {
+  memories?: string[]
   configJson: string
   seed: number
   memory?: { mode: 'new' } | CheckpointSource

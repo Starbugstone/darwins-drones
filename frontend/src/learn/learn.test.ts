@@ -258,6 +258,18 @@ describe('the page', () => {
     for (const name of copy[lang].names) expect(html).toContain(name)
   })
 
+  it.each(['en', 'fr'] as const)('separates flight notes, training memories and the exam in %s', async lang => {
+    const { html } = await page(lang)
+    const chapter = (n: number) => html.split(`id="learn-${n}"`)[1]!.split('</section>')[0]!.replace(/<[^>]+>/g, '')
+    const fr = lang === 'fr'
+    expect(chapter(4)).toContain(fr ? 'mémoire à court terme' : 'short-term memory')
+    const training = chapter(5)
+    expect(training).toContain(fr ? 'trois vols sur Virages doux' : 'three flights in Gentle turns')
+    expect(training).toContain(fr ? 'deux vols sur Virages doux et un dans une nouvelle Salle ouverte' : 'two flights in Gentle turns and one in a fresh Open chamber')
+    expect(training).toContain(fr ? 'ils alternent à chaque génération' : 'they take turns each generation')
+    expect(training).toContain(fr ? 'uniquement le parcours actuel et ses cartes' : 'only the current course and its cards')
+  })
+
   const bot = { id: 'a', name: 'Nova', seed: 8, total: 4, revision: 1, updated: 1, done: false, config: defaultConfig(), generation: 4, history, size: 1 }
   function save(result: InspectionResult) {
     return (session: ReturnType<typeof useSession>) => {

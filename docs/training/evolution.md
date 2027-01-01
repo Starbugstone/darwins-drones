@@ -15,9 +15,9 @@ The [network](neural-network.md#one-decision) draws no random numbers during a t
 ```mermaid
 flowchart TD
 	accTitle: How one generation of 256 pilots produces the next
-	accDescr: All 256 pilots try the same three fresh caves. Eight reward multipliers affect the mean training score. Rank determines the 13 elites and tournament winners for 230 copies. Another 13 pilots start fresh. Validation and comparison never feed back into selection.
+	accDescr: All 256 pilots try the same three fresh caves. Cards score each flight. Rank determines the 13 elites and tournament winners for 230 copies. Another 13 pilots start fresh. Validation and comparison never feed back into selection.
 	P["256 pilots"] -->|3 shared caves each| T["768 trials"]
-	T -->|8 reward multipliers| S["Mean score per pilot"]
+	T -->|Cards for each flight| S["Mean score per pilot"]
 	S --> R["Rank all 256 pilots"]
 	R --> E["Keep the top 13"]
 	E --> A["Draw from all ranks"]
@@ -32,15 +32,21 @@ flowchart TD
 
 `Session` in `engine/experiment/src/lib.rs` ranks the population once every pilot has completed all three trials. The highest mean score wins. A stable sort keeps the earlier slot first when the full `f64` totals tie. Two scores that look equal after rounding can still rank differently. A pilot cannot become a parent during its own generation.
 
-The player influences selection through the course plan and the seven [reward multipliers](#what-a-card-changes) on the page. The game measures progress, crossings, health, and time during each trial. The score uses those outcomes after the trial. A pilot never receives its score as an input.
+The player influences selection through the course plan and [cards](#what-a-card-changes). The game measures progress, crossings, health, and time during each trial. The score uses those outcomes after the trial. A pilot never receives its score as an input.
 
 Validation, replay, and the eight held-out test caves measure frozen pilots. None contributes points, changes a parent, or stops training early. The plan ends after its chosen generation count and the final exam, unless the player stops it.
+
+## Training memories
+
+With [one or two memories](first-run.md#keep-practising-an-earlier-level), every pilot flies two layouts from the current plan. The third uses the next fresh training seed with the earlier plan and its own card settings. Two memories alternate by generation, starting with the first occupied slot. The browser stores these plans alongside the checkpoint and reapplies them when resuming at the saved generation.
+
+The training score is twice the current pair’s mean plus the earlier flight’s score, all divided by three. Each course has its own checkpoint count and point range. A memory gets one flight in three and may contribute more or less than a third of the points. **Memory flight** shows its contribution. Training finishes include all three flights. Validation, test caves, recorded flights and the final exam use the current course.
 
 ## The final exam
 
 Three caves decide each generation, and that leaves much to luck. A pilot can come first because she took a risk that happened to pay off. So after the last generation, its 16 best pilots all fly 16 new caves of the same course. The one with the best score becomes the champion. A tie keeps the pilot who ranked higher in training. The champion of the last generation always takes part.
 
-- **The player's rewards decide here too.** The exam uses the same [score](#how-a-cave-contributes-to-the-score) as training. A player who wants an unhurt Pip gets the pilot who did that best in 16 caves.
+- **The player's rewards decide here too.** The exam uses the current course’s [score](#how-a-cave-contributes-to-the-score). A player who wants an unhurt Pip gets the pilot who did that best in 16 caves.
 - **The winner moves to the front of the saved ranking.** She is the champion in **Compare** and **Brain**, and the first pilot of the next level. Everyone she passes drops one place.
 - **An unfinished exam loses nothing.** The game saves the last generation before the exam starts. If the player stops it, closes the page, or the exam fails, the champion of the last generation stays. The level is complete either way, so a reload doesn't start the exam again.
 - **The seeds are practice seeds of their own.** The exam never uses a cave from training, validation, or the comparison.

@@ -88,6 +88,7 @@ const terms = computed(() => {
           <span class="from">{{ text.gen }} {{ line[0]!.generation }}</span><span class="to">{{ text.gen }} {{ line.at(-1)!.generation }}</span>
         </div>
         <p>{{ t.rateNote }}</p>
+        <p v-if="'memory' in last.summary.terms">{{ lang === 'fr' ? 'Ce total inclut un vol souvenir sur trois.' : 'This includes one memory flight in every three.' }}</p>
       </section>
       <slot name="next" />
       <section>

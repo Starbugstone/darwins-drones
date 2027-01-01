@@ -79,6 +79,15 @@ const pictures = computed(() => {
       <button type="button" class="go" data-testid="learn-next" @click="next">{{ step < 4 ? t.next : round < rounds.length - 1 ? t.nextRound : t.again }}</button>
     </div>
   </div>
+  <h3>{{ t.practice.title }}</h3>
+  <p><Rich :text="t.practice.example" /></p>
+  <div class="two">
+    <div v-for="[choice, flights] in t.practice.choices" :key="choice" class="box">
+      <h4>{{ choice }}</h4>
+      <p><Rich :text="flights" /></p>
+    </div>
+  </div>
+  <p>{{ t.practice.slots }}</p>
   <h3>{{ own ? t.mine : t.theirs }}</h3>
   <div class="two">
     <figure v-for="{ crowd, text: caption, note } in pictures" :key="crowd.generation + note">
@@ -120,6 +129,7 @@ const pictures = computed(() => {
 .crowd .out { background: #273b5e; scale: .6; }
 .text { min-height: 9rem; margin-block: .6rem; }
 .text h3 { margin-bottom: .2rem; }
+h4 { margin: 0; color: var(--cyan); }
 .bars { display: grid; grid-template-columns: repeat(var(--bars), minmax(0, 5rem)); align-items: end; gap: 4px; height: 170px; padding: 0; list-style: none; }
 .bars li { display: grid; grid-template-rows: 1fr auto; height: 100%; text-align: center; color: var(--muted); font-size: .76rem; font-variant-numeric: tabular-nums; }
 .bars b { color: white; font-size: min(.8rem, 3.5cqi); }

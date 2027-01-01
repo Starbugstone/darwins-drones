@@ -9,6 +9,7 @@ const progressIntervalMs = 100
 
 export type TrainingMemory = {
   from?: CheckpointSource
+  memories?: string[]
   onCheckpoint: (bytes: Uint8Array, snapshot: Snapshot) => void
 }
 
@@ -142,6 +143,7 @@ export function startTraining(
       // postMessage copies this bot's previous buffer. The caller still owns it.
       const { mode, bytes, generation } = memory.from
       request.memory = { mode, bytes, generation }
+      if (memory.memories?.length) request.memories = memory.memories
     } else if (memory) {
       request.memory = { mode: 'new' }
     }

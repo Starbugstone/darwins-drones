@@ -1,3 +1,4 @@
+import { memoryPlans } from '../setup/memories'
 import type { BotSave } from '../bot-store'
 import { TrainingWorker } from '../runtime'
 import type { Changes } from '../types'
@@ -6,10 +7,10 @@ import { parseChanges } from './changes'
 import { parseReplay, type Replay } from './replay'
 
 /** With `replay`, the worker also flies the champion again. `measure` flies 32 times. Both take longer. */
-export type InspectionRequest = { inspect: Uint8Array, replay?: boolean } | { measure: Uint8Array }
+export type InspectionRequest = { inspect: Uint8Array, replay?: boolean } | { measure: Uint8Array, memories?: string[] }
 export type InspectionReply =
   | { champion: string, replay?: string }
-  | { changes: string }
+  | { changes: string, memories?: string[] }
   | { failure: 'incompatible' | 'error' }
 type Result<T> = { status: 'ready' } & T | { status: 'incompatible' | 'error' }
 
@@ -94,10 +95,14 @@ export function readChampion(
 
 /** Fly the bot from before this training and the saved one through the same fresh caves. */
 export function readChanges(
-  bot: BotSave, signal: AbortSignal, receive: (result: Result<{ changes: Changes }>) => void,
+  bot: BotSave, signal: AbortSignal, receive: (result: Result<{ changes: Changes, memories?: Changes[] }>) => void,
 ) {
-  ask(bot, signal, measure => ({ measure }), reply => {
+  const memories = memoryPlans(bot.practice)
+  ask(bot, signal, measure => memories.length ? { measure, memories } : { measure }, reply => {
     const changes = 'changes' in reply && typeof reply.changes === 'string' ? parseChanges(reply.changes) : undefined
-    return changes && { changes }
+    if (!changes || !('changes' in reply)) return
+    if (!memories.length) return { changes }
+    const results = reply.memories?.map(parseChanges)
+    if (results?.length === memories.length && results.every((c): c is Changes => !!c)) return { changes, memories: results }
   }, receive)
 }

@@ -2,6 +2,7 @@
 
 mod attribution;
 mod extras;
+mod memories;
 mod two_screens;
 
 use super::*;

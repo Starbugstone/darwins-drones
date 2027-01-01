@@ -1,4 +1,4 @@
-import { initSync, inspectChampion, measureChanges, Practice, replayChampion } from '../generated/dd_web.js'
+import { initSync, inspectChampion, measureChanges, measureMemory, Practice, replayChampion } from '../generated/dd_web.js'
 import wasmUrl from '../generated/dd_web_bg.wasm?url&inline'
 import { defaultVisible, examAhead } from './types'
 import type { Config, Snapshot, TrainingReply, TrainingRequest, TrainingStart } from './types'
@@ -21,7 +21,10 @@ function initEngine() {
 }
 
 function answer(request: InspectionRequest): InspectionReply {
-  if ('measure' in request) return { changes: measureChanges(request.measure) }
+  if ('measure' in request) {
+    const changes = measureChanges(request.measure)
+    return request.memories ? { changes, memories: request.memories.map(plan => measureMemory(request.measure, plan)) } : { changes }
+  }
   const champion = inspectChampion(request.inspect)
   return request.replay ? { champion, replay: replayChampion(request.inspect) } : { champion }
 }
@@ -41,7 +44,7 @@ function inspect(request: InspectionRequest) {
   }
 }
 
-function start({ configJson, seed, memory }: TrainingStart) {
+function start({ configJson, seed, memory, memories }: TrainingStart) {
   if (practice) throw new Error('Training already started')
   config = JSON.parse(configJson)
   const { population, generations } = config
@@ -67,6 +70,7 @@ function start({ configJson, seed, memory }: TrainingStart) {
   } else {
     practice = new Practice(configJson, seed)
   }
+  if (memories?.length) practice.setMemories(memories)
   if (config.route) practice.enableLeadEvents()
 }
 

@@ -25,6 +25,11 @@ pub fn measure_changes(bytes: &[u8]) -> Result<String, String> {
     Session::measure_changes(bytes)
 }
 
+#[wasm_bindgen(js_name = measureMemory)]
+pub fn measure_memory(bytes: &[u8], plan: &str) -> Result<String, String> {
+    Session::measure_memory(bytes, plan)
+}
+
 #[wasm_bindgen]
 pub struct Practice(Session);
 
@@ -36,6 +41,11 @@ impl Practice {
         seed: u32,
     ) -> Result<Self, String> {
         Session::new(config_json, seed).map(Self)
+    }
+
+    #[wasm_bindgen(js_name = setMemories)]
+    pub fn set_memories(&mut self, plans: Vec<String>) -> Result<(), String> {
+        self.0.set_memories(&plans)
     }
 
     pub fn advance(&mut self, count: u32) -> String {

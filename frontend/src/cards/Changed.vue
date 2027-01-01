@@ -8,6 +8,8 @@ import type { Lang } from '../types'
 import type { ActName } from '../workshop/performance'
 import { pose } from './art'
 import CardArt from './CardArt.vue'
+import { chosen } from '../setup/memories'
+import { courseLabel } from './level'
 import { tell } from './changes'
 import { groups, inLang } from './list'
 import { cardName, cardsOf, ownRewards } from './plan'
@@ -51,6 +53,18 @@ onBeforeUnmount(() => asking?.abort())
 const slots = computed(() => bot.value ? cardsOf(bot.value.config) : [])
 const own = computed(() => bot.value ? ownRewards(bot.value.config) : [])
 const told = computed(() => changes.value && tell(changes.value, slots.value, bot.value?.config.style === 'starter'))
+const remembered = computed(() => {
+  const practice = bot.value?.practice
+  const reports = result.value?.status === 'ready' && result.value.memories
+  if (!practice || !reports) return []
+  return chosen(practice).map(({ config, total }, i) => {
+    const { cards, finished } = tell(reports[i], cardsOf(config), config.style === 'starter')
+    return { total, course: courseLabel(config, props.lang), finished, cards: cards.map(one => ({
+      name: cardName(one, props.lang), line: one.change && line(one.change, props.lang),
+      missing: missing(one.face, config.style, props.lang),
+    })) }
+  })
+})
 const far = computed(() => told.value?.far && line(told.value.far, props.lang))
 const tricks = computed(() => told.value?.cards.filter(one => one.tricked) ?? [])
 const each = computed(() => told.value?.cards.map(one => ({ ...one, line: one.change && line(one.change, props.lang) })) ?? [])
@@ -116,6 +130,18 @@ watch(() => props.lang, () => { if (!told.value) props.pip.say(t.value.flying) }
         </template>
         <p v-else class="unsure">{{ missing(one.face, bot!.config.style, lang) }}</p>
       </article>
+      <section v-for="memory in remembered" :key="memory.total" class="main" data-testid="memory-result">
+        <h3>{{ lang === 'fr' ? 'Souvenir' : 'Memory' }} · {{ memory.course }}</h3>
+        <p>{{ t.finished }} · {{ t.before }} {{ t.of16(memory.finished[0]) }} · {{ t.after }} {{ t.of16(memory.finished[1]) }}</p>
+        <div v-for="card in memory.cards" :key="card.name">
+          <h4>{{ card.name }}</h4>
+          <template v-if="card.line">
+            <p>{{ card.line.name }} · {{ t.before }} {{ card.line.before }} · {{ t.after }} {{ card.line.after }}</p>
+            <p class="lead">{{ card.line.said }}</p>
+          </template>
+          <p v-else class="lead">{{ card.missing }}</p>
+        </div>
+      </section>
       <p class="lead">{{ each.length ? t.alone : own.length ? t.hands(own.length) : t.normalRun }}</p>
       <details><summary>{{ t.rule }}</summary><p>{{ t.ruleText }}</p></details>
     </template>

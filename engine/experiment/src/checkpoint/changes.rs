@@ -95,16 +95,30 @@ impl Session {
     /// this level and the bot as saved. Entry `i` of both lists is the same cave.
     pub fn measure_changes(bytes: &[u8]) -> Result<String, String> {
         let saved = Checkpoint::read(bytes)?;
+        Self::compare_on(&saved, &saved.config)
+    }
+
+    /// Compare the same two champions on a remembered course without training either one.
+    pub fn measure_memory(bytes: &[u8], plan: &str) -> Result<String, String> {
+        let saved = Checkpoint::read(bytes)?;
+        let config = crate::Config::parse(plan)?;
+        if config.chassis != saved.config.chassis || config.route.is_none() {
+            return Err("memory requires a route and the same body".into());
+        }
+        Self::compare_on(&saved, &config)
+    }
+
+    fn compare_on(saved: &Checkpoint<'_>, config: &crate::Config) -> Result<String, String> {
         let (from, before) = saved.earlier().unwrap_or(("none", saved.ranked));
         let mut levels = Levels::new();
-        let mut play = flyer(&saved.config, &mut levels);
+        let mut play = flyer(config, &mut levels);
         let caves = Caves::fresh(saved.header.seed);
         let mut fly = |records| {
             let network = read_pilots(records).next().unwrap().network();
-            caves.map(|seed| play(&network, seed, &saved.config.style, Recording::None))
+            caves.map(|seed| play(&network, seed, &config.style, Recording::None))
         };
         let [before, after] = [before, saved.ranked].map(&mut fly);
-        let score = Score::for_trials(&after, saved.config.weights, saved.config.extras);
+        let score = Score::for_trials(&after, config.weights, config.extras);
         serde_json::to_string(&Changes {
             from,
             before: before.iter().map(Measured::of).collect(),

@@ -12,7 +12,7 @@ export type InspectionResult =
 
 export type ChangesResult =
   | { status: 'unavailable' | 'incompatible' | 'error' | 'changed' }
-  | { status: 'ready', changes: Changes }
+  | { status: 'ready', changes: Changes, memories?: Changes[] }
 
 // Copy on demand. Freezing the session's own history or tapes would affect
 // training, playback or a pending save.

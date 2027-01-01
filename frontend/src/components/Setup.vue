@@ -176,6 +176,7 @@ defineExpose({
         <CardSlots id="plan-cards" :config="course" :lang :look @open="emit('cards')" />
       </div>
     </fieldset>
+    <slot />
     <div class="budget">
       <label v-for="(bounds, key) in budgets" :key="key">
         {{ copy[key] }}
