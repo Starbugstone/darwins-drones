@@ -1,8 +1,3 @@
-import { ref } from 'vue'
-
-// Opening a private bot remounts Profile. Remember the opt-in only for this tab's current page.
-export const requested = ref(false)
-
 type Link = { action: 'confirm' | 'new-password'; token: string }
 let pending: Link | undefined
 

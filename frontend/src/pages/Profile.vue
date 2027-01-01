@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { requested } from '../accounts/mail'
 import type { Preferences } from '../guest'
 import { useSession } from '../session'
 import Editor from '../Editor.vue'
@@ -14,7 +13,7 @@ const session = useSession()
 if (Accounts) {
   const route = useRoute()
   watch(() => route.query.accounts, open => {
-    if (open === '1') requested.value = true
+    if (open === '1') session.accountsRequested = true
   }, { immediate: true })
 }
 </script>
@@ -22,7 +21,7 @@ if (Accounts) {
 <template>
   <div class="profile">
     <h1>{{ lang === 'fr' ? 'Profil' : 'Profile' }}</h1>
-    <Accounts v-if="Accounts && requested" :lang />
+    <Accounts v-if="Accounts && session.accountsRequested" :lang />
     <template v-else>
       <RouterLink v-if="Accounts" class="test-link" :to="{ name: 'profile', query: { accounts: '1' } }">
         {{ lang === 'fr' ? 'Ouvrir les comptes de test' : 'Open test accounts' }}

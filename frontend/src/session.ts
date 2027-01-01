@@ -34,6 +34,8 @@ export const useSession = defineStore('session', () => {
   const draftLook = shallowRef<Look>()
   const memory = shallowRef<MemoryView>({ bots: [], id: '', status: 'local' })
   const libraryKey = ref(0)
+  // Profile remounts when changing bots. Keep the opt-in until this tab reloads.
+  const accountsRequested = ref(false)
   const accountSlot = ref<number>()
   const switching = ref(false)
   const canSwitch = computed(() => !active.value && !memory.value.saving && !memory.value.unsaved?.length &&
@@ -360,7 +362,7 @@ export const useSession = defineStore('session', () => {
   }
 
   return {
-    libraryKey, accountSlot, switching, canSwitch, switchLibrary,
+    libraryKey, accountsRequested, accountSlot, switching, canSwitch, switchLibrary,
     phase, active, snapshot, history, sample, replayGeneration, error, plan, seed,
     config, visible, memory, maxScreens, chooseBot, draftKey, draftName, formerName, renameBot, name,
     guestSlot, resetGuestBot, retryList, playInTab,
