@@ -45,7 +45,7 @@ const t = computed(() => props.lang === 'fr' ? {
         <select :value="plan?.total ?? 0" :aria-label="t.slot + ' ' + (i + 1)" :data-testid="'memory-' + i" @change="choose(i, $event)">
           <option value="0">{{ t.empty }}</option>
           <option v-for="item in choices.filter(one => one.total !== session.memorySlots[1 - i])" :key="item.total" :value="item.total">
-            {{ item.course }} · {{ t.gen }} {{ item.total }} · {{ item.cards }}
+            {{ item.course }} · {{ t.gen }} {{ item.total }}{{ item.total === plan?.total ? '' : ' · ' + item.cards }}
           </option>
         </select>
       </label>

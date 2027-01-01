@@ -61,6 +61,7 @@ const remembered = computed(() => {
     const { cards, finished } = tell(reports[i], cardsOf(config), config.style === 'starter')
     return { total, course: courseLabel(config, props.lang), finished, cards: cards.map(one => ({
       name: cardName(one, props.lang), line: one.change && line(one.change, props.lang),
+      missing: missing(one.face, config.style, props.lang),
     })) }
   })
 })
@@ -138,7 +139,7 @@ watch(() => props.lang, () => { if (!told.value) props.pip.say(t.value.flying) }
             <p>{{ card.line.name }} · {{ t.before }} {{ card.line.before }} · {{ t.after }} {{ card.line.after }}</p>
             <p class="lead">{{ card.line.said }}</p>
           </template>
-          <p v-else class="lead">{{ t.unmeasured }}</p>
+          <p v-else class="lead">{{ card.missing }}</p>
         </div>
       </section>
       <p class="lead">{{ each.length ? t.alone : own.length ? t.hands(own.length) : t.normalRun }}</p>

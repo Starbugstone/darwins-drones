@@ -80,7 +80,7 @@ const t = computed(() => props.lang === 'fr' ? {
       <p v-if="vertical || limit < maxScreens">{{ vertical ? t.back : '' }} <template v-if="limit < maxScreens">{{ t.more }} {{ nextUnlock(limit) }} {{ t.generations }}</template></p>
     </fieldset>
     <fieldset :disabled>
-      <legend>{{ words[lang].title(name) }} <small>{{ words[lang].optional }}</small></legend>
+      <legend>{{ words[lang].title(name) }} <small>{{ words[lang].cardCount }}</small></legend>
       <CardSlots id="open-cards" :config :lang :look @open="emit('cards')" />
     </fieldset>
   </div>

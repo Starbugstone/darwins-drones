@@ -60,6 +60,7 @@ Between levels, **Plan** and **Next level** ask the same questions. Each answer 
 | **Where?**, or **Where next?** for a trained bot | The [training course](levels.md): **First flight**, **Open chamber**, **Gentle turns**, **Fully random**, or [**Vertical caves**](levels.md#climb-through-vertical-caves) |
 | **How many screens long?**, or **How many rooms?** in vertical caves, for a trained bot | The [length](levels.md#choose-the-length). A lock marks each length that needs more generations. For a **Custom** cave this question is missing, because fewer screens would cut what you made. Change its length in the full plan. |
 | **Pip’s cards**, or **Your cards** for a bot with another name | What earns and costs points. The two slots open [the card page](#give-pip-cards). |
+| **Training memories**, after training with cards | Choose up to two [earlier levels to keep practising](#keep-practising-an-earlier-level). |
 
 **Full plan: every setting** opens the rest: **Wide bend**, **Custom**, the budget, the seed, and **Training pace**. The arrow at the top leads back. If you picked a cave that has no picture, no picture is marked. A line above the pictures says what they would replace, and it stays in sight while you scroll past them.
 
