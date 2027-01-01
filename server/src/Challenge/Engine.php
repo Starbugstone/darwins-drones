@@ -13,7 +13,7 @@ use Symfony\Component\Uid\Uuid;
  * a release nor a rollback changes a race. The cave is a secret until the month ends:
  *  - PHP never reads it. Node opens it in the folder where it starts, and that folder isn't among its arguments.
  *  - What Node says about an error is thrown away. The words here are the server's own.
- *  - The brain and the flight go through pipes. The system lets Node write nothing into a file, and may not save its memory if it crashes.
+ *  - The brain and the flight go through pipes. Node cannot write files. A host with a zero hard core limit may still receive a filtered crash report.
  *  - Node itself opens only the script and the folder where it starts. This is a second layer. It doesn't cover the network.
  */
 final class Engine
@@ -22,8 +22,10 @@ final class Engine
     private const NODE = '/opt/alt/alt-nodejs24/root/usr/bin/node';
     /** It ends a flight by the clock, and goes on counting if something kills PHP. The host's job runs under it too. */
     private const GUARD = '/usr/bin/timeout';
-    /** Closes every file and connection of PHP and of its job, and then becomes what comes next. PHP can't close them for a program that it starts. If the system doesn't list them, nothing starts. */
-    private const ALONE = ['/bin/bash', '-c', 'set -e; [[ -e /proc/self/fd/0 ]]; for file in /proc/self/fd/*; do n=${file##*/}; ((n < 3)) || exec {n}>&-; done; exec -c "$@"', 'bash'];
+    /** Drop PHP's files and connections before starting Node. If Linux can't list them, nothing starts. */
+    private const CLOSE_FILES = 'set -e; [[ -e /proc/self/fd/0 ]]; for file in /proc/self/fd/*; do n=${file##*/}; ((n < 3)) || exec {n}>&-; done;';
+    /** The filter belongs to this process and survives exec. Require Linux to confirm it before handing over to Node. */
+    private const FILTER = 'printf 0 > /proc/self/coredump_filter; read -r mask < /proc/self/coredump_filter; [[ $mask == 00000000 ]];';
     /** It sets the limits and then becomes Node. If it can't set one, it ends, so nothing ever starts without them. */
     private const LIMITER = '/usr/bin/prlimit';
     /** Of computing time, and the same again by the clock. A flight needs a fifth of one. */
@@ -39,12 +41,19 @@ final class Engine
     /** Seconds to find out what is missing if Node can't start. */
     private const TO_ASK = 3;
 
+    public readonly bool $filteredCrashReports;
+
     public function __construct(
         private readonly Site $site,
         #[Autowire('%kernel.project_dir%')] private readonly string $release,
         #[Autowire(env: 'NODE_BIN')] private readonly string $node = '',
         private readonly int $seconds = self::SECONDS,
     ) {
+        // Linux can pipe a crash report to a program even at zero. One byte stops that, but some hosts
+        // forbid raising the hard limit from zero. Only that case needs the filter. PHP may lack ext-posix.
+        $this->filteredCrashReports = \function_exists('posix_getrlimit')
+            ? 0 === (posix_getrlimit()['hard core'] ?? null)
+            : 1 === preg_match('/^Max core file size +0 +0 +bytes *$/m', (string) @file_get_contents('/proc/self/limits'));
     }
 
     /** @throws CantFly */
@@ -90,7 +99,9 @@ final class Engine
     {
         return match (true) {
             !self::mayStartPrograms() => 'PHP may not start other programs here. See disable_functions in its settings.',
-            ['1'] !== self::run([...$this->limits(), '/bin/cat'], '/', "1\n", self::TO_ASK) => "The host doesn't let the server limit the time and the memory of a flight. Without limits, none starts.",
+            ['1'] !== self::run([...$this->limits(), '/bin/cat'], '/', "1\n", self::TO_ASK) => $this->filteredCrashReports
+                ? "The server couldn't apply the flight limits and verify the crash report filter. No flight starts."
+                : "The host doesn't let the server limit the time and the memory of a flight. Without limits, none starts.",
             !is_executable($this->node()) => '' === $this->node ? 'There is no Node 24 where o2switch has it. NODE_BIN can name another place.' : 'There is no Node at NODE_BIN.',
             ['1'] !== self::run([...$this->limits(), $this->node(), ...self::MEMORY, ...self::LOCKED_IN, '-p', '1'], '/', '', self::TO_ASK) => "Node is there, but it can't start within its limits. It has to be Node 24.",
             default => null,
@@ -156,11 +167,13 @@ final class Engine
     /** @return list<string> */
     private function limits(): array
     {
+        $filter = $this->filteredCrashReports ? self::FILTER : '';
+
         return [
             // PHP's own clock comes first. In the foreground, the guard and Node stay with the job. So whatever ends all of that ends them.
-            self::GUARD, '--foreground', '--signal=KILL', (string) ($this->seconds + 1), ...self::ALONE,
-            // A limit of zero doesn't stop a system that hands its crash reports to a program. One byte does.
-            self::LIMITER, "--cpu=$this->seconds", '--data='.self::BYTES, '--fsize=0', '--core=1',
+            self::GUARD, '--foreground', '--signal=KILL', (string) ($this->seconds + 1),
+            '/bin/bash', '-c', self::CLOSE_FILES.$filter.'exec -c "$@"', 'bash',
+            self::LIMITER, "--cpu=$this->seconds", '--data='.self::BYTES, '--fsize=0', $this->filteredCrashReports ? '--core=0' : '--core=1',
         ];
     }
 

@@ -257,6 +257,9 @@ final class CheckCommand
         try {
             ['node' => $node, 'seconds' => $seconds, 'megabytes' => $megabytes] = $this->engine->practice();
             $lines = [\sprintf('ok. Node %s calculates exactly like the game. Three practice flights took %.1f seconds and %d MB.', $node, $seconds, $megabytes)];
+            if ($this->engine->filteredCrashReports) {
+                $lines[] = 'The host sets a zero core limit. It can still receive a filtered crash report.';
+            }
             if ($seconds > self::SLOW) {
                 $lines[] = self::WARNING.'That is slow. They usually take 0.2 seconds, and an official flight should end within one. Check again in a few minutes. If it stays slow, a race has to give each flight more time, so fewer bots fly in a minute.';
             }
