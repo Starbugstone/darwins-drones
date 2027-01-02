@@ -15,6 +15,7 @@ namespace App\Http;
  */
 final class Fields
 {
+    public const BOOLEAN = 'boolean';
     public const NUMBER = 'number ';
 
     /**
@@ -28,6 +29,9 @@ final class Fields
             return null;
         }
         if (\is_string($allowed)) {
+            if (self::BOOLEAN === $allowed) {
+                return \is_bool($value) ? null : "$name must be a boolean";
+            }
             if (str_starts_with($allowed, self::NUMBER)) {
                 // Anything else has quotes, brackets or letters in JSON.
                 [$value, $allowed] = [json_encode($value), substr($allowed, \strlen(self::NUMBER))];
