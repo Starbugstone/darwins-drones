@@ -6,7 +6,7 @@ export const COPY = {
     cup: 'Main cup theme',
     title: 'Prism Grotto',
     lead: 'Explore six mosaics of cut crystal, lamplight and brass.',
-    start: 'See it on the board',
+    start: 'View mosaic',
 
     gallery: 'Mosaic gallery',
     galleryLead: 'Choose a mosaic to view it on the board.',
@@ -87,7 +87,7 @@ export const COPY = {
     cup: 'Thème de la coupe principale',
     title: 'Grotte des prismes',
     lead: 'Découvrez six mosaïques de cristal taillé, de lumière et de laiton.',
-    start: 'La voir sur le tableau',
+    start: 'Voir la mosaïque',
 
     gallery: 'Galerie de mosaïques',
     galleryLead: 'Choisissez une mosaïque pour la voir sur le tableau.',

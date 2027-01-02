@@ -18,7 +18,7 @@ Every screen should work by keyboard, stay readable and fit a phone 320 pixels w
 
 ## Driving it with arcade-verify
 
-Preconditions: the baseline. Without both `arcade/tiles/` and `arcade/club/`, only home, Replay and Results are covered.
+Preconditions: the baseline. Without both `arcade/tiles/` and `arcade/club/`, the reduced-motion check covers only home, `Split times` and the cup result.
 
 - **Check every screen.** Run `"$V" probe "$RUN" a11y`. It visits each screen at 320 and 1280 pixels with reduced motion. It fails if the page scrolls sideways, lacks a single main heading, has a target under 24 pixels or an unnamed control, or if Tab misses a control, hides it or shows no focus outline.
 - **Measure contrast.** The same probe compares selected text with the pixels behind it. Large text needs 3:1 and other text 4.5:1. Look for `FAIL` and `REVIEW` in `probe-a11y/report.txt`.

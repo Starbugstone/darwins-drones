@@ -83,12 +83,26 @@ async function checkView(page, label) {
 }
 
 const button = (root, name) => root.getByRole('button', { name, exact: true });
+const link = (root, name) => root.getByRole('link', { name, exact: true });
 const focused = locator => locator.evaluate(el => el === document.activeElement);
 
-async function checkHome(page, label, theme) {
+async function checkHome(page, label, french = false) {
   const main = page.getByRole('main');
   await main.getByRole('heading', { level: 1, name: /^Darwin[’']s Drones$/i }).waitFor();
-  await main.getByText(theme).waitFor();
+  const comparison = french ? 'sur l’ancien record' : 'vs previous best';
+  const labels = french
+    ? ['Grotte des prismes', 'Course de démo de Pip', 'Record perso', 'Temps gagné', comparison]
+    : ['Prism Grotto', 'Pip’s demo run', 'Personal best', 'Time saved', comparison];
+  for (const text of labels) await main.getByText(text, { exact: true }).waitFor();
+  await main.locator('.cup-demo + .cup-actions').waitFor();
+  await link(main, french ? 'Résultat' : 'Run result').waitFor();
+  const spoken = await main.locator('.cup-gain').ariaSnapshot();
+  const previous = french
+    ? 'par rapport à l’ancien record de 01:09,670'
+    : 'compared with the previous best of 01:09.670';
+  assert(spoken.includes(previous), spoken);
+  assert.equal(spoken.match(/previous best|ancien record/gi)?.length, 1, spoken);
+  assert.equal(spoken.match(/01:09[.,]670/g)?.length, 1, spoken);
   await checkView(page, label);
 }
 
@@ -97,6 +111,7 @@ async function checkPilot(main, fernAvatar) {
   await main.locator(`.cup-pip ${pip}`).waitFor();
   const pilot = main.locator('.cup-pilot');
   await pilot.getByText(fernAvatar ? 'Fern' : 'Pip', { exact: true }).waitFor();
+  await main.getByText(fernAvatar ? 'Fern’s demo run' : 'Pip’s demo run', { exact: true }).waitFor();
   const badge = pilot.locator('.cup-portrait');
   if (!fernAvatar) return badge.locator(`${pip}:only-child`).waitFor();
   const avatar = badge.locator('svg[aria-hidden="true"]:only-child');
@@ -128,12 +143,25 @@ async function settings(page, narrow, prefix) {
   await dialog.waitFor({ state: 'hidden' });
   assert(await focused(button(page, 'Paramètres')), 'Escape should return focus to Settings');
   await page.locator('html[lang="fr"]').waitFor();
-  await page.getByRole('link', { name: 'Voir la rediffusion' }).waitFor();
-  await checkHome(page, prefix + '-fr-large', /Grotte des prismes/i);
+  await link(page, narrow ? 'Temps de passage' : 'Voir la rediffusion').waitFor();
+  await checkHome(page, prefix + '-fr-large', true);
 }
 
 async function studio(page, prefix) {
   await checkView(page, prefix + '-tiles');
+  // Playwright's text snapshot omits descriptions. Check the heading Chromium exposes on entry.
+  const session = await page.context().newCDPSession(page);
+  try {
+    const { nodes } = await session.send('Accessibility.getFullAXTree');
+    const heading = nodes.find(node => node.role?.value === 'heading' &&
+      node.properties.some(prop => prop.name === 'level' && prop.value.value === 1));
+    assert.equal(heading?.name?.value, 'Prism Grotto');
+    assert.equal(heading.description?.value, 'Display only');
+    if (prefix !== 'standalone') assert(await focused(page.getByRole('heading', { level: 1 })));
+    console.log(prefix, 'Studio h1', heading.name.value, 'description', heading.description.value);
+  } finally {
+    await session.detach();
+  }
   await button(page, 'Sunken Sun').click();
   const grid = page.getByRole('grid', { name: 'Sunken Sun' });
   await grid.getByRole('gridcell', { selected: true }).press('Control+Home');
@@ -221,7 +249,7 @@ async function shell(page, variant, narrow) {
   await nav.waitFor();
   await page.locator('html[lang="en"]').waitFor();
   assert.equal(await nav.getByRole('link').count(), composed ? 4 : 1);
-  await checkHome(page, prefix + '-home', /Prism Grotto/i);
+  await checkHome(page, prefix + '-home');
 
   if (composed) {
     await checkPilot(main);
@@ -236,17 +264,21 @@ async function shell(page, variant, narrow) {
     await checkView(page, prefix + '-personalized');
   }
 
-  const replay = main.getByRole('link', { name: 'Watch replay' });
+  const replay = link(main, narrow ? 'Split times' : 'Watch replay');
   for (let i = 0; i < 12 && !await focused(replay); i++) await page.keyboard.press('Tab');
-  assert(await focused(replay), 'Tab must reach Watch replay');
+  assert(await focused(replay), 'Tab must reach the primary home action');
   await page.keyboard.press('Enter');
   await page.waitForURL(start + '#replay');
-  const skip = main.getByRole('link', { name: 'Skip to result' });
-  await skip.waitFor();
+  const onward = link(main, narrow ? 'View result' : 'Skip to result');
+  await onward.waitFor();
   if (narrow) {
-    await main.getByRole('table').waitFor();
+    await main.getByRole('heading', { level: 1, name: /Split times/i }).waitFor();
+    const table = main.getByRole('table', { name: 'Split times', exact: true });
+    await table.waitFor();
+    assert.equal(await table.locator('tbody tr').count(), 4);
     assert.equal(await button(main, 'Pause').count(), 0);
   } else {
+    await main.getByRole('heading', { level: 1, name: /Cup replay/i }).waitFor();
     await button(main, 'Pause').click();
     await button(page, 'Settings').click();
     await page.getByRole('switch', { name: 'Particles' }).uncheck();
@@ -254,11 +286,15 @@ async function shell(page, variant, narrow) {
     await button(main, 'Resume').waitFor();
   }
   assert.match(await main.innerText(), composed ? /\bFern\b/i : /\bPip\b/i);
+  await main.locator('.pc-name').getByText(composed ? 'Profile · Fern' : 'Pip', { exact: true }).waitFor();
+  await main.getByRole('img', { name: /^Pip, an amber star bunny/ }).waitFor();
   await checkView(page, prefix + '-replay');
-  await skip.click();
+  await onward.click();
   await page.waitForURL(start + '#results');
   await main.getByRole('heading', { level: 1, name: /result/i }).waitFor();
   await main.getByRole('table').waitFor();
+  await main.getByRole('columnheader', { name: composed ? 'Fern' : 'Pip', exact: true }).waitFor();
+  await link(main, narrow ? 'Split times' : 'Replay').waitFor();
   await checkView(page, prefix + '-results');
 
   if (composed) {
@@ -270,10 +306,18 @@ async function shell(page, variant, narrow) {
   await replay.waitFor();
   if (composed) await checkPilot(main);
   await settings(page, narrow, prefix);
-  await main.getByRole('link', { name: 'Résultats' }).click();
+  await link(main, 'Résultat').click();
   await page.waitForURL(start + '#results');
   await main.getByRole('heading', { level: 1, name: /résultat/i }).waitFor();
   await checkView(page, prefix + '-fr-results');
+  if (narrow) {
+    await link(main, 'Temps de passage').click();
+    await page.waitForURL(start + '#replay');
+    await main.getByRole('heading', { level: 1, name: /Temps de passage/i }).waitFor();
+    await main.getByRole('table', { name: 'Temps de passage', exact: true }).waitFor();
+    await link(main, 'Voir le résultat').click();
+    await page.waitForURL(start + '#results');
+  }
 }
 
 async function standalone(page, variant) {

@@ -368,21 +368,17 @@ body[data-section="home"] {
     transparent 61% 78%, #ffbf5369 78%);
 }
 
-.cup-event {
-  display: flex;
-  align-items: center;
-  gap: .45em;
-}
-
 .cup-demo {
-  padding-inline: .35em;
+  margin: clamp(1.25rem, 3svh, 2.5rem) 0 0 .375rem;
+  padding-inline: .55em;
   border-radius: .32em;
   box-shadow: inset 0 0 0 1px #98dcff80;
   background: #12204a;
   color: #ceeeff;
-  font-size: max(.6875rem, .75em);
-  line-height: 1.55;
-  letter-spacing: 0;
+  font-size: clamp(.9375rem, .75rem + .35vw, 1.2rem);
+  font-weight: 800;
+  line-height: 1.65;
+  text-align: center;
 }
 
 #cup-title {
@@ -434,7 +430,7 @@ body[data-section="home"] {
   display: flex;
   gap: 1.12em;
   font-size: clamp(1rem, .875rem + .45vw, 1.4rem);
-  margin: clamp(2rem, 5.25svh, 4.25rem) 0 0 .28em;
+  margin: .75rem 0 0 .28em;
 }
 
 .cup-actions .cup-button {
@@ -474,6 +470,7 @@ body[data-section="home"] {
 }
 
 .cup-button .arcade-icon { width: 1.22em; height: 1.22em; }
+[data-reduced] .cup-primary .arcade-icon { display: none; }
 .cup-button:hover { filter: brightness(1.11); translate: 0 -.1em; }
 
 .cup-actions .cup-button:active {
@@ -511,7 +508,7 @@ body[data-section="home"] {
 .cup-stats > div {
   display: grid;
   grid-template-columns: auto auto;
-  align-content: center;
+  align-content: start;
   justify-content: center;
   gap: .25rem clamp(.68rem, 1.04vw, 1.4rem);
   border-inline-start: 1px solid #97a1de44;
@@ -568,6 +565,13 @@ body[data-section="home"] {
 
 .cup-rank .arcade-icon { color: var(--arcade-amber); }
 .cup-gain .arcade-icon, .cup-gain dd { color: var(--arcade-cyan); }
+.cup-comparison {
+  display: block;
+  color: #b7c8ec;
+  font: 700 clamp(.75rem, .91vw, 1rem)/1.35 var(--body);
+  white-space: normal;
+  text-wrap: balance;
+}
 .cup-health .arcade-icon { color: #ff829c; }
 
 /* Reflow with the effective rem size, including the player's scaling choice. */
@@ -628,10 +632,12 @@ body[data-section="home"] {
     height: calc(100% + 1.5rem);
   }
 
+  .cup-demo { align-self: center; margin: 1rem 0 0; }
+
   .cup-actions {
     align-self: center;
     justify-content: center;
-    margin: 1rem 0 0;
+    margin-left: 0;
     font-size: clamp(1rem, 2.95vw, 1.3rem);
   }
 
@@ -664,6 +670,8 @@ body[data-section="home"] {
   .cup-stats > div { gap: .18rem .55rem; }
   .cup-stats dd { font-size: clamp(1.2rem, 4.75vw, 1.46rem); }
   .cup-stats .cup-pilot { justify-content: center; }
+  .cup-pilot, .cup-gain { padding-inline-end: .4rem; }
+  .cup-rank { padding-inline: .35rem; }
   .cup-portrait { width: 2.4rem; }
   .cup-time, .cup-health, .cup-gain { grid-column: span 2; }
   .cup-stats .cup-gain, .cup-stats .cup-health { grid-template-columns: auto auto; }
@@ -691,6 +699,11 @@ body[data-section="home"] {
   .cup-stats > div { column-gap: .3rem; }
   .cup-portrait { width: 2rem; }
   .cup-gain .arcade-icon, .cup-health .arcade-icon { width: 1.2rem; }
+}
+
+@container cup (width < 18rem) {
+  .cup-stats .cup-pilot { grid-column: 1 / -1; justify-content: center; padding: 0; }
+  .cup-stats .cup-rank { grid-column: span 2; border: 0; }
 }
 
 @container cup (width < 16rem) {

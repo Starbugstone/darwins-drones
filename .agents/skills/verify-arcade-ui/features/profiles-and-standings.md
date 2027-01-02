@@ -28,12 +28,13 @@ Preconditions: the baseline, with `arcade/club/`. The probe and smoke `composed`
 - **Reload and open another tab.** Both profiles survive the reload. The second tab shows `Guest`.
 - **Move between the screens.** The same probe uses the header's `Standings` link, then `Manage profile`. Neither screen repeats the header links as tabs.
 - **Return to guest.** After `Browse as a guest`, Pip is back on the board and Fern is not.
-- **Reset, delete and check both pages.** Run `"$V" smoke "$RUN" composed` and `"$V" smoke "$RUN" club`. They reset and delete Fern, and `Fern` can then be chosen again. `composed` also checks that the chosen name appears in Replay.
+- **Reset, delete and check both pages.** Run `"$V" smoke "$RUN" composed` and `"$V" smoke "$RUN" club`. They reset and delete Fern, and `Fern` can then be chosen again. Before deletion, `composed` checks for `Fern’s demo run` on home and `Profile · Fern` on the replay. The picture description still names Pip.
 - **Proof.** Look at `probe-profile/delete-confirmation.png`, `probe-profile/kept-after-reload.png` and `probe-profile/another-tab-is-guest.png`.
 
 ## Gotchas
 
 - There is nothing to type. A text, email or password field here is a defect.
 - The visitor's own row always shows their name, even when private. The `Private player` label appears only in the preview.
+- Before `Create profile`, the privacy note explains that the profile stays in this tab.
 - Every profile has the same rank and time. Nothing is calculated.
 - Only the module's own page has the `Standings` and `Profile` tabs. In the full arcade, the header replaces them.

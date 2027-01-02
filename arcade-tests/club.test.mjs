@@ -117,6 +117,15 @@ test('every state is well formed in both languages', () => {
   }
 });
 
+test('creating a profile explains the tab limit and the unchanged demo before submission', () => {
+  const english = open({ section: 'profile' });
+  assert.match(text(english.html), /Nothing is sent or published\./);
+  assert.match(text(english.parts.page.innerHTML), /private and stays in this tab only\. Same demo, different name\. Create profile/);
+  const french = open({ section: 'profile', lang: 'fr' });
+  assert.match(text(french.html), /Rien n’est envoyé ni publié\./);
+  assert.match(text(french.parts.page.innerHTML), /privé par défaut et limité à cet onglet\. Même démo, autre nom\. Créer le profil/);
+});
+
 test('a guest creates a private profile, edits it, resets it and deletes it', () => {
   const box = open({ section: 'profile' });
   assert.equal(saved.size, 0, 'a guest stores nothing');

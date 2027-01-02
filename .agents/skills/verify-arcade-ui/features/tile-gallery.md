@@ -20,7 +20,7 @@ Studio shows six finished mosaics. A visitor puts one on the display board, insp
 
 Preconditions: the baseline, with `arcade/tiles/`. The probe and smoke `composed` also need `arcade/club/`.
 
-- **Pick a mosaic.** Run `"$V" probe "$RUN" studio`. `See it on the board` moves focus to the board title. `Next mosaic` shows and announces `Sunken Sun`. `Previous mosaic` twice wraps to `Moonglass Atrium`. A gallery card shows `Velvet Lagoon`.
+- **Pick a mosaic.** Run `"$V" probe "$RUN" studio`. The introduction says `Display only`. `View mosaic` moves focus to the board title. `Next mosaic` shows and announces `Sunken Sun`. `Previous mosaic` twice wraps to `Moonglass Atrium`. A gallery card shows `Velvet Lagoon`.
 - **Hear only current news.** The same probe checks that the title button, a gallery card and a tile each clear the previous announcement, such as `Moonglass Atrium is on the board.`
 - **Inspect tiles.** The same probe clicks the first tile. The close-up reads `Row 1, column 1`. Left Arrow stays at the edge, and Control+End selects row 8, column 12.
 - **Zoom.** The same probe chooses `Zoom in` until 300%, where the button is unavailable. At each level, the selected tile in row 8, column 12 stays whole inside the board's scroll area. At 300%, it also stays there when the window changes to 768×1024 and back to 1280×800. `Fit the whole mosaic` returns to 100%.

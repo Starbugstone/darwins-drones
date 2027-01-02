@@ -1,4 +1,4 @@
-import { mount as mountReplay } from './replay/view.js';
+import { mount as mountReplay, splitTimesLabel } from './replay/view.js';
 
 async function optionalView(script, stylesheet) {
   let view;
@@ -52,17 +52,19 @@ const copy = {
     done: 'Done',
     cup: 'Monthly Cup',
     cave: 'Prism Grotto',
-    demo: 'Demo',
+    runTitle: name => `${name}’s demo run`,
     watch: 'Watch replay',
+    runResult: 'Run result',
     replay: 'Replay',
     results: 'Results',
     pilot: 'Pilot',
     rank: 'Rank',
-    time: 'Best time',
+    time: 'Personal best',
     record: '01:08.420',
     gain: 'Time saved',
     saved: '1.250 s',
-    previous: ' compared with 01:09.670',
+    comparison: 'vs previous best',
+    previous: ' compared with the previous best of 01:09.670',
     health: 'Health',
     hp: 'HP',
   },
@@ -83,17 +85,19 @@ const copy = {
     done: 'Terminé',
     cup: 'Coupe mensuelle',
     cave: 'Grotte des prismes',
-    demo: 'Démo',
+    runTitle: name => `Course de démo de ${name}`,
     watch: 'Voir la rediffusion',
+    runResult: 'Résultat',
     replay: 'Rediffusion',
     results: 'Résultats',
     pilot: 'Pilote',
     rank: 'Rang',
-    time: 'Meilleur temps',
+    time: 'Record perso',
     record: '01:08,420',
     gain: 'Temps gagné',
     saved: '1,250\u00a0s',
-    previous: ' par rapport à 01:09,670',
+    comparison: 'sur l’ancien record',
+    previous: ' par rapport à l’ancien record de 01:09,670',
     health: 'Vie',
     hp: 'PV',
   },
@@ -127,8 +131,7 @@ function translate(container, words) {
   }
 }
 
-function updateNavigation(section) {
-  const words = copy[preferences.lang];
+function updateNavigation(section, words = copy[preferences.lang]) {
   document.body.dataset.section = section;
   document.title = section === 'home' ? gameTitle : gameTitle + ' · ' + words[section];
 
@@ -154,6 +157,11 @@ function render(navigating = false) {
   const section = Object.hasOwn(views, route) ? route : 'home';
   const { lang, large, particles } = preferences;
   const reduced = motion.matches || preferences.reduced;
+  const words = { ...copy[lang] };
+  if (reduced) {
+    words.watch = splitTimesLabel(lang);
+    words.replay = words.watch;
+  }
   const focused = document.activeElement;
   const restore = !navigating && root.contains(focused);
   const index = restore ? [...root.querySelectorAll(controls)].indexOf(focused) : -1;
@@ -166,7 +174,7 @@ function render(navigating = false) {
   document.documentElement.toggleAttribute('data-large', large);
   document.body.toggleAttribute('data-reduced', reduced);
   document.body.toggleAttribute('data-particles', particles);
-  updateNavigation(section);
+  updateNavigation(section, words);
 
   fields.lang.value = lang;
   fields.large.checked = large;
@@ -179,10 +187,11 @@ function render(navigating = false) {
   const playerName = club?.activeName() ?? 'Pip';
   if (section === 'home') {
     root.append(home.content.cloneNode(true));
+    root.querySelector('.cup-demo').textContent = words.runTitle(playerName);
     root.querySelector('.cup-pilot dd').textContent = playerName;
     club?.paintActiveAvatar?.(root.querySelector('.cup-portrait'));
   }
-  translate(document, copy[lang]);
+  translate(document, words);
   if (section !== 'home') {
     // The root rem already scales all views. Avoid a second multiplier in the modules.
     const options = { lang, large: false, reduced, particles, section, playerName };

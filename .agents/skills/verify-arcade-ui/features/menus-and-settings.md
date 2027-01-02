@@ -14,7 +14,8 @@ The home screen introduces the Monthly Cup and links to every other screen. Sett
 ## How to get to it (user POV)
 
 - Open `/` or `/#home`, or choose `Arcade` or the logo in the header.
-- Choose `Studio`, `Standings` or `Profile` in the header.
+- As a guest, look for `Pip’s demo run` above the home actions. Choose `Run result` for one run.
+- In the header, choose `Standings` for all eight pilots, `Studio` for the mosaics or `Profile` for a demo profile.
 - Press Tab once on a fresh page for `Skip to content`.
 - Choose the gear, named `Settings`, on any screen.
 
@@ -25,7 +26,7 @@ Preconditions: the baseline.
 - **Move around.** Run `"$V" probe "$RUN" shell`. Each header link opens its screen, focuses its heading, sets the tab title and becomes the current page. Back and Forward do the same. `#no-such-screen` shows the home screen.
 - **Skip the header.** The same probe presses Tab, then Enter. Focus moves to the main area.
 - **Keep settings.** The same probe turns `Particles` off, chooses `Français` and reloads. The page is still French, and both choices are still set.
-- **Fit Settings on a phone.** The same probe opens Settings at 320 pixels in French with the larger interface. The panel does not scroll sideways, and `Terminé` closes it. Check `probe-shell/settings-320-fr-large.png` for cut or overlapping words.
+- **Fit Settings on a phone.** The same probe opens Settings at 320 pixels in French with the larger interface. The panel must fit without sideways scrolling. Check `probe-shell/settings-320-fr-large.png` for cut or overlapping words. The probe turns on `Réduire les animations`, closes Settings with `Terminé` and follows `Temps de passage` to the table.
 - **Use Settings by keyboard.** Run `"$V" smoke "$RUN" solo`. Settings opens on `Language`, `Larger interface` increases the text size, and Escape returns focus to the gear.
 - **Check the full header.** Run `"$V" smoke "$RUN" composed`. The header shows `Arcade`, `Studio`, `Standings` and `Profile`, and all of them work on wide and narrow screens.
 - **Proof.** Look at `probe-shell/home.png`, `probe-shell/settings-kept-after-reload.png` and `smoke-*/*-fr-large.png`.
