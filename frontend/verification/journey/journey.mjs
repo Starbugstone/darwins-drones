@@ -2663,10 +2663,11 @@ async function editors(page, run) {
   } finally {
     await handle.dispose()
   }
-  // The dock beside a large cave shows the same portrait.
+  // Compare the visible Bot portrait with the one in Plan after the tab switch.
   if (!run.fr) {
+    const label = await art.getAttribute('aria-label')
     await openPanel(page, 'plan')
-    assert.equal(await art.getAttribute('aria-label'), await bot(page, 'portrait').getAttribute('aria-label'))
+    assert.equal(await bot(page, 'portrait').getAttribute('aria-label'), label)
   }
   await flightOptions(page)
   const compare = page.getByTestId('compare')

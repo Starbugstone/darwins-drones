@@ -99,8 +99,8 @@ const stopCredits = router.afterEach(async to => {
   notices.value?.show()
 })
 // Deep links can arrive before the welcome screen gives way to the game.
-watch(notices, current => {
-  if (current && route.hash === creditsHash && !route.query.panel) current.show()
+watch(() => session.welcome, welcome => {
+  if (!welcome && route.hash === creditsHash && !route.query.panel) notices.value?.show()
 }, { flush: 'post' })
 // Any page can erase the bot. Training then opens its Bot panel on the new one's name.
 function nameNewBot() {
