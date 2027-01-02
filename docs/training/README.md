@@ -11,7 +11,7 @@ Training prepares your bot for the [monthly challenge](../monthly-championship.m
 Look at the links at the top of the page. A phone shows only your bot's name there. The other links are in **Menu**.
 
 | Links beside the logo | In French | What you have |
-| --- | --- | --- |
+| **Train**, **Garage**, **Inspect**, **Learn** | **Entraîner**, **Garage**, **Inspecter**, **Apprendre** | The current layout. Follow these guides. |
 | **Training**, your bot's name, **Profile** | **Entraînement**, your bot's name, **Profil** | The newer layout. Follow these guides. |
 | **Training**, **Workshop**, **Profile** | **Entraînement**, **Atelier**, **Profil** | The first playable game. It has no **Brain** page, health switch, or one-bot limit. |
 
@@ -76,7 +76,7 @@ On a phone, scroll down to the choices. Your robot moves beside its name so you 
 | Say hello | Tap her, or focus her and press Enter. | Same key |
 | Hold her still, or turn off the sound | Select **Pause** or **Sound**. You can still turn her while she's paused. **Sound** [covers the whole game](pip-reactions.md#set-the-sound). | **Pause**, **Son** |
 | Try on a reward | Under **Rewards**, select **Try on**. Select **Take off** when you're done. | **Récompenses**, **Essayer**, **Retirer** |
-| Dress your bot | Select **Apply look** or **Save look**, then **Put this look on** with your bot's name. [Read what each one keeps](bot-memory.md#change-its-look). | **Appliquer**, **Enregistrer**, **Mettre ce style sur** |
+| Dress your bot | Open **Garage** and choose an outfit. [See how Undo and saved looks work](bot-memory.md#change-its-look). |
 
 With **Reduced motion**, she already stands still, so there's no **Pause**. Trying a reward on is only a preview. You can't save it or wear it in flight, and [nobody can earn one yet](../project-brief.md#what-can-unlock-a-reward).
 

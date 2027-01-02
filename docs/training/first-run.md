@@ -124,7 +124,7 @@ Open **What changed** to see how the champions before and after the level fly on
 These steps are for a new bot. Open **Training**, then **Bot**. If you see **New bot**, start at step 1. If you see **Your bot**, read [what to do with a saved bot](#if-you-already-have-a-bot) first. If the game asks **Which bot will you train?**, [read what that choice means](bot-memory.md#one-bot-without-an-account).
 
 1. Under **New bot**, enter `Nova` in **Bot name**. Check that **Lifetime generations** reads 0.
-2. Open **Full plan** and find **Training course**. Choose **Open chamber**, marked **Start here**. Leave the length at two screens.
+2. Open **Advanced tuning** in **Plan** on a computer or **Full plan** on a phone and find **Training course**. Choose **Open chamber**, marked **Start here**. Leave the length at two screens.
 3. Keep **Explorer** in the first slot. Add **Armour** if you want to discourage collisions. Select **Default · 256 × 10** for a [training budget](levels.md#set-the-training-budget) of 256 pilots per generation and ten generations.
 4. In **Group**, set **Visible pilots** to 12. Choose **Eco** under **Pace** in the bottom bar to give yourself time to pause. On a phone, both are in the full plan until the first flight.
 5. Select **Start training**, or **Teach Nova to fly** on a phone. At the end of generation 1, look for **Recorded flight · Gen 1** and **12 fresh**. The recording shows 12 pilots on the first of three training caves.
@@ -208,8 +208,8 @@ The weights can't show whether Nova flies better. [Explore Pip's brain](network-
 ## Continue with Nova
 
 1. In **Bot**, check Nova's ID and look for 10 under **Lifetime generations**. Wait for **Saved here**. If saving fails, keep the tab open. Choose **Retry save** if available or [check the save status](bot-memory.md#when-a-save-becomes-recoverable).
-2. Select Nova's name in the header to open the **Workshop**. Choose **Beret** under **Accessory**. If you changed the look, select **Apply look** or **Save look**, whichever appears.
-3. Below it, the page says that Nova isn't wearing the look yet. Select **Put this look on Nova**. Look for **Look worn by Nova**. In **Training**, **Use workshop look** in **Bot** does the same. Nova keeps the same name and ID.
+2. Open **Garage** and choose **Beret** under **Accessory**. Nova wears it immediately. Select **Undo edits** if you want to go back to the look you started with.
+3. Check that Nova has the same name and ID. To reuse this outfit on a future guest bot, choose **Copy to profile**. Select **Train** to return to the cave.
 4. In **Plan**, keep **Open chamber** selected. Nova has [unlocked up to four screens](levels.md#choose-the-length). Select **Add screen** (+) once to try three screens with two checkpoints.
 5. In **Group**, set **Visible pilots** to 1. To train without group graphics, choose **Maximum** under **Training pace**. This sets the count to 0.
 6. Read the notice above **Next level**. In the simple view, select **Change plan** and read it above **Train**. Nova's pilots keep what they've learned, and the next level [breeds from them](evolution.md). Its first saved generation replaces them for good. For a [stopped level](bot-memory.md#how-to-return-to-a-level), **Resume this level** in the bottom bar continues the saved plan instead.
@@ -288,7 +288,7 @@ Use these labels when you select **FR**.
 | **Fix the bot’s name** | **Corriger le nom du bot** |
 | **set by you**, **Back to**, **Undo all my changes** | **réglé par vous**, **Revenir à**, **Annuler mes modifications** |
 | **Latest validation**, **Starting population** | **Dernière validation**, **Population de départ** |
-| **Beret**, **Apply look**, **Save look** | **Béret**, **Appliquer**, **Enregistrer** |
+| **Beret**, **Copy to profile** | **Béret**, **Copier dans le profil** |
 | **Put this look on Nova**, **Look worn by Nova** | **Mettre ce style sur Nova**, **Style porté par Nova** |
 | **Use workshop look** | **Utiliser le style de l’atelier** |
 | **Add screen**, **Next level** | **Ajouter un écran**, **Niveau suivant** |

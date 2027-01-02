@@ -302,7 +302,7 @@ a { color: inherit; }
 .entry .credentials { padding: 0; border: 0; background: none; }
 .entry .credentials h2 { font-size: 2.1rem; }
 .entry .accounts .primary { flex: 1; background: linear-gradient(#ffe49b,#ffb742); color: #141225; font-size: 1.08rem; }
-.entry .accounts .guest-entry { --portrait: 2.75rem; width: 100%; display: flex; align-items: center; gap: .75rem; text-align: left; padding: .8rem; background: var(--panel); color: white; }
+.entry .accounts .guest-entry { border-radius: .65rem; border: 1px solid #5682a6; --portrait: 2.75rem; width: 100%; display: flex; align-items: center; gap: .75rem; text-align: left; padding: .8rem; background: var(--panel); color: white; }
 .guest-entry small { display: block; }
 .guest-entry > svg { margin-left: auto; color: var(--cyan); }
 .entry .accounts p { font-size: .85rem; }
@@ -310,7 +310,8 @@ a { color: inherit; }
   .welcome { display: block; background: var(--deck); }
   .intro { padding: 1rem; }
   .intro .brand { font-size: .95rem; }
-  .pitch, .goal { display: none; }
+  .pitch, .goal { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .intro .brand { max-width: calc(100% - 6rem); font-size: min(.95rem, 4.5vw); }
   .entry .languages { margin-top: -4.5rem; margin-bottom: 2rem; }
   .entry .accounts .settings button { flex: 1; font-size: .85rem; padding-inline: .5rem; }
 }

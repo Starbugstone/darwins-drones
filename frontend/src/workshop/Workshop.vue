@@ -67,6 +67,7 @@ function onlyMeant(event: MouseEvent) {
 
 const visibleLook = hooks.shownLook
 const context: WorkshopContext = Object.assign(hooks, {
+  editable: () => !!props.editable,
   current: props.current && (() => props.current!),
   dress: (look: Look) => { if (props.editable) emit('dress', look) },
   defaultName: () => robots[bodyOf(props.chassis)].name,
@@ -95,7 +96,7 @@ onMounted(() => {
   mounted.places.save.addEventListener('click', event => { pressed = { time: event.timeStamp, place: placeOf(event) } })
   mounted.places.wear.addEventListener('click', onlyMeant, true)
 })
-onActivated(() => mounted?.refresh())
+onActivated(() => mounted?.refresh(true))
 onDeactivated(() => tryOn())
 onBeforeUnmount(() => mounted?.destroy())
 watch(() => [props.lang, props.large, props.reduced], () => {
@@ -103,11 +104,11 @@ watch(() => [props.lang, props.large, props.reduced], () => {
   mounted?.refresh()
 })
 watch(access, () => mounted?.refresh(), { deep: true })
-watch(() => props.bot, () => tryOn())
-watch(() => props.chassis, () => mounted?.refresh())
+watch(() => props.bot, () => { tryOn(); mounted?.refresh(true) }, { flush: 'post' })
+watch([() => props.current, () => props.chassis], () => mounted?.refresh(), { flush: 'post' })
 watch([places, () => props.editable], () => {
   if (!places.value || !props.current) return
-  for (const input of places.value.view.querySelectorAll<HTMLInputElement>('.dw-option input')) input.disabled = !props.editable
+  for (const input of places.value.view.querySelectorAll<HTMLInputElement>('.dw-option input, [data-action=undo-look]')) input.disabled = !props.editable
 }, { flush: 'post' })
 watch(live, on => { if (!on) tryOn() })
 watch([places, live, coming, trying], () => {
@@ -156,5 +157,5 @@ function stage(on?: boolean) {
 </template>
 
 <style scoped>
-.private :deep(.dw-console > div:has(.dw-input)), .private :deep(.dw-actions), .private :deep(.dw-feedback) { display: none; }
+.private :deep(.dw-profile-copy), .private :deep(.dw-actions), .private :deep(.dw-feedback) { display: none; }
 </style>

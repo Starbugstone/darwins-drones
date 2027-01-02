@@ -32,9 +32,9 @@ Starting training locks the body. If you stop before the first checkpoint, the b
 
 ### Change its look
 
-To change the look, select your bot's name in the header to open the **Workshop**. Choose **Apply look** or **Save look** after your edits. The workshop keeps this look in your profile. It then tells you that your bot isn't wearing it yet. Select **Put this look on**, followed by your bot's name, to make the bot wear it. The button is under the one that saved the look, and at the top of the page. A new bot needs a valid name first, so **Fix the bot’s name** takes the button's place until it has one. **Use workshop look** in the **Bot** panel does the same.
+Open **Garage** or select your bot's name. Choose a colour, face or accessory to put it on the bot immediately. **Undo edits** restores the look the bot wore when you opened the Garage. Its name, ID, flight body and brain stay the same.
 
-Copying a look keeps the bot's name, ID and flight body. A new bot saves its look with its first checkpoint. Later workshop edits affect the bot only when you copy the look again. The profile preview shows your saved outfit on the selected body. **Undo edits** restores the outfit and profile name while keeping your body selection.
+A new bot saves its look with its first checkpoint. For guests, **Copy to profile** also keeps a reusable outfit in the browser profile. To copy that outfit to a different bot, choose **Put this look on** in the Garage or **Use workshop look** in the **Bot** panel. Private bots keep their own outfits.
 
 ## One bot without an account
 

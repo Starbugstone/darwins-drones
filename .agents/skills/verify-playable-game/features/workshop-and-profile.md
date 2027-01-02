@@ -15,10 +15,10 @@ In Workshop a new bot can choose a body before training. Pip starts as the defau
 
 ## How to get to it (user POV)
 
-- Choose the bot's name in the header, which opens `Workshop`, or open `#/workshop`.
+- Choose `Garage` or the bot's name in the header, or open `#/workshop`.
 - Choose `Profile` in the header, or in `Menu` on a phone, or open `#/profile`.
-- Choose `Apply look` for a fresh guest or `Save look` with a remembered profile. The bot keeps its own outfit until you dress it.
-- Choose `Put this look on` in `Workshop`, or `Use workshop look` in the `Bot` panel.
+- Pick a colour or accessory. The bot wears it immediately. `Undo edits` restores the look from when you entered the Garage.
+- For guests, `Copy to profile` also saves a profile outfit. Copy a saved outfit with `Put this look on` or `Use workshop look`.
 - After a saved generation, follow the link to the future account in `Results`, the `Bot` panel or the dock.
 
 ## Driving it with game-verify

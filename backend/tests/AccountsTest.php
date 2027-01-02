@@ -216,6 +216,22 @@ final class AccountsTest extends TestCase
         self::assertNotNull($browser->session()->data['user']);
     }
 
+    public function testPasswordRotationPreservesTheOriginalRememberedDeadline(): void
+    {
+        $player = Browser::player();
+        $player->signOut();
+        $player->signIn(['remember' => true]);
+        $old = $player->sessionId();
+        $folder = __DIR__.'/../var/share/sessions/sess_';
+        $deadline = time() + 86400;
+        file_put_contents($folder.$old, preg_replace('/(?<="rememberUntil";i:)[0-9]+/', (string) $deadline, file_get_contents($folder.$old)));
+        $reply = $player->changePassword('a different long password');
+        self::assertSame('200', $reply->outcome());
+        self::assertNotSame($old, $player->sessionId());
+        self::assertMatchesRegularExpression('~max-age=86[34][0-9]{2};~i', $reply->headers['set-cookie'][0]);
+        self::assertStringContainsString('"rememberUntil";i:'.$deadline.';', file_get_contents($folder.$player->sessionId()));
+    }
+
     public function testRememberingIsOptionalAndHasAFixedDeadline(): void
     {
         $player = Browser::player();

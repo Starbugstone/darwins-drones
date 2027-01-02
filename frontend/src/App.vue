@@ -135,11 +135,11 @@ watch(pageKey, async (_, previous) => {
     </section>
     <main class="entry">
       <div class="languages" role="group" :aria-label="t.language">
-        <button v-for="locale in (['en', 'fr'] as const)" :key="locale" :lang="locale" :aria-pressed="lang === locale" @click="lang = locale">{{ locale.toUpperCase() }}</button>
+        <button v-for="locale in (['en', 'fr'] as const)" :key="locale" :lang="locale" :aria-label="locale === 'en' ? 'English' : 'Français'" :aria-pressed="lang === locale" @click="lang = locale">{{ locale.toUpperCase() }}</button>
       </div>
       <div v-if="loading" role="status">{{ lang === 'fr' ? 'Chargement…' : 'Loading…' }}</div>
-      <Accounts v-else v-slot="{ busy, signedIn }" :lang welcome>
-        <button v-if="!signedIn" class="guest-entry" data-testid="play-guest" :disabled="busy" @click="session.welcome = false; router.replace({ name: 'training' })">
+      <Accounts v-else v-slot="{ busy, playGuest }" :lang welcome>
+        <button class="guest-entry" data-testid="play-guest" :disabled="busy" @click="playGuest">
           <Portrait :look="session.look" />
           <span v-if="session.memory.selected">{{ lang === 'fr' ? 'Continuer en invité' : 'Continue as guest' }} · <bdi>{{ session.name }}</bdi>
             <small>{{ session.memory.selected.total }} {{ lifetimeWords(session.memory.selected.total, lang) }}</small></span>
@@ -163,15 +163,16 @@ watch(pageKey, async (_, previous) => {
     <nav :aria-label="t.nav">
       <RouterLink v-if="!compact" :to="trainingLink" :class="{ on: pageKey === 'training' }" :aria-current="pageKey === 'training' ? 'page' : undefined">
         <Icon name="training" /><span>{{ lang === 'fr' ? 'Entraîner' : 'Train' }}</span>
-        <small v-if="session.active" class="nav-state" :data-phase="session.phase"><span>{{ session.phase === 'paused' ? t.paused : 'Gen' }} {{ generation }}/{{ session.plan?.generations }}</span></small>
+        <small v-if="away" class="nav-state" :data-phase="session.phase"><span>{{ session.phase === 'paused' ? t.paused : lang === 'fr' ? 'Gén.' : 'Gen' }} {{ generation }}/{{ session.plan?.generations }}</span></small>
       </RouterLink>
       <template v-if="!compact">
         <RouterLink v-for="item in destinationsMenu" :key="item.name" :to="item.name === 'learn' ? '/learn' : { name: item.name }"
-          :class="{ on: route.name === item.name || item.name === 'record' && route.name === 'bot' }">
+          :class="{ on: route.name === item.name || item.name === 'record' && route.name === 'bot' }"
+          :aria-current="route.name === item.name || item.name === 'record' && route.name === 'bot' ? 'page' : undefined">
           <Icon :name="item.icon" /><span>{{ item.label }}</span>
         </RouterLink>
       </template>
-      <RouterLink :to="{ name: 'workshop' }" :replace="sheetOpen" class="bot-link" :class="{ on: compact && route.name === 'workshop' }">
+      <RouterLink :to="{ name: 'workshop' }" :replace="sheetOpen" class="bot-link" :aria-label="guest.status === 'choose' ? t.pick : session.name || 'Bot'" :class="{ on: compact && route.name === 'workshop' }">
         <span v-if="guest.status === 'choose'" class="pick">{{ t.pick }}</span>
         <template v-else><Portrait :look="session.look" /><bdi>{{ session.name || 'Bot' }}</bdi></template>
       </RouterLink>
@@ -208,7 +209,7 @@ watch(pageKey, async (_, previous) => {
     </div>
   </header>
   <!-- The flight says this under its own slider, and the Workshop beside its own button. -->
-  <SoundNote v-if="compact && !['training', 'workshop'].includes(String(route.name))" :lang />
+  <SoundNote v-if="!['training', 'workshop'].includes(String(route.name))" :lang />
   <main id="content" ref="main" :class="{ shell: !['training', 'learn'].includes(pageKey) }" tabindex="-1" :inert="menu">
     <RouterView v-slot="{ Component }">
       <KeepAlive :key="session.libraryKey">

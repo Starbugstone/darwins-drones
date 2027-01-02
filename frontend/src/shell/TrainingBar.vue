@@ -30,6 +30,10 @@ const t = computed(() => props.lang === 'fr'
   padding: .3rem 1.1rem env(safe-area-inset-bottom); border: 1px solid var(--edge); border-bottom: 0; border-radius: .7rem .7rem 0 0;
   background: linear-gradient(100deg, #1b3561, #14284a 60%); box-shadow: 0 -10px 24px #04091acc; color: var(--gold); text-decoration: none; overflow: hidden;
 }
+.training-bar.corner { position: sticky; bottom: 0; }
+@media (max-width: 60rem), (max-height: 33rem) {
+  .training-bar { position: sticky; bottom: 0; }
+}
 .training-bar:hover { background: #22406f; }
 .training-bar:focus-visible { outline-offset: -4px; box-shadow: none; }
 b { font: italic 900 1.08rem/1.2 var(--display); }

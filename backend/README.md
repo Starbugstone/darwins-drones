@@ -46,7 +46,7 @@ The gate says which fields may be there, not which ones must. Each route checks 
 | `GET /api/health` | | `{status: "ok"}` if the server can use its database |
 | `GET /api/session` | | Who is signed in |
 | `POST /api/account` | `{email, password, lang}` | 202 and `{status: "unconfirmed"}`. Sends an email and signs nobody in. `lang` is `en` or `fr`. |
-| `POST /api/account/confirmation` | `{token, password}` | Confirms the address and signs in |
+| `POST /api/account/confirmation` | `{token, password, remember?}` | Confirms the address and signs in |
 | `POST /api/password-reset` | `{email, lang}` | 202 and `{status: "requested"}`. Sends a link if the address has an account. |
 | `PUT /api/password-reset` | `{token, password, lang}` | `{status: "changed"}`. Signs the player out everywhere, and nobody in. `lang` is for the email that says so. |
 | `PUT /api/account/password` | `{currentPassword, newPassword, lang}` | Changes the password of the signed-in player, and signs out every other browser |

@@ -32,9 +32,10 @@ const Accounts = import.meta.env.MODE === 'accounts' ? defineAsyncComponent(() =
 const session = useSession()
 const rename = ref('')
 watch(() => session.name, name => { rename.value = name }, { immediate: true })
+const renameLocked = computed(() => session.active || session.switching || ['loading', 'failed'].includes(session.memory.status))
 function saveName() {
   const name = botName(rename.value)
-  if (!name || session.active) return
+  if (!name || renameLocked.value) return
   if (session.memory.selected) session.renameBot(name)
   else session.draftName = name
   rename.value = session.name
@@ -110,8 +111,9 @@ watch((): StageRenderer | 'starting' | undefined => {
   if (live.value) return 'webgl2'
   return live.value === undefined && !props.use2d ? 'starting' : '2d'
 }, mode => emit('renderer', mode), { immediate: true })
-onActivated(() => { active.value = true; savedLook.value = profile.read().look })
-onDeactivated(() => { active.value = false })
+onActivated(() => { active.value = true; savedLook.value = session.accountSlot ? undefined : profile.read().look })
+watch(tab, value => { if (value !== 'workshop') session.finishOutfit() })
+onDeactivated(() => { active.value = false; session.finishOutfit() })
 </script>
 
 <template>
@@ -144,13 +146,14 @@ onDeactivated(() => { active.value = false })
     <div v-if="tab === 'workshop' && dressable" class="identity">
       <form @submit.prevent="saveName">
         <label>{{ lang === 'fr' ? 'Nom du bot' : 'Bot name' }}
-          <input :value="rename" @input="rename = ($event.target as HTMLInputElement).value" dir="auto" :disabled="session.active || session.switching" @keydown.esc="rename = session.name">
+          <input :value="rename" @input="rename = ($event.target as HTMLInputElement).value" dir="auto" :disabled="renameLocked" :aria-invalid="!botName(rename)" @keydown.esc="rename = session.name">
         </label>
-        <button :disabled="!botName(rename) || session.active || session.switching || botName(rename) === session.name">{{ lang === 'fr' ? 'Renommer' : 'Rename' }}</button>
+        <small v-if="!renameLocked && !botName(rename)" role="alert">{{ lang === 'fr' ? 'Utilisez de 1 à 24 caractères visibles.' : 'Use 1 to 24 visible characters.' }}</small>
+        <button :disabled="!botName(rename) || renameLocked || botName(rename) === session.name">{{ lang === 'fr' ? 'Renommer' : 'Rename' }}</button>
       </form>
-      <StartOver v-if="session.guestSlot" place="dock" :lang />
+      <StartOver v-if="session.guestSlot" place="garage" :lang />
     </div>
-    <div v-if="tab === 'workshop' && next && !session.accountSlot" class="wear">
+    <div v-if="tab === 'workshop' && next && offered && !session.accountSlot" class="wear">
       <p>{{ t.draft }} <strong v-if="dressable && nameless">{{ t.unnamed }}</strong></p>
       <button v-if="dressable && nameless" type="button" class="fix" data-testid="hub-name" @click="fixName">{{ t.fixName }}</button>
       <button v-else-if="dressable" type="button" data-testid="hub-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">
@@ -162,6 +165,7 @@ onDeactivated(() => { active.value = false })
         @dress="session.applyLook(putOn($event, session.look, access))" :lang :large :reduced :use2d :bot="meta?.id" :chassis="wearing.chassis" @live="live = $event" @saved="savedLook = profile.read().look">
         <TrainingBar :lang class="corner" />
         <template #roster>
+          <p v-if="session.available" class="outfit-help">{{ lang === 'fr' ? 'Vos choix de tenue s’appliquent directement à ce bot.' : 'Outfit changes apply to this bot immediately.' }}</p>
           <ChassisPicker :lang :selected="bodyOf(wearing.chassis)" :disabled="!session.available"
             :locked="session.bodyLocked" :guidance="bodyHint" @choose="session.chooseChassis" />
         </template>
@@ -226,6 +230,7 @@ header nav [aria-current] { color: white; } header nav [aria-current]::before { 
 }
 .identity, .identity form { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .identity { justify-content: space-between; margin-bottom: 1rem; }
+.outfit-help { margin: 0 0 .8rem; color: var(--muted); font-size: .9rem; }
 .identity label { font-weight: 800; }
 .identity input, .identity button { max-width: 100%; padding: .6rem; border: 1px solid #426388; border-radius: .55rem; background: var(--deck); color: white; }
 .identity button { color: var(--cyan); }

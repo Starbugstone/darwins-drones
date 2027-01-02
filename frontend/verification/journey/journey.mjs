@@ -10,8 +10,8 @@ import { memoryCells } from '../../src/brain-data/shape.ts'
 import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
 import { giveCard, rewardCards } from './cards.mjs'
-import { inspect,
-  cardsInView, choice, closePanel, compact, controlsFit, deck, doubleTaps, flightOptions, focusInView, generation, insist, landing, nothingLost, panel as openPanel, record, resize, revertDraft, ripe, rows, settled,
+import {
+  cardsInView, choice, closePanel, compact, controlsFit, deck, doubleTaps, flightOptions, focusInView, generation, inspect, insist, landing, nothingLost, panel as openPanel, record, resize, revertDraft, ripe, rows, settled,
   visibleCount as visible,
 } from './deck.mjs'
 import {
@@ -2238,7 +2238,7 @@ async function train(page, run) {
   assert.equal(await shown(page), '12')
   assert.equal(await population(page).inputValue(), '256')
   await oneScreen(page, run, 'first')
-  if (!run.fr) assert(await page.getByTestId('compare').isDisabled())
+  if (!run.fr) assert.equal(await page.getByTestId('compare').count(), 0)
   await customCave(page, run)
   await show(page, 0)
   const { worker, job } = await start(page, run, pilots, 100)
@@ -2598,7 +2598,7 @@ async function brainPage(page, run, name) {
   const link = page.locator('.masthead .bot-link')
   assert((await link.innerText()).includes(name))
   await deck(page)
-  // Beside the cave a phone has a door to the Brain. Everywhere else Pip's name leads to the Workshop, one tab away.
+  // Use the Brain shortcut on a phone, or open Inspect from navigation.
   const door = page.locator('#open-brain')
   if (await door.count()) await door.tap()
   else {
@@ -2635,7 +2635,7 @@ async function editors(page, run) {
     assert(bar.x + bar.width <= button.x, 'Back to training can cover the button that applies a look')
   }
   await stillAfterSave(page, run, save)
-  assert.equal(await page.getByTestId('preview-name').innerText(), 'Nova')
+  assert.equal(await page.getByTestId('preview-name').innerText(), selected.name)
   // The outfit already belongs to this bot, even before the optional profile copy.
   await page.locator('.dw-feedback').filter({ hasText: selected.name + (run.fr ? ' le porte.' : ' is wearing it.') }).waitFor()
   await shot(page, run, 'workshop-saved')
@@ -2664,7 +2664,10 @@ async function editors(page, run) {
     await handle.dispose()
   }
   // The dock beside a large cave shows the same portrait.
-  if (!run.fr) assert.equal(await art.getAttribute('aria-label'), await bot(page, 'portrait').getAttribute('aria-label'))
+  if (!run.fr) {
+    await openPanel(page, 'plan')
+    assert.equal(await art.getAttribute('aria-label'), await bot(page, 'portrait').getAttribute('aria-label'))
+  }
   await flightOptions(page)
   const compare = page.getByTestId('compare')
   await compare.click()
@@ -2769,7 +2772,8 @@ async function creditsLink(page, run) {
   for (const from of ['Training', 'the credits']) {
     const menu = await graphicsMenu(page, run)
     const link = menu.panel.getByRole('link', { name: title, exact: true })
-    await inspect(page)
+    if (run.fr) await link.tap()
+    else await link.press('Enter')
     await toggle.and(page.locator(':focus')).waitFor()
     await menu.panel.waitFor({ state: 'hidden' })
     assert(await toggle.and(page.locator(':focus')).isVisible(), 'Closing the settings took the focus from the credits, coming from ' + from)
@@ -2876,7 +2880,7 @@ async function loadedBot(page, expected) {
   await replacementNotice(page, false, expected.scores.length === expected.rounds)
   await checkLength(page, expected.total, expected.screens)
   // Saved scores survive a reload or selection. Replay tapes are session-only.
-  assert(await page.getByTestId('compare').isDisabled())
+  assert.equal(await page.getByTestId('compare').count(), 0)
   assert.equal(await page.getByTestId('training-performance').count(), 0)
   // The result of the final exam comes from the save. An unfinished level has none.
   if (expected.scores.length === expected.rounds) await examRecord(page)
@@ -3558,8 +3562,8 @@ function refuseWebGL() {
 async function leaveWorkshop(page, run, savedBot) {
   const before = await fingerprint(page, savedBot.id)
   run.workshopExit = []
-  for (const [fault, prepare, words, palette, button] of [
-    ['waiting', stallBotStorage, 'Saving…', 'lagoon', 'hub-look'], ['failed', failBotOperation, 'This tab only', 'mint', 'wear-look'],
+  for (const [fault, prepare, words, palette] of [
+    ['waiting', stallBotStorage, 'Saving…', 'lagoon'], ['failed', failBotOperation, 'This tab only', 'mint'],
   ]) {
     const tab = await page.context().newPage()
     try {
@@ -3568,6 +3572,9 @@ async function leaveWorkshop(page, run, savedBot) {
       await tab.addInitScript(refuseWebGL)
       await tab.goto(url + '#/workshop')
       await tab.locator('input[name=name]').click()
+      const undo = tab.locator('[data-action=undo-look]')
+      await tab.locator('.hub .who p').filter({ hasText: 'Saved here' }).waitFor()
+      assert.equal(await undo.getAttribute('aria-disabled'), 'true', 'Undo offered an unrelated profile outfit')
       assert.equal(await tab.getByTestId('dock').count(), 0, 'Training was opened first')
       // The page has had a real click, so a warning could show here. Nothing is at risk yet.
       const early = dialog => {

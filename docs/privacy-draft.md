@@ -36,6 +36,8 @@ Each gap has the same name in both languages. The game publishes these values wh
 
 #### If you play without an account
 
+When accounts are enabled, the game checks for an existing session on entry. Even as a guest you receive the cookie described below. The server keeps a session record and counts requests using a scrambled network address.
+
 Your bot, its training and your settings stay in your browser. So does the profile with your nickname, if you save one. We never get any of it, but anyone who uses the same browser can see it. To delete it, clear this site's data in your browser.
 
 #### If you have an account
@@ -105,6 +107,8 @@ Last changed on **[DATE]**.
 **[WHO]** gère Darwin's Drones sur **[DOMAIN]**. Si vous avez une question sur vos données, écrivez à **[CONTACT]**.
 
 #### Si vous jouez sans compte
+
+Lorsque les comptes sont activés, le jeu vérifie votre connexion au démarrage. Même en invité, vous recevez le cookie décrit ci-dessous. Le serveur conserve une note de session et compte les demandes à l’aide de votre adresse réseau brouillée.
 
 Votre bot, son entraînement et vos réglages restent dans votre navigateur. Le profil avec votre pseudo aussi, si vous l'enregistrez. Nous ne recevons rien de tout cela, mais toute personne qui utilise le même navigateur peut le voir. Pour tout supprimer, effacez les données de ce site dans votre navigateur.
 
@@ -199,11 +203,11 @@ The CNIL lists [what such a text has to say](https://www.cnil.fr/fr/conformite-r
 
 | Statement | Why it's true | What would make it false |
 | --- | --- | --- |
-| Without an account, we get nothing | [The guest game makes no request](deployment.md#what-reaches-the-host) after it has loaded. **Remember me in this browser** saves [the profile](../profile-preview/README.md) there, and nowhere else. | The account build requests a session when the player opens Profile. It never uploads guest saves. |
+| Guest saves stay local | [The guest game makes no request](deployment.md#what-reaches-the-host) after it has loaded. **Remember me in this browser** saves [the profile](../profile-preview/README.md) there, and nowhere else. | Uploading a guest save or guest profile. |
 | What we keep, and for how long | [The server's own list](../backend/README.md#a-players-own-data). A test fails if a new table or column is missing from the export or the deletion. | A new table, column, log or setting. Also a job that has stopped, a wrong setting, or `control server off`: what is too old then stays until the job works again. |
-| One cookie, from the first page for accounts on | [The settings of the session](../backend/config/packages/framework.yaml). The account build calls `GET /api/session` on entry. The guest build sets none. | A second cookie, or a game that asks for the session before the player opens such a page |
+| One cookie, from the first page for accounts on | [The settings of the session](../backend/config/packages/framework.yaml). The account build calls `GET /api/session` on entry. The guest build sets none. | A second cookie or a session request in the standalone guest game |
 | No statistics, and nothing from other companies | The game brings its own fonts and artwork. | Ads, or sign-in through another company. Also statistics that cPanel makes from the host's notes. The message to the host asks about them. |
 | Read, change and delete on the account page | The server can do all three. The account build offers all three. | Accounts that are open without this page, or closed again. Nobody can then do it alone, so the owner has to answer at the contact address. [A command](opening-accounts.md#answer-someone-who-cant-do-it-alone) reads and deletes the data for them. |
 | No place besides those that the text names | The server's own error log has no address or password. After a fault, it can hold the name of a session, which leads to nobody once that session is over. | Another log, or more in this one |
-| At most 14, 25 and 50 hours | A session ends after 12 hours of inactivity or 30 days from a remembered login, a sign-up and the email about a changed password after 24, a request for a new password after one, and a count at most 48 after the last attempt. The job then deletes sign-ups and emails within minutes, and the other two about once an hour. The text leaves some room above that. | Other periods in the code, a job that has stopped, a wrong setting, or `control server off` |
+| Session, registration and rate-limit retention | A session ends after 12 hours of inactivity or 30 days from a remembered login, a sign-up and the email about a changed password after 24, a request for a new password after one, and a count at most 48 after the last attempt. The job then deletes sign-ups and emails within minutes, and the other two about once an hour. The text leaves some room above that. | Other periods in the code, a job that has stopped, a wrong setting, or `control server off` |
 | Four kinds of emails | [Letters.php](../backend/src/Email/Letters.php) has no other. | A new email |

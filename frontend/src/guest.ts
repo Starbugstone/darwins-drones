@@ -23,7 +23,7 @@ export interface Look {
 type Profile = { saveLook(look: Look): unknown; read(): { look: Look | null; alias: string; persistent: boolean } }
 type Editor = {
   mount(root: HTMLElement, ctx: Preferences & { store: Profile }): {
-    refresh(): void
+    refresh(resetOutfit?: boolean): void
     destroy(): void
   }
 }
@@ -47,6 +47,7 @@ export interface WorkshopPlaces {
 }
 export interface WorkshopContext extends Preferences {
   store: Profile
+  editable?(): boolean
   current?(): Look
   dress?(look: Look): void
   /** A suggestion for a new profile, never part of a stored flight plan. */

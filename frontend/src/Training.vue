@@ -92,7 +92,7 @@ watch(() => config.value.population, population => {
   if (visible.value > population) session.setVisible(population)
 })
 
-const savedLook = ref(profile.read().look)
+const savedLook = ref(session.accountSlot ? null : profile.read().look)
 const { look, flightLook, matchesWorkshop, applyWorkshop } = useTrainingLook(session, savedLook, useAccess())
 const portraitAlt = computed(() => portraitLabel(look.value, props.lang))
 const showRays = ref(false)
@@ -109,7 +109,7 @@ refreshVisibility()
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshVisibility))
 onActivated(() => {
   open.value = true
-  savedLook.value = profile.read().look
+  savedLook.value = session.accountSlot ? null : profile.read().look
   refreshVisibility()
 })
 onDeactivated(() => {
@@ -205,7 +205,6 @@ const shownPanel = computed<Panel | undefined>(() => {
 })
 watch(panel, name => {
   if (name) collapsed.value = false
-  if (name === 'plan') tuning.value = true
 }, { immediate: true })
 watch(() => session.active, active => {
   if (active && !compact.value && panel.value === 'plan') void show('results')
@@ -307,7 +306,7 @@ async function closePanel() {
   collapsed.value = true
   await hide()
   await nextTick()
-  document.getElementById('open-' + closed)?.focus()
+  document.getElementById(shownPanel.value ? 'tab-' + shownPanel.value : 'open-' + closed)?.focus()
 }
 async function moveTab(step: number) {
   const next = panels[(panels.indexOf(shownPanel.value!) + step + panels.length) % panels.length]!
@@ -480,7 +479,7 @@ const t = computed(() => props.lang === 'fr' ? {
       </div>
     </section>
     <section v-else ref="stripRoot" class="strip" :aria-label="t.strip" :inert="covered">
-      <div v-if="duration || session.active || session.plan || !visible" class="row controls">
+      <div v-if="duration || session.active || session.plan" class="row controls">
         <div class="switcher" role="group" :aria-label="t.views">
           <button :aria-pressed="!comparing" @click="comparing = false">{{ t.group }}</button>
           <button ref="compareButton" :aria-pressed="comparing" :disabled="!session.snapshot?.comparison" data-testid="compare"
@@ -549,7 +548,7 @@ const t = computed(() => props.lang === 'fr' ? {
             </div>
             <template v-if="!tuning">
               <div class="step"><b>2</b> {{ lang === 'fr' ? 'Où voler' : 'Where to fly' }}
-                <button type="button" :disabled="!setup || !!setup.pendingSetup" @click="setup?.build()">{{ lang === 'fr' ? 'Construire' : 'Build a cave' }} →</button>
+                <button type="button" aria-haspopup="dialog" :disabled="!setup || !!setup.pendingSetup || controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)" @click="setup?.build()">{{ lang === 'fr' ? 'Construire' : 'Build a cave' }} →</button>
               </div>
               <button id="choose-course" type="button" class="first-plan" @click="tuning = true">
                 <img v-if="planText.picture" :src="planText.picture" alt=""><Icon v-else name="cave" />
@@ -572,7 +571,7 @@ const t = computed(() => props.lang === 'fr' ? {
           </Setup>
           <PaceControl v-if="!session.active || compact" class="pace-row" :lang :pace="session.pace" @change="session.setPace" />
           <!-- The flight options hold this, but a small screen has no button for them before the first flight. -->
-          <VisibleBots v-if="!duration && !session.active && !session.plan && (compact || visible) && panel !== 'flight'" class="pace-row" :model-value="visible"
+          <VisibleBots v-if="!duration && !session.active && !session.plan && panel !== 'flight'" class="pace-row" :model-value="visible"
             :population="config.population" :lang @update:model-value="session.setVisible" />
           <button v-if="session.available && session.guestSlot" type="button" class="news replay-guide" @click="replayGuide">
             {{ lang === 'fr' ? 'Revoir le guide' : 'Replay first training guide' }}
@@ -581,14 +580,16 @@ const t = computed(() => props.lang === 'fr' ? {
           <details class="guide"><summary>{{ t.how }}</summary><p>{{ t.gates }}</p><p>{{ t.reactions }}</p><p>{{ t.guide }}</p><p><RouterLink to="/learn">{{ t.learn }}</RouterLink></p></details>
         </div>
         <div v-show="shownPanel === 'results'" id="panel-results" :role="compact ? undefined : 'tabpanel'" :aria-labelledby="compact ? undefined : 'tab-results'">
-          <ChampionTest v-if="!compact && tested && activitySnapshot?.comparison" :lang :pair="activitySnapshot.comparison"
-            :generation="replayGeneration" :inherited="session.origin > 0" :earlier="earlierReplay" />
           <PaceControl v-if="session.active && !compact" :lang :pace="session.pace" @change="session.setPace" />
           <RouterLink v-if="!compact && session.memory.selected" to="/bot" class="inspect-link"><Icon name="brain" /> {{ t.brain }} →</RouterLink>
           <ResultsPanel :snapshot="activitySnapshot" :history="session.history" :lang :inherited="session.origin > 0"
             :earlier-replay :replay-generation="replayGeneration">
+            <template v-if="!compact && tested && activitySnapshot?.comparison" #summary>
+              <ChampionTest :lang :pair="activitySnapshot.comparison" rates
+                :generation="replayGeneration" :inherited="session.origin > 0" :earlier="earlierReplay" />
+            </template>
             <GenerationMix v-if="mix && (!simple || shortColumn)" v-bind="mix" :lang />
-            <button v-if="compared" id="results-changed" type="button" class="news" aria-haspopup="dialog" @click="show('changed')">{{ cardWords[lang].result }}<Icon name="next" /></button>
+            <button v-if="compared" :id="compact ? 'results-changed' : 'open-changed'" type="button" class="news" aria-haspopup="dialog" @click="show('changed')">{{ cardWords[lang].result }}<Icon name="next" /></button>
             <Results v-if="comparison" :comparison :generation="replayGeneration" :inherited="session.origin > 0"
               :earlier-replay :pinned="!!pendingReplayGeneration" :lang />
             <template #next><AccountInvite place="results" :lang /></template>
@@ -1020,14 +1021,15 @@ const t = computed(() => props.lang === 'fr' ? {
   .quick .intent { font-size: .8rem; }
 }
 .compact .rail { display: contents; }
-.flightdeck:not(.compact) .rail { grid-area: rail; display: grid; grid-template: 'panel' minmax(0,1fr) 'notice' auto 'dock' auto / minmax(0,1fr); min-height: 0; background: var(--deck); border-left: 1px solid var(--edge); }
-.flightdeck:not(.compact):not([data-panel]) { grid-template: 'cave' minmax(0,1fr) 'strip' auto 'rail' auto / minmax(0,1fr); }
-.flightdeck:not(.compact):not([data-panel]) .rail { grid-template: 'notice' auto 'dock' auto / minmax(0,1fr); }
+.flightdeck:not(.compact) .rail { grid-area: rail; display: grid; grid-template: 'panel' minmax(11rem,1fr) 'notice' auto 'dock' auto / minmax(0,1fr); min-height: 0; background: var(--deck); border-left: 1px solid var(--edge); }
+.flightdeck:not(.compact):not([data-panel]) { grid-template: 'cave' minmax(16rem,1fr) 'strip' auto 'rail' auto / minmax(0,1fr); }
+.flightdeck:not(.compact):not([data-panel]) .rail { border-left: none; grid-template: 'notice' auto 'dock' auto / minmax(0,1fr); }
 .challenge { display: flex; align-items: center; gap: .6rem; position: absolute; bottom: 1.1rem; left: 1.1rem; padding: .6rem 1rem; color: var(--gold); background: #051329e6; border-radius: .6rem; font-size: .85rem; font-weight: 800; }
 .preparation { display: grid; gap: .7rem; }
 .step { display: flex; align-items: center; gap: .5rem; color: #b6cee6; font-size: .9rem; font-weight: 800; }
 .step:not(:first-child) { margin-top: .55rem; }
 .step b { background: #18395b; border-radius: 50%; width: 1.45rem; line-height: 1.45rem; text-align: center; color: var(--cyan); }
+.step button, .step a { min-height: 2.75rem; display: inline-flex; align-items: center; }
 .step button, .step a, .inspect-link { margin-left: auto; font-size: .83rem; color: var(--cyan); border: 0; background: none; text-decoration: none; font-weight: 800; }
 .inspect-link { display: inline-flex; gap: .5rem; align-items: center; margin: .8rem 0; }
 .pilot-card, .tuning { display: flex; gap: .85rem; align-items: center; padding: .85rem; border-radius: .7rem; background: #132849; border: 1px solid #335072; overflow-wrap: anywhere; }
@@ -1037,7 +1039,7 @@ const t = computed(() => props.lang === 'fr' ? {
 .tuning { text-align: left; justify-content: space-between; font-weight: 800; margin: .55rem 0; }
 .tuning:hover, .first-plan:hover { border-color: var(--cyan); }
 .panel :deep(.tests) { background: #103341; border: 1px solid #28606a; padding: .9rem; border-radius: .65rem; }
-.panel :deep(.tests strong) { color: #72f6cf; }
+.panel :deep(.tests .summary strong) { color: #72f6cf; }
 .panel-body { padding: 1rem; }
 .rail :deep(.first-training .goal) { display: none; }
 @media (min-width: 60.01rem) and (min-height: 33.01rem) {

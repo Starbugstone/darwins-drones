@@ -90,7 +90,6 @@ export async function nothingLost(page, run, when) {
   all.parts += seen
 }
 
-/** Closes every sheet over the cave. Escape works from the first moment. */
 export async function inspect(page) {
   if (await page.locator('#open-menu').isVisible()) {
     await page.locator('#open-menu').click()
@@ -99,6 +98,7 @@ export async function inspect(page) {
   await page.locator('.masthead nav a[href="#/bot/record"], .menu a[href="#/bot/record"]').press('Enter')
 }
 
+/** Closes every sheet over the cave. Escape works from the first moment. */
 export async function deck(page) {
   for (let i = 0; i < 2 && await sheet(page).count(); i++) {
     const name = asked(page)

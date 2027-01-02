@@ -299,12 +299,19 @@
     const earned = () => (ctx.earned ?? []).filter(value => Object.hasOwn(accessories, value));
     const model = editor(ctx.store, { earned, defaultName: ctx.defaultName, shownLook: look => (ctx.shownLook ?? starterLook)(look) });
     // A bot opens in its own outfit. Saving a reusable profile look remains optional.
-    function matchBot() {
+    let original;
+    function matchBot(reset) {
       if (!ctx.current) return;
       const bot = ctx.current();
+      if (reset) original = { ...bot };
       for (const [key, [fallback]] of Object.entries(choices)) model.edit(key, bot[key] ?? fallback);
     }
-    matchBot();
+    function canUndo() {
+      if (!original) return model.state(ctx.lang).dirty;
+      return ctx.editable() && Object.entries(choices).some(([key, [fallback]]) =>
+        (model.draft[key] ?? fallback) !== (original[key] ?? fallback));
+    }
+    matchBot(true);
     const id = 'dw-' + ++instance;
     const view = document.createElement('div');
     view.className = 'dd-workshop';
@@ -332,7 +339,7 @@
 
         <form class="dw-console" novalidate autocomplete="off">
           <div class="dw-roster"></div>
-          <div>
+          <div class="dw-profile-copy">
             <label class="dw-label" for="${id}-name">${icon('name')}<span data-word="name"></span></label>
             <div class="dw-input">
               <input id="${id}-name" name="name" type="text" dir="auto" required
@@ -360,6 +367,7 @@
     const name = find('[name="name"]');
     const save = find('[data-action="save-look"]');
     const undo = find('[data-action="undo-look"]');
+    if (ctx.current) form.insertBefore(find('.dw-profile-copy'), find('.dw-actions'));
     const portrait = find('.dw-portrait');
     const scene = find('.dw-scene');
     const plate = find('.dw-plate');
@@ -403,10 +411,11 @@
       name.setAttribute('aria-invalid', String(Boolean(state.error)));
       setText(find('.dw-error'), state.error);
       setText(find('[data-testid="count"]'), state.count + '/24');
-      setText(find('bdi'), state.displayName);
-      plate.classList.toggle('dw-long', [...state.displayName].length > 8);
+      const displayName = ctx.current?.().name ?? state.displayName;
+      setText(find('bdi'), displayName);
+      plate.classList.toggle('dw-long', [...displayName].length > 8);
       // The input already speaks typing. Only the appearance is a live region.
-      setText(find('.dw-identity'), state.identity);
+      setText(find('.dw-identity'), ctx.current ? words[ctx.lang].preview + ', ' + displayName + ', ' : state.identity);
       setText(find('.dw-appearance'), state.appearance);
       const fr = ctx.lang === 'fr';
       const profileCopy = ctx.current && !state.error && !state.failed;
@@ -417,7 +426,7 @@
       // What the host says about the saved look waits while the player edits another.
       wearing.hidden = wear.hidden = !state.settled;
       // Keep focus on the last action, including after a keyboard save.
-      undo.setAttribute('aria-disabled', String(!state.dirty));
+      undo.setAttribute('aria-disabled', String(!canUndo()));
       save.setAttribute('aria-disabled', String(!state.canSave));
       view.classList.toggle('dw-dirty', state.dirty);
       view.classList.toggle('dw-failed', state.failed);
@@ -429,6 +438,10 @@
       view.classList.toggle('dw-reduced', ctx.reduced);
       paintEarned();
       for (const node of view.querySelectorAll('[data-word]')) setText(node, words[ctx.lang][node.dataset.word]);
+      if (ctx.current) {
+        setText(find('[data-word="title"]'), 'Garage');
+        setText(find('[data-word="name"]'), ctx.lang === 'fr' ? 'Nom du profil local (facultatif)' : 'Local profile name (optional)');
+      }
       paint('open');
     }
 
@@ -459,9 +472,11 @@
       }
     });
     undo.addEventListener('click', () => {
-      if (!model.state(ctx.lang).dirty) return;
-      model.undo();
-      if (ctx.current) ctx.dress({ ...model.draft });
+      if (!canUndo()) return;
+      if (original) {
+        ctx.dress(original);
+        for (const [key, [fallback]] of Object.entries(choices)) model.edit(key, original[key] ?? fallback);
+      } else model.undo();
       paint('undo');
     });
 
@@ -488,9 +503,9 @@
         view, scene, portrait, controls: find('.dw-controls'), rewards: find('.dw-rewards'),
         roster: find('.dw-roster'), nameNote: find('.dw-name-note'), save, wearing, wear,
       },
-      refresh() {
+      refresh(resetOutfit = false) {
         model.refreshScope();
-        matchBot();
+        matchBot(resetOutfit);
         updateView();
       },
       destroy() {

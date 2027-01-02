@@ -53,13 +53,14 @@ const terms = computed(() => {
 
 <template>
   <div class="results-panel">
+    <slot name="summary" />
     <slot />
     <div v-if="!last" class="empty"><strong>{{ t.empty }}</strong><p>{{ t.start }}</p></div>
     <template v-else>
       <section>
-        <h3>{{ t.tests }}</h3>
+        <h3 v-if="!$slots.summary">{{ t.tests }}</h3>
         <template v-if="tests">
-          <div class="versus">
+          <div v-if="!$slots.summary" class="versus">
             <div v-for="side in tests" :key="side.key" :class="side.key">
               <span class="who"><i aria-hidden="true" />{{ side.label }}</span>
               <strong>{{ fmt.share(side.stats.completion) }}</strong>
