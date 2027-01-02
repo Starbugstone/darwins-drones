@@ -81,12 +81,12 @@ function jump(chapter: number) {
       <div class="two">
         <div class="text"><p v-for="text in t.real.text" :key="text"><Rich :text /></p><p class="soft"><Rich :text="t.real.soft" /></p></div>
         <figure class="box">
-          <svg class="paper" viewBox="0 0 330 212" role="img" :aria-label="t.real.picture">
-            <path v-for="i in 8" :key="i" :transform="`translate(${214 + (i - 1) % 2 * 46} ${190 - Math.floor((i - 1) / 2) * 44})`" d="M0 0Q9 -14 11 -40Q13 -14 22 0H16Q11 -9 6 0Z" fill="#7f97bd" />
-            <path d="M40 190h22" stroke="#ffc95c" stroke-width="3" stroke-linecap="round" />
-            <rect x="126" y="14" width="30" height="176" rx="2" fill="#6de8ff" />
-            <path d="M126 36h30M126 58h30M126 80h30M126 102h30M126 124h30M126 146h30M126 168h30" stroke="#0a1730" opacity=".35" />
-            <g fill="#b6c8e5" font-size="13" text-anchor="middle"><text x="51" y="174" fill="white" font-size="14" font-weight="800">Pip</text><text x="51" y="207">{{ t.real.sheet }}</text><text x="141" y="207">{{ t.real.stack }}</text><text x="250" y="207">{{ t.real.towers }}</text></g>
+          <svg class="paper" viewBox="0 0 330 260" role="img" :aria-label="t.real.picture">
+            <path v-for="i in 8" :key="i" :transform="`translate(252 ${236 - (i - 1) * 28})`" d="M0 0Q6.5 -9.5 8 -27Q9.5 -9.5 16 0H11.5Q8 -6 4.5 0Z" fill="#7f97bd" />
+            <path d="M37 236h22" stroke="#ffc95c" stroke-width="3" stroke-linecap="round" />
+            <rect x="129" y="12" width="30" height="224" rx="2" fill="#6de8ff" />
+            <path d="M129 40h30M129 68h30M129 96h30M129 124h30M129 152h30M129 180h30M129 208h30" stroke="#0a1730" opacity=".35" />
+            <g fill="#b6c8e5" font-size="13" text-anchor="middle"><text x="48" y="220" fill="white" font-size="14" font-weight="800">Pip</text><text x="48" y="254">{{ t.real.sheet }}</text><text x="144" y="254">{{ t.real.stack }}</text><text x="260" y="254">{{ t.real.towers }}</text></g>
           </svg>
           <figcaption>{{ t.real.caption }}</figcaption>
         </figure>
