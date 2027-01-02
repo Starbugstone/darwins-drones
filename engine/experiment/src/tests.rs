@@ -783,10 +783,14 @@ fn lead_events_are_optional_and_leave_replies_and_saves_intact() {
             let sample = &mut actual["sample"];
             let others = take_field(sample, "otherEvents");
             let progress = take_field(sample, "trackProgress");
+            let headings = take_field(sample, "trackHeadings");
+            assert_eq!(headings.as_array().unwrap().len(), 5);
             assert_eq!(others.as_array().unwrap().len(), 4);
             for (i, track) in sample["tracks"].as_array().unwrap().iter().enumerate() {
                 let track = track.as_array().unwrap();
                 let distances = progress[i].as_array().unwrap();
+                assert_eq!(headings[i].as_array().unwrap().len(), track.len());
+                assert_eq!(headings[i][0], json!([32767, 0]));
                 assert_eq!(distances.len(), track.len());
                 assert_eq!(distances[0], 0);
                 assert!(distances.windows(2).all(|p| p[0].as_u64() <= p[1].as_u64()));

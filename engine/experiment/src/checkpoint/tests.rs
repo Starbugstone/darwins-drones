@@ -193,7 +193,7 @@ fn inspection_preserves_float32_limits_and_layout_three_offsets() {
     run.parents[0].weights[..5].copy_from_slice(&[-0.0, f32::from_bits(1), -1e18, 1e18, 0.1]);
     let report = check_inspection(&run);
     assert_eq!(report["layout"], 4);
-    assert_eq!(report["inputOrder"], 4);
+    assert_eq!(report["inputOrder"], 5);
     assert_eq!(report["dimensions"], json!([29, 24, 32, 12, 2]));
     assert_eq!(report["parameters"], 6614);
     assert_eq!(
@@ -622,7 +622,7 @@ fn reject_all(bytes: &[u8], message: &str) {
 }
 
 #[test]
-fn v6_container_with_generator_3_and_first_generation_match_the_frozen_vector() {
+fn v7_container_with_generator_3_and_first_generation_match_the_frozen_vector() {
     // All candidates tie, so their weights follow the original SplitMix64
     // draws. A separate program worked these bytes out from the format alone.
     // It also reproduces the vectors frozen for the two earlier containers.
@@ -633,7 +633,7 @@ fn v6_container_with_generator_3_and_first_generation_match_the_frozen_vector() 
     run.advance_with(16, play);
     let saved = run.checkpoint().unwrap();
     let header = concat!(
-        r#"{"build":"dd-experiment@0.1.0","rules":{"motion":9,"input_order":4,"generator":3,"#,
+        r#"{"build":"dd-experiment@0.1.0","rules":{"motion":9,"input_order":5,"generator":3,"#,
         r#""seed_schedule":1,"evolution":1,"rewards":6,"layout":4,"dimensions":[29,24,32,12,2],"parameters":6614},"#,
         r#""seed":42,"random":15289131306061687050,"generation":1,"continued":false,"population":16,"#,
         r#""generations":10,"visible":0,"style":"gentle","preset":"balanced","weights":["#,
@@ -641,7 +641,7 @@ fn v6_container_with_generator_3_and_first_generation_match_the_frozen_vector() 
         "4607182418800017408,4607182418800017408,4607182418800017408]}",
     );
     assert_eq!(saved.len(), 423_864);
-    assert_eq!(&saved[..7], b"PIPS\x06\xed\x01");
+    assert_eq!(&saved[..7], b"PIPS\x07\xed\x01");
     assert_eq!(&saved[7..500], header.as_bytes());
     let (records, sum) = saved[500..].split_last_chunk::<4>().unwrap();
     assert_eq!(
@@ -649,7 +649,7 @@ fn v6_container_with_generator_3_and_first_generation_match_the_frozen_vector() 
         &[0x8f, 0xc2, 0xf5, 0x3d, 0x59, 0x27, 0x2d, 0x3e, 0xb7, 0xc6, 0x73, 0xbe]
     );
     assert_eq!(checksum(records), 0x0bea_2d32);
-    assert_eq!(u32::from_le_bytes(*sum), 0x5e9d_2343);
+    assert_eq!(u32::from_le_bytes(*sum), 0xee75_9f23);
     assert!(Session::resume(&saved).unwrap().checkpoint().unwrap() == saved);
 }
 
@@ -665,7 +665,7 @@ fn saves_of_earlier_brains_are_refused_in_rooms_and_routes() {
 
         // Everything each earlier game wrote before its records: the last with
         // two boosters, the one with four jets and 16 memory values, then the
-        // last with gravity and the final four-output brain.
+        // last with gravity, four outputs and finally the short fixed fan.
         for (version, parameters, rules) in [
             (
                 2,
@@ -695,6 +695,13 @@ fn saves_of_earlier_brains_are_refused_in_rooms_and_routes() {
                 "seed_schedule":1,"evolution":1,"rewards":6,"layout":3,
                 "dimensions":[31,24,32,12,4],"parameters":6688}),
             ),
+            (
+                6,
+                6614,
+                json!({"motion":9,"input_order":4,"generator":generator,
+                "seed_schedule":1,"evolution":1,"rewards":6,"layout":4,
+                "dimensions":[29,24,32,12,2],"parameters":6614}),
+            ),
         ] {
             let mut before = edit_header(&saved, |h| h["rules"] = rules);
             // Those rules stay unknown even if the save claims the new version.
@@ -703,7 +710,7 @@ fn saves_of_earlier_brains_are_refused_in_rooms_and_routes() {
             before[4] = version;
             before.truncate(records + 16 * 4 * (parameters + 1) + 4);
             reseal(&mut before);
-            let refusal = format!("unsupported Pip checkpoint version {version}, expected 6");
+            let refusal = format!("unsupported Pip checkpoint version {version}, expected 7");
             reject_all(&before, &refusal);
         }
     }
@@ -726,7 +733,7 @@ fn v5_saves_require_generator_4_only_for_routes() {
     assert!(expected.get("route").is_none());
     expected["rules"]["generator"] = json!(4);
     expected["route"] = config["route"].clone();
-    assert_eq!(&saved[..5], b"PIPS\x06");
+    assert_eq!(&saved[..5], b"PIPS\x07");
     assert_eq!(header(&saved), expected);
     // With identical synthetic trials only the header and checksum change.
     assert!(
@@ -867,11 +874,11 @@ fn all_readers_reject_incompatible_versions_rules_and_same_length_layouts() {
     });
     old[4] = 1;
     reseal(&mut old);
-    reject_all(&old, "version 1, expected 6");
+    reject_all(&old, "version 1, expected 7");
     let mut future = saved.clone();
-    future[4] = 7;
+    future[4] = 8;
     reseal(&mut future);
-    reject_all(&future, "version 7, expected 6");
+    reject_all(&future, "version 8, expected 7");
 
     let other_build = edit_header(&saved, |h| h["build"] = json!("dd-experiment@0.2.0"));
     reject_all(&other_build, "incompatible Pip checkpoint build");

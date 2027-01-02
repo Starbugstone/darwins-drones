@@ -197,7 +197,7 @@ it('leaves out only the copy of the first brain when the browser is full, and pu
   const { db } = storage()
   const copy = new Uint8Array(4 + 4 * (1 + parameterCount) + 4).fill(7)
   copy.set(firstBrainMark)
-  const training = Uint8Array.of(80, 73, 80, 83, 6, 1, 2, 3)
+  const training = Uint8Array.of(80, 73, 80, 83, 7, 1, 2, 3)
   const bytes = Uint8Array.of(...training, ...copy)
   const first = await saveBot({ ...bot(), bytes })
   expect(await loadBot('a')).toEqual({ ...first, bytes })
@@ -244,7 +244,7 @@ it.each(['scout', 'racer', 'acrobat'] as const)('leaves a plan older games can r
   // An older version could leave an unused body choice in the outfit.
   input.look = { name: 'Pip', chassis: 'pip', palette: 'mint', accessory: 'none', expression: 'smile' }
   const header = new TextEncoder().encode(JSON.stringify({ rules: { motion: 8 }, chassis }))
-  input.bytes = Uint8Array.of(80, 73, 80, 83, 6, header.length, 0, ...header, 1, 2, 3)
+  input.bytes = Uint8Array.of(80, 73, 80, 83, 7, header.length, 0, ...header, 1, 2, 3)
   const saved = await saveBot(input)
   const record = db.bots.get('a')!
   // The old engine checks the plan before the checkpoint. An unknown
@@ -272,7 +272,7 @@ it('cannot replace a Pip checkpoint with another body under the same ID', async 
   const { db } = storage()
   const first = await saveBot(bot())
   const header = new TextEncoder().encode(JSON.stringify({ chassis: 'racer' }))
-  const bytes = Uint8Array.of(80, 73, 80, 83, 6, header.length, 0, ...header, 1)
+  const bytes = Uint8Array.of(80, 73, 80, 83, 7, header.length, 0, ...header, 1)
   await expect(saveBot({ ...first, bytes })).rejects.toMatchObject({ name: 'DataError' })
   await expect(saveBot({ ...first, seed: 87, bytes, config: { ...first.config, chassis: 'racer' } })).rejects.toMatchObject({ name: 'DataError' })
   expect(await loadBot(first.id)).toStrictEqual(first)

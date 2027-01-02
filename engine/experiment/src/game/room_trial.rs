@@ -93,10 +93,13 @@ impl Layout for Level {
         ])
     }
 
-    // Compare the free space above her with that below. Where she sees
-    // neither end, the middle of the whole room decides.
+    // Height rewards measure the local lane within 20 units. Longer
+    // sensors must not let distant islands change which half scores.
     fn upper(&self, opening: usize, at: [f32; 2], near: &[f32]) -> bool {
-        let [up, down] = [4, 12].map(|line| near.get(line));
+        let [up, down] = [4, 12].map(|line| {
+            near.get(line)
+                .map(|fraction| (fraction * super::NEAR_RANGE).min(20.0))
+        });
         if up != down {
             return up < down;
         }
@@ -291,13 +294,16 @@ fn fly<'n>(
             let enhanced =
                 level.navigation != Navigation::Legacy && navigation::cavern(level, gate);
             let mut clearance = [0.0; super::RAYS.end];
-            let fractions = pip.level_lines(level, tick).enumerate().map(|(i, ray)| {
-                if enhanced {
-                    clearance[i] = navigation::clearance(&pip, ray);
-                }
-                ray.2
-            });
             let target = gate.centre();
+            let fractions = pip
+                .level_lines(level, tick, target)
+                .enumerate()
+                .map(|(i, ray)| {
+                    if enhanced {
+                        clearance[i] = navigation::clearance(&pip, ray);
+                    }
+                    ray.2
+                });
             let mut inputs = pip.readings(fractions, target, choices);
             // Detour and wall habits use physical distances, independent of guidance.
             let along = leg.distance(level, [pip.x, pip.y], Navigation::Official);
@@ -387,7 +393,7 @@ pub(crate) fn play_level<'n>(
                 let enhanced =
                     level.navigation != Navigation::Legacy && navigation::cavern(level, gate);
                 let rays = pip
-                    .level_lines(level, tick)
+                    .level_lines(level, tick, gate.centre())
                     .enumerate()
                     .map(|(i, ray @ (dx, dy, f))| {
                         if enhanced {

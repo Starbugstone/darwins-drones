@@ -202,6 +202,8 @@ export type Sample = Geometry & {
   otherEvents?: FlightEvent[][]
   /** Best valid course progress at each pose, in ten-thousandths. */
   trackProgress?: number[][]
+  /** Travel ray for each sampled pose, normalized and scaled by 32767. */
+  trackHeadings?: Point[][]
   /** One per recorded track in ascending slot order. Legacy samples omit this. */
   pilots?: { slot: number, origin: 'unchanged' | 'mutated' | 'fresh' }[]
 }

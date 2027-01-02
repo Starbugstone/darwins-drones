@@ -5,6 +5,7 @@ import Stage from '../components/Stage.vue'
 import drawn from '../../../engine/experiment/src/game/rooms/drawn.json'
 import { validLevelView } from '../rooms'
 import type { FlightEvent, LevelView, Point, Sample } from '../types'
+import { groupRays } from './groupRays'
 import { gateCue } from './gates'
 import { caveMask, clipFlight, flightRadius, radius, readFlightPose } from './hitbox'
 import { insetFit, roomAt } from './overview'
@@ -278,4 +279,21 @@ describe.each(drawn.map(view => [view.rooms.length, view] as const))('a cave of 
 it.each([[2, false], [3, true]])('sends Pip back to the left from three rooms on, not in the first cave: %i rooms', (count, back) => {
   const { gates } = drawn.find(({ rooms }) => rooms.length === count)!
   expect(gates.some(({ a }, i) => i > 0 && a[0]! < gates[i - 1]!.a[0]! - 2 * radius)).toBe(back)
+})
+
+it('casts a ring, four oblique rays and two directed rays from the selected position, stopping at islands and the outer wall', () => {
+  const centre = { x: 90, y: 80 }
+  const clear = { level: { ...level, rings: [[[-200, -200], [300, -200], [300, 300], [-200, 300]] as Point[]] } }
+  const { rays } = groupRays(clear, centre, 0, [0, -32767])
+  expect(rays).toHaveLength(22)
+  for (const [i, [x, y]] of rays.entries()) {
+    expect(Math.hypot(x - centre.x, y - centre.y)).toBeCloseTo(i < 16 ? 64 : 96)
+    if (i >= 16 && i !== 17 && i !== 20) expect(Math.atan2(y - centre.y, x - centre.x) * 180 / Math.PI).toBeCloseTo(-37.5 + 15 * (i - 16))
+  }
+  expect(rays[17]).toEqual([90, -16])
+  expect(Math.atan2(rays[20][1] - 80, rays[20][0] - 90)).toBeCloseTo(Math.atan2(110 - 80, 66 - 90))
+  expect(groupRays(sample, { x: 80, y: 120 }, 1).rays[20][0]).toBeCloseTo(0)
+  expect(groupRays(sample, { x: 38, y: 60 }).rays[0]).toEqual([44, 60])
+  expect(groupRays(sample, { x: 190, y: 60 }).rays[19][0]).toBeCloseTo(192)
+  expect(groupRays(sample, { x: 20, y: 60 }).rays[19][0]).toBeCloseTo(44)
 })

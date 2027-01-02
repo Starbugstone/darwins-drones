@@ -1,4 +1,4 @@
-//! Private Pip save v6. A small bounded header describes the exact number and
+//! Private Pip save v7. A small bounded header describes the exact number and
 //! order of fixed-size records. Never persist game frames or recurrent state.
 
 use dd_neural::Network;
@@ -15,7 +15,8 @@ const MAGIC: &[u8; 4] = b"PIPS";
 // with the first champion of a bot in later levels. A game that knows only an
 // earlier version stops at this byte with a clear message, whatever the header holds.
 // Version 6 uses two signed controls and a shorter weight record.
-const VERSION: u8 = 6;
+// Version 7 retires pilots trained on the shorter, fixed sensor fan.
+const VERSION: u8 = 7;
 const MAX_HEADER: usize = 2048;
 const PILOT_BYTES: usize = (Network::PARAM_COUNT + 1) * size_of::<f32>();
 
@@ -31,7 +32,7 @@ const FIRST_BYTES: usize = FIRST_MARK.len() + PILOT_BYTES + 4;
 const GAME_BUILD: &str = concat!(env!("CARGO_PKG_NAME"), "@", env!("CARGO_PKG_VERSION"));
 const RULES: Rules = Rules {
     motion: 9,
-    input_order: 4,
+    input_order: 5,
     generator: 3,
     seed_schedule: 1,
     evolution: 1,

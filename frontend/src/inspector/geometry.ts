@@ -28,7 +28,9 @@ const cellStep = 26
 export const narrow = 778
 
 function look(index: number, centre: Point): Point {
-  const angle = lookAngle(index)! * Math.PI / 180
+  // The two moving rays keep their slots in this schematic.
+  const degrees = lookAngle(index) ?? (-37.5 + (index - 16) * 15)
+  const angle = degrees * Math.PI / 180
   const length = index < 16 ? shortLine : longLine
   return { x: centre.x + Math.cos(angle) * length, y: centre.y - Math.sin(angle) * length }
 }

@@ -215,15 +215,15 @@ it.each(languages)('offers older bots beside a new one once the place is free in
 
 it.each(languages)('explains in a few friendly words why a bot with older controls starts again in %s', async lang => {
   const words = lang === 'fr'
-    ? 'Nova</bdi> a maintenant deux commandes de vol. Son entraînement repart de zéro. Son nom et son look ne changent pas. L’ancien bot reste sur cet appareil, inchangé.'
-    : 'Nova</bdi> now steers with two controls, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.'
+    ? 'Nova</bdi> a de nouveaux capteurs. Son entraînement repart de zéro. Son nom et son look ne changent pas. L’ancien bot reste sur cet appareil, inchangé.'
+    : 'Nova</bdi> now uses different sensors, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.'
   const session = slot('empty', { before: bot('a', 'Nova'), archived: 1, retired: 1 })
   const page = await dock(lang)
   expect(page.match(/<p[^>]*data-testid="bot-reset".*?<\/p>/s)![0]).toContain(words)
   expect(page).toContain('training-action')
   const panel = await render(BotMemory, lang)
-  expect(panel).toContain(lang === 'fr' ? 'Un ancien bot reste sur cet appareil, inchangé. Les anciens cerveaux ne peuvent pas utiliser les nouvelles commandes de vol.'
-    : 'One older bot stays on this device, unchanged. Older brains can’t use the new flight controls.')
+  expect(panel).toContain(lang === 'fr' ? 'Un ancien bot reste sur cet appareil, inchangé. Les anciens cerveaux ne peuvent pas utiliser les nouveaux capteurs.'
+    : 'One older bot stays on this device, unchanged. Older brains can’t use the new sensors.')
   // It is another way to fly, not a promise.
   expect(page + panel).not.toMatch(/smarter|better|intelligent|meilleur|mieux/i)
   // Nothing went wrong, and there is nothing to choose.

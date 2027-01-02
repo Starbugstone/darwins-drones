@@ -233,8 +233,8 @@ fn shutter(level: &Level, travel: f32, gap: f32) -> Mover {
 }
 
 fn ahead(pip: &Pip, level: &Level, tick: u32) -> f64 {
-    let (dx, dy, fraction) = pip.level_lines(level, tick).next().unwrap();
-    assert_eq!((dx, dy), (20.0, 0.0));
+    let (dx, dy, fraction) = pip.level_lines(level, tick, level.start).next().unwrap();
+    assert_eq!((dx, dy), (64.0, 0.0));
     f64::from(dx * fraction)
 }
 
@@ -370,7 +370,7 @@ fn scan(level: &Level) {
         // Her lean turns no look line.
         pip.a = 0.37;
         let p = Point::from([pip.x, pip.y]);
-        for (dx, dy, fraction) in pip.level_lines(level, 0) {
+        for (dx, dy, fraction) in pip.level_lines(level, 0, level.start) {
             let d = Point::from([dx, dy]);
             let all = level
                 .walls

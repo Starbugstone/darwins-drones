@@ -2,6 +2,7 @@ import type { Lang } from '../types'
 import { share } from '../activity/measurements'
 import { exact } from './network'
 import { layout, memoryCells, parameterCount } from '../brain-data/shape'
+import { gateRay, travelRay } from '../sensors'
 import { inputAt, inputGroup, lookAngle, lookCount, lookRange, type Gate, type InputGroup, type Layer, type Unit } from './layout'
 import type { Moment } from './recording'
 
@@ -82,8 +83,8 @@ const en = {
     short: '16 short sensors', long: '6 long sensors', motion: 'Movement', marker: 'Next marker', jets: 'Last answers', health: 'Health',
   },
   inputNotes: {
-    short: 'How much of a 20-unit line is clear before the rock. 1 means fully clear. In new Great cavern flights, approaching rock lowers the reading.',
-    long: 'How much of a 60-unit line is clear to the right of Pip, towards the finish. 1 means fully clear. In new Great cavern flights, approaching rock lowers the reading.',
+    short: 'How much of a 64-unit line is clear before the rock. 1 means fully clear. In new Great cavern flights, approaching rock lowers the reading.',
+    long: 'Four lines look ahead. The dashed lines follow travel and the next gate. Each reads the clear share of 96 units. 1 means fully clear. In new Great cavern flights, approaching rock lowers the reading.',
     motion: 'Scaled between −1 and +1. Up and right are positive.',
     marker: 'Signed distance to the next checkpoint or the finish, kept between −1 and +1. The game supplies it even when no sensor reaches it.',
     jets: 'Pip’s last answer for this axis, from −1 to +1.',
@@ -135,7 +136,7 @@ const en = {
   play: 'Play the recording', pause: 'Pause the recording', restart: 'Play again', time: 'Time in the flight', seconds: 's',
   traces: 'The flight over time',
   tracesNote: 'Sampled every other decision and at the end. Each sample holds the sensors and the jet power at that instant, with the memory and Pip’s answers from the decision just before.',
-  looksKey: 'Sensors: brighter means a longer clear line. Arrows show the direction on screen.',
+  looksKey: 'Brighter lines mean more clearance. Arrows mark fixed directions. Pink follows travel and green points to the next gate.',
   barsKey: 'Memory: bars above a line are positive and bars below it are negative. Jets: the taller the bar, the more power, as in the puffs of the replay.',
   noLooks: 'This recording holds no sensor lines.',
   missingLooks: (n: string, of: string) => `Samples lacking a sensor line: ${n} of ${of}. Missing lines stay blank.`,
@@ -275,8 +276,8 @@ const fr: typeof en = {
     short: '16 capteurs courts', long: '6 capteurs longs', motion: 'Mouvement', marker: 'Prochain repère', jets: 'Dernières réponses', health: 'Santé',
   },
   inputNotes: {
-    short: 'Part dégagée d’une ligne de 20 unités avant la roche. 1 signifie entièrement dégagée. Dans les nouveaux vols en grande caverne, la valeur baisse à l’approche de la roche.',
-    long: 'Part dégagée d’une ligne de 60 unités à droite de Pip, vers l’arrivée. 1 signifie entièrement dégagée. Dans les nouveaux vols en grande caverne, la valeur baisse à l’approche de la roche.',
+    short: 'Part dégagée d’une ligne de 64 unités avant la roche. 1 signifie entièrement dégagée. Dans les nouveaux vols en grande caverne, la valeur baisse à l’approche de la roche.',
+    long: 'Quatre lignes visent devant. Les pointillés suivent le déplacement et la prochaine porte. Chaque ligne mesure la part dégagée sur 96 unités. 1 signifie entièrement dégagée. Dans les nouveaux vols en grande caverne, la valeur baisse à l’approche de la roche.',
     motion: 'Ramené entre −1 et +1. Le haut et la droite sont positifs.',
     marker: 'Distance signée au prochain point de contrôle ou à l’arrivée, limitée entre −1 et +1. Le jeu la fournit même si aucun capteur ne l’atteint.',
     jets: 'La dernière réponse de Pip pour cet axe, de −1 à +1.',
@@ -328,7 +329,7 @@ const fr: typeof en = {
   play: 'Lire l’enregistrement', pause: 'Suspendre l’enregistrement', restart: 'Revoir', time: 'Temps de vol', seconds: 's',
   traces: 'Le vol dans le temps',
   tracesNote: 'Un relevé toutes les deux décisions, puis un dernier à la fin. Chacun contient les capteurs et la puissance des propulseurs à cet instant, avec la mémoire et les réponses de Pip de la décision juste avant.',
-  looksKey: 'Capteurs : plus c’est clair, plus la ligne est dégagée. Les flèches donnent la direction à l’écran.',
+  looksKey: 'Plus la ligne est claire, plus la voie est libre. Les flèches indiquent les directions fixes. Le rose suit le déplacement et le vert vise la prochaine porte.',
   barsKey: 'Mémoire : au-dessus de la ligne, la valeur est positive. En dessous, elle est négative. Propulseurs : plus la barre est haute, plus la puissance est forte, comme pour les bouffées de la rediffusion.',
   noLooks: 'Cet enregistrement ne contient pas les lignes des capteurs.',
   missingLooks: (n, of) => `Relevés sans toutes les lignes des capteurs : ${n} sur ${of}. Les lignes manquantes restent vides.`,
@@ -453,12 +454,15 @@ export function unitName(unit: Unit, lang: Lang) {
   const text = copy[lang]
   if (unit.layer === 'output') return text.outputs[unit.index]!
   if (unit.layer !== 'input') return unitCode(unit, text)
-  if (lookAngle(unit.index) === undefined) return text.inputs[unit.index - lookCount]!
+  if (unit.index >= lookCount) return text.inputs[unit.index - lookCount]!
+  if (unit.index === travelRay || unit.index === gateRay) return `${text.long} · ${lookName(unit.index, lang)}`
   return `${unit.index < 16 ? text.short : text.long} ${lookName(unit.index, lang)}`
 }
 
 /** Where a look line points on screen. */
 export function lookName(index: number, lang: Lang) {
+  if (index === travelRay) return lang === 'fr' ? 'Sens du déplacement' : 'Direction of travel'
+  if (index === gateRay) return lang === 'fr' ? 'Centre de la prochaine porte' : 'Next gate centre'
   const angle = lookAngle(index)!
   const degrees = new Intl.NumberFormat(lang, { signDisplay: index < 16 ? 'auto' : 'exceptZero' }).format(angle).replace('-', '−')
   return `${degrees}°, ${direction(angle, copy[lang].directions)}`

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { blocks, dimensions } from '../brain-data/shape'
-import { lookAngle, lookCount, lookRange } from '../inspector/layout'
+import { gateRay, lookAngle, lookCount, lookRange, travelRay } from '../sensors'
 import { useCanvas } from '../inspector/useCanvas'
 import type { Lang } from '../types'
 import { powers, type Thought } from './brain'
@@ -71,8 +71,18 @@ useCanvas(flight, () => 250, () => [thought.value, look.value, props.lang], (con
   const [x, y] = poseAt(props.lesson.flight, at.value)
   const left = width / scale >= cave.length ? 0 : Math.max(0, Math.min(cave.length - width / scale, x - width / scale * .35))
   const { X, Y } = drawCave(context, cave, width, 250, left, scale, [t.value.gate, t.value.finish], textSize(.75))
+  // This lesson plays screen courses. Undo the two speed and marker
+  // scales for the moving beams. Rounded lesson samples are approximate.
+  const inputs = thought.value.inputs
+  const speed = (value: number) => .1 * value / Math.max(1e-6, 1 - Math.abs(value))
+  const vx = speed(inputs[22]!), vy = speed(inputs[23]!)
+  const travel = Math.hypot(vx, vy) > .001 ? Math.atan2(vy, vx) : 0
+  const gate = Math.atan2(inputs[25]! * 22, inputs[24]! * 60)
   for (let i = 0; i < lookCount; i++) {
-    const angle = lookAngle(i)! * Math.PI / 180
+    // A clipped marker offset cannot reconstruct a true direction. Never
+    // draw a guessed line across rock in this input-only lesson.
+    if (i === gateRay && (Math.abs(inputs[24]!) >= 1 || Math.abs(inputs[25]!) >= 1)) continue
+    const angle = i === travelRay ? travel : i === gateRay ? gate : lookAngle(i)! * Math.PI / 180
     const reach = lookRange(i)! * thought.value.inputs[i]!
     const gold = i === nearest.value
     context.strokeStyle = gold ? ink.gold : i < 16 ? '#6de8ff90' : '#a9f2ff48'
