@@ -34,7 +34,7 @@ const en = {
   open: 'First flight has full-height gates. This card scores zero there.',
   length: (long: number, rooms: boolean) => `Points for a cave of ${long} ${rooms ? 'rooms' : 'screens'}. In a longer one, each second, change or hop counts for less.${rooms ? ' Room lengths vary, so the points vary too.' : ''}`,
   longer: (long: number, rooms: boolean) => `Points for a cave of ${long} ${rooms ? 'rooms' : 'screens'}. A longer one takes more time, so it can cost more.`,
-  slider: 'Reward', usual: 'Off', withCard: 'With this card', ranking: 'Cards shape training only. The monthly ranking never sees them.',
+  slider: 'Reward', usual: 'Off', withCard: 'With this card', ranking: 'Flying back through a cleared checkpoint costs points once per checkpoint. The 15-point penalty is shared equally across all checkpoints. Cards and penalties apply only in training.',
   hands: (n: number) => `This plan had ${n} reward${plural(n)} with ${n > 1 ? 'their own values' : 'its own value'}.`,
   // After a training.
   result: 'What changed', same16: 'The same 16 new caves, before and after this training.', firstOne: 'The same 16 new caves. Before: her first champion. After: her champion now.', measuring: 'She flies 16 new caves, as she was before and as she is now…',
@@ -80,7 +80,7 @@ export const words: Record<Lang, Words> = {
     open: 'Premier vol n’a pas de cible centrale. Cette carte ne rapporte aucun point.',
     length: (long, rooms) => `Points pour une grotte de ${long} ${rooms ? 'salles' : 'écrans'}. Dans une plus longue, chaque seconde, changement ou saut compte moins.${rooms ? ' Les points varient selon la longueur des salles.' : ''}`,
     longer: (long, rooms) => `Points pour une grotte de ${long} ${rooms ? 'salles' : 'écrans'}. Une plus longue prend plus de temps et peut donc coûter plus.`,
-    slider: 'Récompense', usual: 'Sans carte', withCard: 'Avec cette carte', ranking: 'Les cartes ne servent qu’à l’entraînement. Le classement du mois n’en tient jamais compte.',
+    slider: 'Récompense', usual: 'Sans carte', withCard: 'Avec cette carte', ranking: 'Repasser une porte en sens inverse coûte des points une seule fois par porte franchie. Les 15 points de pénalité se répartissent à parts égales entre les portes. Cartes et pénalités ne comptent qu’à l’entraînement.',
     hands: n => `Ce plan avait ${n} récompense${plural(n)} avec ${n > 1 ? 'leurs propres valeurs' : 'sa propre valeur'}.`,
     result: 'Ce qui a changé', same16: 'Les mêmes 16 grottes inédites, avant et après cet entraînement.', firstOne: 'Les mêmes 16 grottes inédites. Avant : sa première championne. Après : sa championne actuelle.', measuring: 'Elle traverse 16 grottes inédites, comme avant et comme maintenant…',
     failed: 'Elle n’a pas pu voler dans les grottes de cette comparaison. Son entraînement est intact.', ready: 'La comparaison est prête.', retry: 'Réessayer', once: 'Il n’y a encore rien à comparer. Elle n’a volé que pendant une génération.',

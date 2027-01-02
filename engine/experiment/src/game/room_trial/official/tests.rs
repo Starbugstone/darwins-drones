@@ -242,6 +242,8 @@ fn flying_past_a_gate_gains_nothing_and_turning_back_loses_nothing() {
     let (passed, peak) = visit(&mut leg, [gate.a[0] + 0.05, middle]);
     assert_eq!(passed, 1);
     assert!(peak >= gate.s && peak < gate.s + 1.0);
+    assert_eq!(visit(&mut leg, [gate.a[0] - 0.05, middle]).0, 1);
+    assert_eq!(trial.backtracked, 0);
 }
 
 #[test]

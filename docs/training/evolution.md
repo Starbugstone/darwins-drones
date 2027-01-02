@@ -166,7 +166,7 @@ With [waypoints](levels.md) and a positive progress weight, the engine also chec
 
 ## How a cave contributes to the score
 
-`Score::new` in `engine/experiment/src/score.rs` combines three training caves and sums the eight contributions in `f64`. The table gives each term's value for one cave before the player's multipliers.
+`Score::new` in `engine/experiment/src/score.rs` combines three training caves and adds the card contributions and any backtracking penalty in `f64`. The table gives each term's value for one cave before the player's multipliers.
 
 | Term | Points per cave |
 | --- | --- |
@@ -182,6 +182,8 @@ With [waypoints](levels.md) and a positive progress weight, the engine also chec
 Under the [first-passage rule](../implementation-baseline.md#evolution-and-rewards), only the first valid crossing of each checkpoint in order earns its share. The finish has a separate reward. A single room has one checkpoint, which earns all 200 base points.
 
 On a three-screen generator 4 route, the checkpoints at 64 and 128 each earn 100 base points. Suppose Pip crosses the first twice, then times out or loses all HP before the second. The checkpoint term is 100 with the usual rewards or 200 with **Aim for the middle**, which sets the multiplier to 2. Clearing both earns 200 base points even if Pip misses the finish.
+
+**Back through a checkpoint** is a separate training penalty. Crossing back through a cleared opening costs 15 points divided by the number of checkpoints in the cave, once per distinct checkpoint per flight. In the example above, a return through the first gate costs 7.5 points. This applies with any cards, even when flipped. The count excludes missed openings, the finish, fatal hits and expired clocks. The same rule applies in the final exam. A memory flight includes its own penalty in **Memory flight**. Official scoring is unchanged.
 
 On scrolling routes, the game sums the integer passes and available checkpoints across all three caves. The game divides once, then multiplies the fraction by `weights.checkpoint × 200`. All three caves have the same number of checkpoints. The other terms use the mean over the three trials.
 

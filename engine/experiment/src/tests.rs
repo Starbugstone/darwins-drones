@@ -75,6 +75,7 @@ fn outcome(finished: bool) -> Trial {
         hp: if finished { 80 } else { 0 },
         ms: 4000,
         gates: None,
+        backtracked: 0,
         habits: Habits::default(),
         tape: None,
     }

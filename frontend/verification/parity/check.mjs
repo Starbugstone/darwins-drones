@@ -314,7 +314,7 @@ function boundary({ generation, population, summary, comparison: c, validation }
   assert(Number.isInteger(c.seed))
   if (config.route) {
     checkTraining(summary, config, label)
-    const total = terms.reduce((sum, term) => sum + term)
+    const total = terms.reduce((sum, term) => sum + term) + (summary.terms.backtrack ?? 0)
     assert.equal(summary.best, total, label + ' summary.best differs from term sum')
   }
   equal(replay(c.early, config, label + ' early'), replay(c.latest, config, label + ' latest'), label + ' replay course')

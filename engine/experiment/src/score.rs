@@ -260,6 +260,8 @@ pub(super) struct Earned {
     extras: Option<Extras>,
     #[serde(skip_serializing_if = "Option::is_none")]
     memory: Option<f64>,
+    #[serde(skip_serializing_if = "zero")]
+    backtrack: f64,
 }
 
 #[derive(Serialize)]
@@ -303,6 +305,7 @@ impl Score {
         earned.extras = earned.extras.map(|e| {
             Extras::from_values(e.values().map(here)).with_technique(e.technique().map(here))
         });
+        earned.backtrack = here(earned.backtrack);
         earned.memory = Some(old.total / 3.0);
         score
     }
@@ -323,9 +326,18 @@ impl Score {
         let gates = |count: fn(Gates) -> usize| -> usize {
             trials.iter().filter_map(|t| t.gates).map(count).sum()
         };
-        let checkpoint = match gates(|g| g.total) {
+        let available = gates(|g| g.total);
+        let checkpoint = match available {
             0 => mean(|t| f64::from(t.checkpoint)),
             total => gates(|g| g.passed) as f64 / total as f64,
+        };
+        // A fixed practice cost independent of card direction. Pool integer
+        // counts as for checkpoints, including in the final exam.
+        let returns: u32 = trials.iter().map(|t| t.backtracked.count_ones()).sum();
+        let backtrack = if available == 0 {
+            0.0
+        } else {
+            -15.0 * (f64::from(returns) / available as f64)
         };
         // One terminal outcome per cave. The game reports furthest valid
         // progress and first checkpoint passages, even after a reversal.
@@ -342,7 +354,7 @@ impl Score {
             loss: weights.loss * -60.0 * mean(|t| f64::from(t.hp == 0)),
         };
         let extras = extras.map(|weights| weights.earned(|value| mean_of(trials, value)));
-        let mut total = terms.values().iter().sum();
+        let mut total = terms.values().iter().sum::<f64>() + backtrack;
         if let Some(extras) = extras {
             total += extras.all().sum::<f64>();
         }
@@ -352,6 +364,7 @@ impl Score {
                 terms,
                 extras,
                 memory: None,
+                backtrack,
             },
             completion,
             progress,

@@ -413,3 +413,29 @@ fn each_pilot_earns_a_fresh_clock_only_at_the_next_live_crossing() {
         assert_eq!(leg.passed, 0);
     }
 }
+
+#[test]
+fn only_live_returns_through_cleared_room_gates_count_in_each_direction() {
+    let level = draw(&["hook-up", "hook-down", "shaft-up"]);
+    for (i, gate) in level.gates.iter().enumerate().take(level.gates.len() - 1) {
+        let from = side(gate, -0.125);
+        let mut leg = Leg::at(&level, i);
+        let mut trial = Trial::default();
+        leg.advance(&level, &mut trial, 1, from, &Pip::at(gate.centre()), false);
+        assert_eq!(leg.passed, i + 1);
+        let deadline = trial.deadline.unwrap();
+        for (tick, hp) in [(2, 0), (deadline, 100), (2, 100)] {
+            let mut back = Pip::at(from);
+            back.hp = hp;
+            let mut flight = Trial {
+                deadline: Some(deadline),
+                ..Trial::default()
+            };
+            leg.advance(&level, &mut flight, tick, gate.centre(), &back, false);
+            let live = tick < deadline && hp > 0;
+            assert_eq!(flight.backtracked, if live { 1 << i } else { 0 });
+            assert_eq!(leg.passed, i + 1);
+            assert_eq!(flight.deadline, Some(deadline));
+        }
+    }
+}

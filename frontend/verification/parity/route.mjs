@@ -184,6 +184,9 @@ export function checkTraining(summary, { population, route, weights }, label) {
   // exactly. Dividing each cave's count separately can break a tie.
   const gates = route.screens - 1
   const total = 3 * gates
+  const cost = terms.backtrack ?? 0
+  const returns = Math.round(-cost / 15 * total)
+  assert(returns >= 0 && returns <= total && cost === -15 * (returns / total), label + ' backtrack normalization')
   const points = (weights?.checkpoint ?? 1) * 200
   if (points === 0) {
     assert(terms.checkpoint === 0, label + ' disabled checkpoint reward')
@@ -193,6 +196,7 @@ export function checkTraining(summary, { population, route, weights }, label) {
   assert(Number.isFinite(terms.checkpoint) && passes >= 0 && passes <= total &&
     terms.checkpoint === points * (passes / total),
     `${label} checkpoint normalization failed for ${terms.checkpoint}`)
+  assert(returns <= passes, label + ' return without a cleared checkpoint')
   assert(Math.round(finishes) * gates <= passes, label + ' finish without checkpoint sequence')
 }
 
