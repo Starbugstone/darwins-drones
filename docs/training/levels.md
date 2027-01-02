@@ -18,7 +18,7 @@ Open **Bot** and check **Lifetime generations**. A new bot starts with two scree
 
 Use **Add screen** (+) or **Remove screen** (−) beside the screen count. A trained bot's simple choice on a phone shows the five lengths as buttons, with a lock on those it hasn't reached. For a **Custom** cave it shows none, because the length is part of what you made. At default zoom, each section fills one screen. Pip has **15 seconds to reach each gate**, including the finish. Crossing the next gate in order starts a fresh countdown. Unused seconds expire. Turning back through an old gate earns no more time. The table shows the sum of all allowances.
 
-Flying back through a checkpoint you already cleared costs training points once per checkpoint. The maximum is 15 points per flight, divided evenly across the checkpoints. On a course with two checkpoints, going back through one costs 7.5 points. Pip keeps her progress, her checkpoint credit and the time left on her current clock. Slowing down or turning back to try a missed gate is free.
+Flying back past a cleared checkpoint costs 0.1 training points once per checkpoint per flight, even if Pip slips beside the lit band. Pip keeps her progress, her checkpoint credit and the time left on her current clock. Slowing down or turning back to try a missed gate is free.
 
 The countdown follows the pilot you watch. The timeline shows total elapsed time. HP, motion and memory carry across every gate. A crossing counts only with HP left and before time runs out.
 

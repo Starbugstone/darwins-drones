@@ -183,9 +183,9 @@ Under the [first-passage rule](../implementation-baseline.md#evolution-and-rewar
 
 On a three-screen generator 4 route, the checkpoints at 64 and 128 each earn 100 base points. Suppose Pip crosses the first twice, then times out or loses all HP before the second. The checkpoint term is 100 with the usual rewards or 200 with **Aim for the middle**, which sets the multiplier to 2. Clearing both earns 200 base points even if Pip misses the finish.
 
-**Back through a checkpoint** is a separate training penalty. Crossing back through a cleared opening costs 15 points divided by the number of checkpoints in the cave, once per distinct checkpoint per flight. In the example above, a return through the first gate costs 7.5 points. This applies with any cards, even when flipped. The count excludes missed openings, the finish, fatal hits and expired clocks. The same rule applies in the final exam. A memory flight includes its own penalty in **Memory flight**. Official scoring is unchanged.
+**Back through a checkpoint** is a separate training penalty. Going back past a cleared checkpoint, even beside its lit band, costs 0.1 points once per distinct checkpoint per flight. This applies with any cards, even when flipped. The count excludes missed openings, the finish, fatal hits and expired clocks. The same rule applies in the final exam. A memory flight includes its own penalty in **Memory flight**. Official scoring is unchanged.
 
-On scrolling routes, the game sums the integer passes and available checkpoints across all three caves. The game divides once, then multiplies the fraction by `weights.checkpoint × 200`. All three caves have the same number of checkpoints. The other terms use the mean over the three trials.
+On scrolling routes, the game sums the integer passes and available checkpoints across all three caves. The game divides once, then multiplies the fraction by `weights.checkpoint × 200`. Screen courses have the same number of checkpoints in every cave. Mystery rooms can vary. Every return costs the same regardless of the number of checkpoints. The other terms use the mean over the three trials.
 
 On six screens, `[4, 1, 1]` and `[1, 1, 4]` both give six passes out of 15. Each earns exactly 80 points with the usual rewards. Adding rounded fractions for each cave could break that tie.
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 
 /** Flight time that the engine gives for each screen of a scrolling cave. */
 export const screenMs = 15000
+export const returnCost = 0.1
 
 const radius = 1.25
 // Allow a few Float32 rounding steps near the far end of a 384-unit course.
@@ -185,8 +186,8 @@ export function checkTraining(summary, { population, route, weights }, label) {
   const gates = route.screens - 1
   const total = 3 * gates
   const cost = terms.backtrack ?? 0
-  const returns = Math.round(-cost / 15 * total)
-  assert(returns >= 0 && returns <= total && cost === -15 * (returns / total), label + ' backtrack normalization')
+  const returns = Math.round(-cost / returnCost * 3)
+  assert(returns >= 0 && returns <= total && cost === -returnCost * returns / 3, label + ' backtrack normalization')
   const points = (weights?.checkpoint ?? 1) * 200
   if (points === 0) {
     assert(terms.checkpoint === 0, label + ' disabled checkpoint reward')

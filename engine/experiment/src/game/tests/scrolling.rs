@@ -798,7 +798,7 @@ fn the_join_starts_a_full_screen_clock_even_one_tick_before_timeout() {
 }
 
 #[test]
-fn returning_costs_once_per_cleared_opening_without_resetting_the_clock() {
+fn returning_costs_once_per_cleared_checkpoint_without_resetting_the_clock() {
     let cave = Cave::scrolling(PIP, "gentle", None, &plan(3, false));
     let mut trial = Trial::default();
     let mut passed = 0;
@@ -811,7 +811,7 @@ fn returning_costs_once_per_cleared_opening_without_resetting_the_clock() {
     };
     step(&mut trial, 0, 1, -0.125, false, 100); // Missed on the way out.
     step(&mut trial, 0, 2, 0.125, false, 100);
-    step(&mut trial, 0, 3, -0.125, true, 100);
+    step(&mut trial, 0, 3, -0.125, false, 0); // A fatal step cannot score.
     step(&mut trial, 1, 4, 0.125, false, 100);
     assert_eq!(trial.backtracked, 0);
     let deadline = trial.deadline.unwrap();
@@ -821,7 +821,8 @@ fn returning_costs_once_per_cleared_opening_without_resetting_the_clock() {
     step(&mut trial, 1, 6, 0.125, false, 100);
     step(&mut trial, 1, 7, -0.125, false, 100);
     assert_eq!(trial.backtracked, 2);
-    step(&mut trial, 0, 8, -0.125, false, 100);
+    // Crossing beside the lit band still takes her back a section.
+    step(&mut trial, 0, 8, -0.125, true, 100);
     assert_eq!(trial.backtracked, 3);
     assert_eq!(trial.progress, progress);
     assert_eq!(trial.deadline, Some(deadline));
@@ -833,7 +834,7 @@ fn returning_costs_once_per_cleared_opening_without_resetting_the_clock() {
         Terms::from_values([0., 0., 1., 0., 0., 0., 0., 0.]),
         None,
     );
-    assert_eq!(score.total, 185.);
+    assert_eq!(score.total, 199.8);
     assert_eq!(
         serde_json::to_value(score).unwrap()["terms"]["checkpoint"],
         200.

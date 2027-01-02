@@ -116,9 +116,13 @@ pub(crate) struct Trial {
 }
 
 impl Trial {
-    fn record_return(&mut self, index: usize) {
+    // Reverse the tick and test each cleared doorway, including a retreat
+    // beside the lit scoring band. A missed gate is never in this range.
+    fn record_return(&mut self, layout: &impl Layout, passed: usize, from: [f32; 2], to: [f32; 2]) {
         const { assert!(rooms::MAX_GATES <= u32::BITS as usize) };
-        self.backtracked |= 1 << index;
+        if let Some(i) = (0..passed).find(|&i| layout.crosses(i, to, from)) {
+            self.backtracked |= 1 << i;
+        }
     }
 
     pub(crate) fn deadline_ms(&self) -> Option<u32> {
@@ -155,34 +159,26 @@ impl Trial {
         if !self.alive_before_timeout(tick, pip, cave.deadline(0, *passed)) {
             return;
         }
-        let point = [pip.x, pip.y];
-        let crossed = |from: [f32; 2], to: [f32; 2], (x, window): (f32, cave::Window)| {
-            if !(from[0] < x && x <= to[0]) {
+        if cave.scroll.is_some() && pip.x < from[0] {
+            self.record_return(cave, *passed, from, [pip.x, pip.y]);
+        }
+        let crossed = |x, window: Option<[f32; 2]>| {
+            if !(from[0] < x && x <= pip.x) {
                 return false;
             }
             window.is_none_or(|[low, high]| {
                 // Interpolate between actual poses, including any contact
                 // correction. Widen before testing the inclusive edges.
                 let [x0, y0] = from.map(f64::from);
-                let t = (f64::from(x) - x0) / (f64::from(to[0]) - x0);
-                let y = y0 + t * (f64::from(to[1]) - y0);
+                let t = (f64::from(x) - x0) / (f64::from(pip.x) - x0);
+                let y = y0 + t * (f64::from(pip.y) - y0);
                 (f64::from(low)..=f64::from(high)).contains(&y)
             })
         };
-        // Reverse the step to test the same opening, including a return
-        // from exactly on its plane. A missed gate is never in this range.
-        if cave.scroll.is_some() && pip.x < from[0] {
-            for i in 0..*passed {
-                if crossed(point, from, cave.target(i)) {
-                    self.record_return(i);
-                    break;
-                }
-            }
-        }
         // One step is shorter than Pip's radius. It cannot reach a
         // second curtain. Missing one keeps it active, even far beyond it.
         let (mut target, mut window) = cave.target(*passed);
-        if crossed(from, point, (target, window)) {
+        if crossed(target, window) {
             if *passed == cave.gate_count() {
                 self.finished = true;
                 self.progress = 1.0;

@@ -232,14 +232,8 @@ impl Leg {
         }
         let point = [pip.x, pip.y];
         // Official caves have no practice clocks or training penalties.
-        // Test the directed openings, including turns and vertical gates.
         if !level.gate_ticks.is_empty() {
-            if let Some(i) = level.gates[..self.passed]
-                .iter()
-                .position(|g| g.crossed(point, from))
-            {
-                trial.record_return(i);
-            }
+            trial.record_return(level, self.passed, from, point);
         }
         let gate = &level.gates[self.passed];
         let total = level.gates.last().unwrap().s;

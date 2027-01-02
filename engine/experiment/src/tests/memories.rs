@@ -86,7 +86,7 @@ fn backtracking_is_separate_from_cards_and_the_memory_pays_its_own_share() {
     let score = Score::with_memory([flight(2, 1), flight(2, 0), flight(1, 1)], &here, &earlier);
     let value = serde_json::to_value(score).unwrap();
     assert_eq!(value["terms"]["progress"], 100.0);
-    assert_eq!(value["terms"]["backtrack"], -2.5);
-    assert_eq!(value["terms"]["memory"], -65.0 / 3.0);
-    assert_eq!(value["total"], (300.0 - 7.5 - 65.0) / 3.0);
+    assert_eq!(value["terms"]["backtrack"], -0.1 / 3.0);
+    assert_eq!(value["terms"]["memory"], -50.1 / 3.0);
+    assert_eq!(value["total"], (300.0 - 0.1 - 50.1) / 3.0);
 }

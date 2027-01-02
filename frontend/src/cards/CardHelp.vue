@@ -46,6 +46,7 @@ const quote = (text: string) => props.lang === 'fr' ? '«\u202f' + text + '\u202
       </table>
       <p v-if="route && moves.some(spreads)">{{ t.length(routeLength(route), route.version === 5) }}</p>
       <p v-else-if="route && moves.includes('time')">{{ t.longer(routeLength(route), route.version === 5) }}</p>
+      <p v-if="route">{{ t.backtrack }}</p>
       <p>{{ t.ranking }}</p>
     </details>
   </div>

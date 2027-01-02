@@ -355,10 +355,10 @@ Each checkpoint counts once, on its first valid crossing in order. Pip keeps
 the credit after a reversal, timeout, or loss of all HP. Crossing the same
 checkpoint again earns nothing. Pip must still clear them all to finish.
 
-In scrolling practice and the final exam, `backtrack` costs up to 15 points
-per flight, independent of the multipliers. Each previously cleared checkpoint
-crossed back through its opening counts once. Sum those counts across flights
-on the same plan and multiply their share of available checkpoints by −15.
+In scrolling practice and the final exam, `backtrack` costs 0.1 points per
+cleared checkpoint crossed backwards, once per gate per flight, even beside
+the lit band. Average this cost across flights independently of the card
+multipliers and the number of checkpoints in each cave.
 The breakdown omits a zero penalty. A memory flight includes its penalty in
 `memory`. No official result or single-room fixture uses this cost.
 

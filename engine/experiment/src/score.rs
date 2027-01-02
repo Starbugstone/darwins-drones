@@ -91,6 +91,8 @@ const DANCE: f64 = 600.0;
 const LIMIT: f64 = 150.0;
 
 const TECHNIQUE: f64 = 150.0;
+/// Deduct once per cleared checkpoint per flight, regardless of the cards.
+const BACKTRACK: f64 = 0.1;
 
 fn zero(value: &f64) -> bool {
     *value == 0.0
@@ -319,25 +321,19 @@ impl Score {
         let completion = mean(|t| f64::from(t.finished));
         let progress = mean(|t| f64::from(t.progress));
         let hp = mean(|t| f64::from(t.hp));
-        // Every cave of a scrolling plan has the same number of gates, so
-        // their pooled share is the mean share. Add whole gates and divide
-        // once. Adding rounded shares can split exact ties by cave order.
+        // Pool integer passes to keep every checkpoint worth the same,
+        // even in mystery rooms with different numbers of gates.
         let gates = |count: fn(Gates) -> usize| -> usize {
             trials.iter().filter_map(|t| t.gates).map(count).sum()
         };
-        let available = gates(|g| g.total);
-        let checkpoint = match available {
+        let checkpoint = match gates(|g| g.total) {
             0 => mean(|t| f64::from(t.checkpoint)),
             total => gates(|g| g.passed) as f64 / total as f64,
         };
-        // A fixed practice cost independent of card direction. Pool integer
-        // counts as for checkpoints, including in the final exam.
+        // A fixed cost per return keeps gates equally valuable even
+        // when mystery layouts have different numbers of checkpoints.
         let returns: u32 = trials.iter().map(|t| t.backtracked.count_ones()).sum();
-        let backtrack = if available == 0 {
-            0.0
-        } else {
-            -15.0 * (f64::from(returns) / available as f64)
-        };
+        let backtrack = -BACKTRACK * f64::from(returns) / N as f64;
         // One terminal outcome per cave. The game reports furthest valid
         // progress and first checkpoint passages, even after a reversal.
         let terms = Terms {
