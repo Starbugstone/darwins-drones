@@ -43,10 +43,14 @@ export function readJets(out: number[], track: Track, ms: number, smooth: boolea
   if (!p || !next) return false
   const f = smooth ? blend(time(p), time(next), ms) : 0
   let firing = false
-  for (let jet = 0; jet < 4; jet++) {
-    const held = power(p, jet)
-    out[jet] = held + (power(next, jet) - held) * f
-    firing ||= out[jet]! > 0
+  // Interpolate each axis through zero so reversing never lights both jets.
+  for (let jet = 0; jet < 4; jet += 2) {
+    const held = power(p, jet) - power(p, jet + 1)
+    const target = power(next, jet) - power(next, jet + 1)
+    const value = held + (target - held) * f
+    out[jet] = Math.max(0, value)
+    out[jet + 1] = Math.max(0, -value)
+    firing ||= value !== 0
   }
   return firing
 }

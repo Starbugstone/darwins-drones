@@ -121,7 +121,7 @@ once. Free it on failure or cancellation too.
 | `inspectChampion(bytes)` | JSON for the first ranked pilot of the saved generation and any earlier comparison winner. This module function creates no session. |
 | `measureChanges(bytes)` | JSON that compares the saved champion with the bot from before this plan in [16 fresh caves](../experiment/README.md#extra-rewards-v7). This module function creates no session. |
 | `replayChampion(bytes)` | JSON with the saved champion's test flight, what she sensed, and pilots of her generation. This module function creates no session. |
-| `championBrain(bytes)` | The saved champion's weights, 26,752 bytes. This module function creates no session. |
+| `championBrain(bytes)` | The saved champion's weights, 26,456 bytes. This module function creates no session. |
 | `brainKind()` | The name of the kind of brain that this module flies. |
 | `new OfficialCave(file)` | A cave for [official flights](../experiment/README.md#official-flights), from the bytes of its file. Only the server will use it. Free it after the last flight. |
 | `cave.fly(brain)` | A flight with `summary`, a JSON string, and `recording`, a `Uint8Array`. Read both, then free it. |
@@ -130,12 +130,12 @@ If `cave.fly` throws a string, the brain can't fly, whatever the cave is like.
 Anything else that it throws is a crash.
 
 Construction, saving, loading and inspection throw the session's error string on
-failure. All readers accept compatible [v5 saves](../experiment/README.md#local-saves)
+failure. All readers accept compatible [v6 saves](../experiment/README.md#local-saves)
 for single rooms (generator 3), scrolling caves (generator 4) and caves made of
-rooms (generator 5). Pip uses motion 7. The other [flight bodies](../experiment/README.md#flight-bodies)
-use motion 8 and save the plan's `chassis`. All support rewards 6 and 7. The readers reject
+rooms (generator 5). Pip uses motion 9. The other [flight bodies](../experiment/README.md#flight-bodies)
+use motion 10 and save the plan's `chassis`. All support rewards 6, 7 and 8. The readers reject
 every earlier save: those from before the four jets, those of bots with 16
-memory values, and those of bots that learned to fly with gravity.
+memory values, those of bots that learned to fly with gravity and those using four independent outputs.
 Keep the last complete save until the next write succeeds.
 
 ### Inspect a saved champion
@@ -163,7 +163,7 @@ will perform on a new course.
 `layout`, `inputOrder`, `dimensions` and `parameters` describe the
 [network](../../docs/training/neural-network.md#weight-layout).
 `sigma` is the pilot's mutation strength. `Float32Array.from(report.weights)`
-recovers all 6,688 parameters exactly. Each entry in `blocks` names a
+recovers all 6,614 parameters exactly. Each entry in `blocks` names a
 layer or gate. Its zero-based offsets count parameters. Read `w` as a
 row-major matrix of `rows` by `cols`, `u` as a square matrix of width
 `rows` when present, and `b` as `rows` biases.
@@ -176,7 +176,7 @@ row-major matrix of `rows` by `cols`, `u` as a square matrix of width
 | --- | --- |
 | `generation` | The completed generation of the save |
 | `comparison` | The same comparison that training reported for this generation. The champion is `latest`. It leaves out the optional [lead events](#optional-lead-events). |
-| `inputs` | The 31 inputs of the champion at each decision in `comparison.latest`, 30 per second |
+| `inputs` | The 29 inputs of the champion at each decision in `comparison.latest`, 30 per second |
 | `firstChampion` | The bot's very first champion in the same caves: `run` is her flight, and `stats` her results in the eight test caves. Present only when the inspection reports `first`. |
 | `current` | A [sample](../experiment/README.md#live-samples) of 12 pilots, from the best score to the lowest |
 | `first` | A sample of 12 pilots of generation 1. A continued level omits it, because the save no longer holds their parents. |
@@ -252,7 +252,7 @@ Run from the repository root after building the module.
 
 ### Single-room checks
 
-`practice-parity-v4` uses generator 3, motion 7, and rewards 6. Run each
+`practice-parity-v4` uses generator 3, motion 9, and rewards 6. Run each
 command separately. The `--ticks` flag adds three fixed cases to the default
 suite. The `--courses` flag selects five more course configurations.
 
@@ -262,12 +262,12 @@ node frontend/verification/parity/run.mjs --courses
 node frontend/verification/parity/run.mjs --recovery
 ```
 
-The module export `practiceFixtures()` takes no arguments and returns a v2
+The module export `practiceFixtures()` takes no arguments and returns a v3
 JSON string for a clean finish, damaging contacts, and a timeout. The runner
 compares every completed tick through termination and checks the score terms.
 It reports the first differing tick or score field. The raw JSON must keep
-the [v2 SHA-256 digest](../../frontend/verification/parity/ticks.mjs)
-`7cad83af1e4c4494126e2f753545d4d61b270ea2f5f5da80fe85c13643c792ab`.
+the [v3 SHA-256 digest](../../frontend/verification/parity/ticks.mjs)
+`09e425f4bc6c3180ebcc658e923df9665c7ba8ddd5261bc34e029e6405997ef9`.
 Champion replays still use sampled frames.
 
 With `--recovery`, the runner compares 12 checkpoints byte for byte between
@@ -287,7 +287,7 @@ single rooms. These checks excluded native Rust.
 
 ### Scrolling checks
 
-Run the scrolling suite separately with generator 4, motion 7 or 8, and rewards 6.
+Run the scrolling suite separately with generator 4, motion 9 or 10, and rewards 6.
 
 ```sh
 node --test frontend/verification/parity/route.node.mjs
@@ -423,7 +423,7 @@ The client follows these steps for each request:
 5. Freeze the report. If the bot or its checkpoint changed during the read,
    drop the report and return `changed`.
 
-The report carries all 6,688 weights as exact Float32 values. Round them for
+The report carries all 6,614 weights as exact Float32 values. Round them for
 display only. `reference` holds the earlier winner. Subtract its weights to
 compare the two pilots. The difference can't show that one descends from the
 other, or which mutations happened.

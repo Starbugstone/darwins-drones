@@ -61,13 +61,13 @@ function checkReplies(trace, { config }, label) {
 function checkRules(bytes, rewards, label) {
   const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const { rules } = JSON.parse(view.toString('utf8', 7, 7 + view.readUInt16LE(5)))
-  assert.deepEqual([rules.generator, rules.motion, rules.rewards], [5, 7, rewards], label + ' save rules')
+  assert.deepEqual([rules.generator, rules.motion, rules.rewards], [5, 9, rewards], label + ' save rules')
 }
 
 // The server's flight of the saved champion must be the one that the game showed.
 function checkOfficial({ error, brain, summary, recording }, { finished, ms, passedCheckpoints, tape }, label) {
   assert.equal(error, undefined, label)
-  assert.equal(brain.length, 26752, label + ' brain')
+  assert.equal(brain.length, 26456, label + ' brain')
   const shown = tape.frames.map(({ t, x, y, a, hp, jets }) => [t, x, y, a, hp, ...jets.map(jet => Math.round(jet * 100))])
   assert.deepEqual(readRecording(recording), shown, label + ' flew differently')
   assert.equal(summary.hp, shown.at(-1)[4], label + ' HP')
@@ -160,5 +160,5 @@ export async function verifyRooms(compare, plan, official, example) {
   const easy = { style: 'gentle', route: { version: 4, seed: 4729, screens: 2 }, seed, generations: 1 }
   const { children } = await compare(label, [{ ...plan(easy, 16, [1]), child }], { checkpointAt: 1 })
   checkReplies(children[0], child, label)
-  return { generator: 5, motion: 7, rewards: 6, cases, twelveRooms: [hall.summary, champion.summary], continued: easy.style }
+  return { generator: 5, motion: 9, rewards: 6, cases, twelveRooms: [hall.summary, champion.summary], continued: easy.style }
 }

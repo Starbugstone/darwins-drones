@@ -9,7 +9,7 @@
  *   php player.php export HOST:PORT EMAIL PASSWORD        prints everything about the account
  *   php player.php leave HOST:PORT EMAIL PASSWORD         changes the password, reads everything about the account, and deletes it
  *   php player.php look HOST:PORT EMAIL PASSWORD          prints what the player sees of the monthly challenge, or the error
- *   php player.php send HOST:PORT EMAIL PASSWORD BRAIN    sends this bot, which is a hexadecimal number. It prints the same.
+ *   php player.php send HOST:PORT EMAIL PASSWORD BRAIN KIND    sends the hexadecimal bot and its engine's brain kind.
  *   php player.php choose HOST:PORT EMAIL PASSWORD KEEP   keeps the run that is new, or the one that was saved. It prints the same.
  * BOX is the file with all emails. Exim starts each with a line "From …", and mail-server.php ends each with a zero byte.
  */
@@ -49,7 +49,7 @@ if ($action === 'confirm' && is_file('src/Command/ConfirmSignUpCommand.php')) {
     $browser->signIn();
     $reply = match ($action) {
         'look' => $browser->challenge(),
-        'send' => $browser->sendBot(hex2bin($argv[5])),
+        'send' => $browser->sendBot(hex2bin($argv[5]), ['brainKind' => $argv[6]]),
         'choose' => $browser->chooseRun($browser->challenge()->data['race']['latest']['id'] ?? 'none', $argv[5]),
     };
     exit(($reply->status === 200 ? $reply->body : $reply->outcome())."\n");

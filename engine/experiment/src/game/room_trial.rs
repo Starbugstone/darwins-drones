@@ -4,7 +4,7 @@
 
 use super::habits::{Layout, Watch};
 use super::rooms::{Gate, Level, Point, DOOR, OFFICIAL_ROOMS};
-use super::{events, Craft, FlightEvent, Gates, Jets, Pip, Recording, State, Trial};
+use super::{events, Axes, Craft, FlightEvent, Gates, Pip, Recording, State, Trial};
 use super::{DECISION_TICKS, FRAME_TICKS, INPUTS, NEAR, OUTPUTS};
 use serde_json::{json, Value};
 
@@ -259,7 +259,7 @@ fn fly<'n>(
     events: Option<&mut Vec<FlightEvent>>,
     mut decide: impl FnMut(&[f32; INPUTS]),
     mut observe: impl FnMut(&Trial, &Leg, &Pip),
-    mut capture: impl FnMut(&Pip, u32, &Trial, &State, Jets, &Gate),
+    mut capture: impl FnMut(&Pip, u32, &Trial, &State, Axes, &Gate),
 ) -> Trial {
     let Craft { network, chassis } = craft.into();
     let mut pip = Pip::at(level.start);

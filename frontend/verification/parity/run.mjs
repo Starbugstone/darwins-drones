@@ -144,7 +144,7 @@ async function exams(compare, fixtures) {
 }
 
 async function recovery(compare, examples) {
-  const save = 5
+  const save = 6
   const fixtures = [...basics, marked]
   const runs = fixtures.map(fixture => ({
     ...plan({ ...fixture, generations: 10 }, 5, [12]),

@@ -30,7 +30,7 @@ Vue sends the plan and waits for each reply before requesting more work. The wor
 
 The worker sends progress and results back as snapshots. At a generation boundary, it also tries to transfer a binary checkpoint to the tab. Vue can update the charts while the browser saves the population. A chart update alone cannot confirm a [successful save](bot-memory.md#when-a-save-becomes-recoverable).
 
-Rust advances the game at 120 ticks per game second. The [neural network](neural-network.md) makes a decision every fourth tick: one answer from 0 to 1 for each of Pip's four jets. **Up** takes its answer as its power. **Down**, **Left**, and **Right** stay off up to 0.5 and reach full power at 1. The jets push her up, down, left, or right on the screen. Each one builds up and dies down smoothly. Pip never turns. She leans into a sideways push for show, and the lean changes nothing in the flight.
+Rust advances the game at 120 ticks per game second. The [neural network](neural-network.md) asks for horizontal and vertical thrust every fourth tick. The engine smooths each command before assigning power to its two jets. Opposite jets cannot fire together. Pip’s lean is purely visual.
 
 ## How a plan becomes a cave
 
@@ -66,7 +66,7 @@ The rooms use [closed outlines](../../engine/experiment/README.md#caves-made-of-
 | Time | Nine seconds per screen | Nine seconds per room, and more for long rooms |
 | In a recording | `roof`, `floor`, and `checkpoints` | `level`, with `rings`, `rooms`, and `gates` |
 
-Motion, damage, sensors, scoring, and [the 31 inputs](neural-network.md#game-inputs-and-outputs-version-3) are the same, so a bot can move between the two. A recording leaves the way through the cave out.
+Motion, damage, sensors, scoring, and [the 29 inputs](neural-network.md#game-inputs-and-outputs-version-4) are the same, so a bot can move between the two. A recording leaves the way through the cave out.
 
 The distance that Pip covers in a slide earns nothing until the next gate. That's on purpose: she has to fly, and crossing the gate counts the whole way.
 

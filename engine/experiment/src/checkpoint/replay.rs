@@ -19,7 +19,7 @@ struct Replay<'a> {
     generation: usize,
     /// The same pair of flights and test results that training reports for this generation.
     comparison: Comparison<'a>,
-    /// All 31 inputs at each decision of `comparison.latest`, 30 per second from launch.
+    /// All 29 inputs at each decision of `comparison.latest`, 30 per second from launch.
     /// From blank memory they give back every choice of that flight.
     inputs: Vec<[f64; INPUTS]>,
     /// The bot's very first champion in the same caves. Only a later level has it, if the save does.
@@ -189,7 +189,7 @@ mod tests {
         // Frames come before every other decision. The last one comes after them all.
         for (i, frame) in frames.iter().enumerate().skip(1) {
             let made = (2 * i).min(choices.len());
-            let shown: [f64; 4] = serde_json::from_value(frame["choices"].clone()).unwrap();
+            let shown: [f64; 2] = serde_json::from_value(frame["choices"].clone()).unwrap();
             assert_eq!(shown.map(|v| v as f32), choices[made - 1], "frame {i}");
         }
     }

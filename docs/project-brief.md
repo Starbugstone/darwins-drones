@@ -170,7 +170,7 @@ Each drone starts with 100 HP. Use the speed into the surface to calculate damag
 | Straight into a wall at normal speed | Most of her health |
 | Straight into a wall near her fastest | The flight ends |
 
-Two to four real hits end a careless flight. **First flight** stays a warm-up that almost any first champion can finish. The [engine guide](../engine/experiment/README.md#motion-v7) gives the formula, and the [tuning record](training/evolution.md#how-the-four-jets-were-tuned) gives the measurements.
+Two to four real hits end a careless flight. **First flight** stays a warm-up that almost any first champion can finish. The [engine guide](../engine/experiment/README.md#motion-v9) gives the formula, and the [tuning record](training/evolution.md#how-the-four-jets-were-tuned) gives the measurements.
 
 At zero HP the flight ends. Until then, the drone retains full handling. Sparks, scratches, smoke, and an explosion communicate damage without changing physics. Impact thresholds, the damage curve, and rules for prolonged wall contact still need testing.
 
@@ -201,7 +201,7 @@ The setting is a cave system deep under an alien planet, with an abandoned resea
 
 ### Sensors and control
 
-The [pilot interface](implementation-baseline.md#pilot-interface) defines the 31 inputs, the fixed GRU network with 32 memory cells, and the four jet outputs. Keep memory private to each pilot and reset it before each independent flight.
+The [pilot interface](implementation-baseline.md#pilot-interface) defines the 29 inputs, the fixed GRU network with 32 memory cells, and two signed outputs for horizontal and vertical thrust. Keep memory private to each pilot and reset it before each independent flight.
 
 ## Learning and experiments
 

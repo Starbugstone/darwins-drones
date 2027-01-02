@@ -507,11 +507,13 @@ race() {
   mkdir -p "$races"
   mkdir -m 700 "$races/$its_id"
   cp "$2"/dd_web* "$races/$its_id/"
-  host_sql "$database" -e "INSERT INTO race (id, opens_at, closes_at, brain_kind) VALUES (0x${its_id//-/}, UTC_TIMESTAMP() - INTERVAL 1 DAY, UTC_TIMESTAMP() + INTERVAL 1 DAY, 'motion 7, inputs 3, network 3')"
+  host_sql "$database" -e "INSERT INTO race (id, opens_at, closes_at, brain_kind) VALUES (0x${its_id//-/}, UTC_TIMESTAMP() - INTERVAL 1 DAY, UTC_TIMESTAMP() + INTERVAL 1 DAY, 'motion 9, inputs 4, network 4')"
 }
 # challenge NAME look|send|choose ...: what the server answers this player. Each answer stays in a file, which the search for the cave reads too.
 challenge() {
   local -n asker=$1
+  # Send the engine's own kind, independently of the kind the race accepts.
+  if [[ $2 == send ]]; then set -- "$@" "$brain_kind"; fi
   player "$2" "${asker[@]}" "${@:3}" | tee -a "$work/answers.txt"
 }
 # sees NAME TEXT: whether the player finds this in the monthly challenge.
@@ -551,6 +553,7 @@ keeps_the_cave_secret() {
 official='' pretend=''
 race official "$root/current/engine"
 node tests/o2switch/official-race.mjs "$root/current/engine" "$races/$official" > "$work/race.txt"
+brain_kind=$(sed -n 's/^kind //p' "$work/race.txt")
 marks=() # what only this cave has
 while read -r _ mark; do marks+=(-e "$mark"); done < <(grep '^secret ' "$work/race.txt")
 [[ ${#marks[@]} == 24 && $(grep -oF "${marks[@]}" "$races/$official/cave.json" | sort -u | wc -l) == 12 ]] || fail 'the search must know the cave'

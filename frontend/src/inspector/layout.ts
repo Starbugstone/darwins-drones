@@ -79,15 +79,15 @@ export function inputGroup(index: number): InputGroup {
   if (index < 22) return 'long'
   if (index < 24) return 'motion'
   if (index < 26) return 'marker'
-  return index < 30 ? 'jets' : 'health'
+  return index < 28 ? 'jets' : 'health'
 }
 
 /** Inputs 0 to 21 are look lines. */
 export const lookCount = 22
 /** Positions of the other inputs that a recorded sample also holds. */
-export const inputAt = { jets: 26, health: 30 } as const
+export const inputAt = { jets: 26, health: 28 } as const
 
-/** The four outputs, named after the way each one pushes Pip. */
+/** The four physical jets, named after the way each one pushes Pip. */
 export const pushes = ['up', 'down', 'left', 'right'] as const
 
 /** How far a look line reaches, in cave units. */
@@ -96,7 +96,7 @@ export function lookRange(index: number): number | undefined {
   if (index < lookCount) return 60
 }
 
-/** Degrees counterclockwise from the right of the screen. Undefined for the nine readings that are not look lines. */
+/** Degrees counterclockwise from the right of the screen. Undefined for the seven readings that are not look lines. */
 export function lookAngle(index: number): number | undefined {
   if (index < 16) return index * 22.5
   if (index < 22) return -37.5 + (index - 16) * 15

@@ -8,7 +8,7 @@ mod sight;
 mod tests;
 
 use super::rooms::{Face, Level, Mover, OFFICIAL_ROOMS};
-use super::{Jets, Pip, RADIUS};
+use super::{Axes, Pip, RADIUS};
 use geometry::{Capsule, Hit, Point};
 
 const CELL: f64 = super::rooms::CELL as f64;
@@ -211,7 +211,7 @@ impl Pip {
         &mut self,
         level: &Level,
         tick: u32,
-        choices: Jets,
+        choices: Axes,
         movers: &mut [bool; MOVERS],
     ) {
         let mut p = Point::from([self.x, self.y]);

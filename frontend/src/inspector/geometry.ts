@@ -1,4 +1,4 @@
-import { layers, lookAngle, sizes, type Layer, type Unit } from './layout'
+import { layers, lookAngle, pushes, sizes, type Layer, type Unit } from './layout'
 
 export interface Point { x: number, y: number }
 /** The memory's ring: two half circles, joined by straight sides where the map has no room for a round one. */
@@ -14,7 +14,7 @@ interface MapGeometry {
   /** Empty for a layer the map leaves out. */
   units: Record<Layer, Point[]>
   ring: Ring
-  /** Pip again, between her four jets. */
+  /** Pip again, between the two axes. */
   jets: Point
   headings: Record<Layer, Point>
 }
@@ -57,11 +57,6 @@ export function outward({ x, y, radius, side }: Ring, cell: Point): Point {
   return { x: (cell.x - x) / radius, y: (cell.y - middle) / radius }
 }
 
-/** Each jet sits on the side it pushes Pip towards, in the order up, down, left, right. */
-function cross({ x, y }: Point, across: number, along: number): Point[] {
-  return [{ x, y: y - along }, { x, y: y + along }, { x: x - across, y }, { x: x + across, y }]
-}
-
 const times = <T>(count: number, make: (index: number) => T) => Array.from({ length: count }, (_, i) => make(i))
 
 function wide(width: number): MapGeometry {
@@ -86,11 +81,11 @@ function wide(width: number): MapGeometry {
   return {
     width, height, tall: false, pip, ring, jets,
     units: {
-      input: [...times(22, i => look(i, pip)), ...times(9, i => ({ x: first - 8, y: top + 212 + i * 34 }))],
+      input: [...times(22, i => look(i, pip)), ...times(sizes.input - 22, i => ({ x: first - 8, y: top + 212 + i * 34 }))],
       encoder: column(24, x.encoder, 21.5, 13),
       memory: times(sizes.memory, i => onRing(i, ring)),
       decoder: column(12, x.decoder, 40),
-      output: cross(jets, 37, 94),
+      output: [{ x: jets.x, y: jets.y - 94 }, { x: jets.x, y: jets.y + 94 }],
     },
     headings: Object.fromEntries(layers.map(layer => [layer, { x: x[layer], y: 0 }])) as Record<Layer, Point>,
   }
@@ -122,7 +117,7 @@ function tall(width: number, shown: readonly Layer[]): MapGeometry {
       const pitch = width < 300 ? 44 : 36
       units.input = [
         ...times(22, i => look(i, pip)),
-        ...times(9, i => ({ x: 12 + (i < 5 ? 0 : centre), y: readings + (i % 5) * pitch })),
+        ...times(sizes.input - 22, i => ({ x: 12 + (i < 5 ? 0 : centre), y: readings + (i % 5) * pitch })),
       ]
       y = readings + 4 * pitch + 18
     } else if (layer === 'memory') {
@@ -133,7 +128,7 @@ function tall(width: number, shown: readonly Layer[]): MapGeometry {
       y = ring.y + reach + 34
     } else if (layer === 'output') {
       jets.y = y + 118
-      units.output = cross(jets, 64, 72)
+      units.output = [{ x: jets.x - 64, y: jets.y }, { x: jets.x + 64, y: jets.y }]
       y += 230
     } else {
       const columns = layer === 'encoder' ? 8 : 6
@@ -175,7 +170,7 @@ export function traceLayout(looks: boolean, chosen: boolean) {
   const short = looks ? part(16 * traces.look) : undefined
   const long = looks ? part(6 * traces.look) : undefined
   const memory = part(sizes.memory * traces.memory)
-  const jets = part(sizes.output * traces.jet)
+  const jets = part(pushes.length * traces.jet)
   return { own, short, long, memory, jets, height: y - gap + 4 }
 }
 

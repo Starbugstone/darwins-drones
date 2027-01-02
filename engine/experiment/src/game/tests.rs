@@ -1,13 +1,13 @@
-//! Practice fixtures for motion v7 and generator v3. Tags are local seeds.
+//! Practice fixtures for motion v9 and generator v3. Tags are local seeds.
 mod geometry;
 mod scrolling;
 
 use super::fixtures::{finish_pilot, impact_pilot, timeout_pilot, BOOM, PIP};
-use super::motion::{powers, TOP_SPEED};
+use super::motion::{thrust, TOP_SPEED};
 use super::*;
 use dd_neural::PARAM_COUNT;
 
-const OFF: Jets = [0.0; OUTPUTS];
+const OFF: Axes = [0.0; 2];
 
 fn close(a: f32, b: f32) {
     assert!((a - b).abs() < 0.0001, "{a} vs {b}");
@@ -133,7 +133,7 @@ fn published_windows_are_the_inclusive_crossings_and_the_only_active_target() {
         pip.x = x - 0.25;
         pip.y = low;
         let values = pip.inputs(&cave, checkpoint, OFF);
-        assert_eq!(values.len(), 31);
+        assert_eq!(values.len(), 29);
         close(values[24], 0.25 / 60.0);
         close(values[25], ((low + high) * 0.5 - pip.y) / 22.0);
         for (y, pass) in [
@@ -210,7 +210,7 @@ fn look_lines_keep_their_directions_and_stop_at_the_drawn_edges() {
     close(initial[24], (cave.gate - pip.x) / 60.0);
     let [low, high] = cave.gate_window.unwrap();
     close(initial[25], ((low + high) * 0.5 - pip.y) / 22.0);
-    assert_eq!(initial[26..], [0.0, 0.0, 0.0, 0.0, 1.0]);
+    assert_eq!(initial[26..], [0.0, 0.0, 1.0]);
 
     // Sixteen short lines from the right, then six long ones around it.
     let short = (0..16).map(|i| (22.5 * i as f64, 20.0));
@@ -226,7 +226,7 @@ fn look_lines_keep_their_directions_and_stop_at_the_drawn_edges() {
     pip.x = cave.gate;
     pip.y = cave.middle(pip.x);
     pip.hp = 42;
-    let later = pip.inputs(&cave, true, [0.1, 0.9, 0.3, 0.7]);
+    let later = pip.inputs(&cave, true, [-0.1, 0.9]);
     let floor = cave.outline(&cave.floor);
     let span = floor
         .windows(2)
@@ -239,8 +239,8 @@ fn look_lines_keep_their_directions_and_stop_at_the_drawn_edges() {
         y0 + (y1 - y0) * (pip.x - x0) / (x1 - x0),
     );
     close(later[24], (cave.finish - pip.x) / 60.0);
-    assert_eq!(later[26..30], [0.1, 0.9, 0.3, 0.7]);
-    close(later[30], 0.42);
+    assert_eq!(later[26..28], [-0.1, 0.9]);
+    close(later[28], 0.42);
 }
 
 #[test]
@@ -270,14 +270,8 @@ fn slow_speeds_read_clearly_and_no_speed_leaves_the_scale() {
 }
 
 /// The choices that ask for the given powers.
-fn ask(powers: Jets) -> Jets {
-    powers.map(|power| {
-        if power > 0.0 {
-            (1.0 + power) * 0.5
-        } else {
-            0.0
-        }
-    })
+pub(super) fn ask([up, down, left, right]: Jets) -> Axes {
+    [right - left, up - down].map(|v| v.signum() * (0.05 + 0.95 * v.abs()))
 }
 
 /// Pip in open space with her jets already at the given power.
@@ -296,58 +290,49 @@ fn push(cave: &Cave, jets: Jets, drift: [f32; 2]) -> [f32; 2] {
     [pip.dx - drift[0], pip.dy - drift[1]]
 }
 
-const WAYS: [[f32; 2]; OUTPUTS] = [[0.0, 1.0], [0.0, -1.0], [-1.0, 0.0], [1.0, 0.0]];
+const WAYS: [[f32; 2]; 4] = [[0.0, 1.0], [0.0, -1.0], [-1.0, 0.0], [1.0, 0.0]];
 
 #[test]
-fn every_jet_rests_until_its_choice_passes_half() {
-    let just_above = f32::from_bits(0.5_f32.to_bits() + 1);
-    for (choice, power) in [
-        (0.0, 0.0),
-        (0.25, 0.0),
-        (0.5, 0.0),
-        (just_above, f32::EPSILON),
-        (0.75, 0.5),
-        (1.0, 1.0),
-    ] {
-        assert_eq!(powers([choice; OUTPUTS]), [power; OUTPUTS]);
+fn signed_axes_have_a_continuous_dead_zone_and_reach_full_thrust() {
+    assert_eq!(thrust([-0.05, 0.05]), OFF);
+    let mut pip = Pip::at([0.0; 2]);
+    pip.drift([-0.05, 0.05]);
+    assert_eq!(pip.jets.map(f32::to_bits), [0; 4]);
+    assert_eq!(thrust([-1.0, 1.0]), [-1.0, 1.0]);
+    let mut last = -1.0;
+    for step in -1000..=1000 {
+        let v = step as f32 / 1000.0;
+        let [x, y] = thrust([v, -v]);
+        assert_eq!(x, -y);
+        assert!((0.0..=0.0011).contains(&(x - last)));
+        last = x;
     }
-    // Each choice drives its own jet, and more never means less power.
-    assert_eq!(
-        powers([0.5625, 0.625, 0.75, 0.875]),
-        [0.125, 0.25, 0.5, 0.75]
-    );
-    let mut last = OFF;
-    for step in 0..=1000 {
-        let now = powers([step as f32 / 1000.0; OUTPUTS]);
-        for (before, after) in last.into_iter().zip(now) {
-            assert!((0.0..=1.0).contains(&after));
-            assert!((0.0..=0.0021).contains(&(after - before)));
-        }
-        last = now;
-    }
+}
 
-    // The jets settle at those powers in flight.
-    let cave = Cave::new(PIP, "chamber");
-    let mut pip = hover(&cave, OFF);
-    for _ in 0..TICKS_PER_SECOND {
-        [pip.x, pip.y] = [cave.gate, cave.middle(cave.gate)];
-        pip.step(&cave, [0.4, 0.5, 0.75, 1.0]);
+#[test]
+fn smoothing_never_fires_both_jets_even_during_a_diagonal_reversal() {
+    let mut pip = Pip::at([0.0; 2]);
+    for direction in [1.0, -1.0, 1.0] {
+        for _ in 0..120 {
+            pip.drift([direction, -direction * 0.525]);
+            let [up, down, left, right] = pip.jets;
+            assert_eq!(up * down, 0.0);
+            assert_eq!(left * right, 0.0);
+        }
+        let [up, down, left, right] = pip.jets;
+        close(right - left, direction);
+        close(up - down, -direction * 0.5);
     }
-    let settled = [0.0, 0.0, 0.5, 1.0];
-    pip.jets
-        .into_iter()
-        .zip(settled)
-        .for_each(|(jet, power)| close(jet, power));
 }
 
 #[test]
 fn all_four_jets_push_equally_hard_in_proportion_to_their_power() {
     let cave = Cave::new(PIP, "chamber");
-    let mut full = [0.0; OUTPUTS];
+    let mut full = [0.0; 4];
     for (jet, way) in WAYS.into_iter().enumerate() {
         let mut pushed = [0.0; 5];
         for (quarter, along) in pushed.iter_mut().enumerate() {
-            let mut jets = OFF;
+            let mut jets = [0.0; 4];
             jets[jet] = quarter as f32 / 4.0;
             let [dx, dy] = push(&cave, jets, [0.0; 2]);
             *along = dx * way[0] + dy * way[1];
@@ -361,14 +346,14 @@ fn all_four_jets_push_equally_hard_in_proportion_to_their_power() {
         }
         full[jet] = pushed[4];
     }
-    assert_eq!(full, [full[0]; OUTPUTS]);
+    assert_eq!(full, [full[0]; 4]);
 }
 
 #[test]
 fn a_jet_pushes_the_same_at_any_speed() {
     let cave = Cave::new(PIP, "chamber");
     for (jet, way) in WAYS.into_iter().enumerate() {
-        let mut jets = OFF;
+        let mut jets = [0.0; 4];
         jets[jet] = 0.75;
         let still = push(&cave, jets, [0.0; 2]);
         for drift in [
@@ -390,11 +375,11 @@ fn a_jet_pushes_the_same_at_any_speed() {
 #[test]
 fn half_power_flies_between_off_and_full() {
     let cave = Cave::new(PIP, "chamber");
-    for jet in 0..OUTPUTS {
+    for jet in 0..4 {
         let reached = [0.0, 0.5, 1.0].map(|power| {
-            let mut jets = OFF;
+            let mut jets = [0.0; 4];
             jets[jet] = power;
-            let mut pip = hover(&cave, OFF);
+            let mut pip = hover(&cave, [0.0; 4]);
             let from = [pip.x, pip.y];
             for _ in 0..40 {
                 pip.step(&cave, ask(jets));
@@ -410,31 +395,10 @@ fn half_power_flies_between_off_and_full() {
 }
 
 #[test]
-fn opposite_jets_cancel_exactly() {
-    let cave = Cave::new(PIP, "chamber");
-    for power in [0.25, 0.5, 1.0] {
-        for jets in [
-            [0.0, 0.0, power, power],
-            [power, power, 0.0, 0.0],
-            [power; OUTPUTS],
-        ] {
-            assert_eq!(push(&cave, jets, [0.0; 2]), [0.0; 2]);
-        }
-    }
-    let mut pip = hover(&cave, OFF);
-    let from = [pip.x, pip.y];
-    for _ in 0..2 * TICKS_PER_SECOND {
-        pip.step(&cave, ask([0.6, 0.6, 0.8, 0.8]));
-        assert_eq!([pip.x, pip.y], from);
-        assert_eq!((pip.dx, pip.dy, pip.a), (0.0, 0.0, 0.0));
-    }
-}
-
-#[test]
 fn nothing_pulls_pip_down_or_slows_her_drift() {
     let cave = Cave::new(PIP, "chamber");
     // She floats where she is until a jet burns.
-    let mut pip = hover(&cave, OFF);
+    let mut pip = hover(&cave, [0.0; 4]);
     let from = [pip.x, pip.y];
     for _ in 0..TIMEOUT_TICKS {
         pip.step(&cave, OFF);
@@ -442,7 +406,7 @@ fn nothing_pulls_pip_down_or_slows_her_drift() {
     }
     // Any drift lasts, in every direction, and no jet to the side changes it.
     for drift in [[0.2, 0.0], [-0.02, 0.0], [0.05, 0.03], [0.05, -0.03]] {
-        let mut pip = hover(&cave, OFF);
+        let mut pip = hover(&cave, [0.0; 4]);
         [pip.x, pip.y] = [cave.gate, cave.middle(cave.gate)];
         [pip.dx, pip.dy] = drift;
         for _ in 0..TICKS_PER_SECOND {
@@ -453,7 +417,7 @@ fn nothing_pulls_pip_down_or_slows_her_drift() {
         // Adding the same step 120 times only leaves rounding.
         assert!((pip.x - cave.gate - 120.0 * drift[0]).abs() < 0.001);
         pip.jets = [1.0, 0.0, 0.0, 0.0];
-        pip.step(&cave, [1.0, 0.0, 0.0, 0.0]);
+        pip.step(&cave, [0.0, 1.0]);
         assert_eq!(pip.dx, drift[0]);
         assert!(pip.dy > drift[1]);
     }
@@ -463,13 +427,13 @@ fn nothing_pulls_pip_down_or_slows_her_drift() {
 fn stopping_takes_an_opposite_push_as_long_as_the_first() {
     let cave = Cave::new(PIP, "chamber");
     for (jet, back) in [(0, 1), (1, 0), (2, 3), (3, 2)] {
-        let mut pip = hover(&cave, OFF);
+        let mut pip = hover(&cave, [0.0; 4]);
         [pip.x, pip.y] = [cave.gate, cave.middle(cave.gate)];
-        let [mut go, mut stop] = [OFF; 2];
+        let [mut go, mut stop] = [[0.0; 4]; 2];
         go[jet] = 1.0;
         stop[back] = 1.0;
         for _ in 0..30 {
-            pip.step(&cave, go);
+            pip.step(&cave, ask(go));
         }
         for _ in 0..60 {
             pip.step(&cave, OFF);
@@ -477,7 +441,7 @@ fn stopping_takes_an_opposite_push_as_long_as_the_first() {
         let coasting = [pip.dx, pip.dy];
         assert!(coasting[0].abs().max(coasting[1].abs()) > 0.05);
         for _ in 0..30 {
-            pip.step(&cave, stop);
+            pip.step(&cave, ask(stop));
         }
         for _ in 0..100 {
             pip.step(&cave, OFF);
@@ -522,10 +486,10 @@ fn the_speed_limit_is_the_same_in_every_direction() {
 fn jets_build_up_and_fade_smoothly_while_pip_coasts() {
     let cave = Cave::new(PIP, "chamber");
     for jets in [[1.0, 0.0, 1.0, 0.0], [1.0, 0.0, 0.0, 1.0]] {
-        let mut pip = hover(&cave, OFF);
+        let mut pip = hover(&cave, [0.0; 4]);
         let mut power = 0.0;
         for _ in 0..40 {
-            pip.step(&cave, jets);
+            pip.step(&cave, ask(jets));
             assert!(power < pip.jets[0] && pip.jets[0] < 1.0);
             assert!(pip.jets[0] - power <= 0.1);
             power = pip.jets[0];
@@ -535,7 +499,7 @@ fn jets_build_up_and_fade_smoothly_while_pip_coasts() {
         pip.step(&cave, OFF);
         assert!(0.0 < pip.jets[0] && pip.jets[0] < was);
         // She keeps her whole drift once the jets are out, away from any wall.
-        pip.jets = OFF;
+        pip.jets = [0.0; 4];
         [pip.x, pip.y] = [cave.gate, cave.middle(cave.gate)];
         let before = [pip.dx, pip.dy];
         pip.step(&cave, OFF);
@@ -547,32 +511,24 @@ fn jets_build_up_and_fade_smoothly_while_pip_coasts() {
 fn the_lean_follows_the_side_jets_smoothly_and_stays_small() {
     let cave = Cave::new(PIP, "chamber");
     for (jets, way) in [([0.5, 0.0, 0.0, 1.0], -1.0), ([0.5, 0.0, 1.0, 0.0], 1.0)] {
-        let mut pip = hover(&cave, OFF);
+        let mut pip = hover(&cave, [0.0; 4]);
         let mut lean = 0.0;
         for _ in 0..TICKS_PER_SECOND {
-            pip.step(&cave, jets);
+            pip.step(&cave, ask(jets));
             assert!((pip.a - lean).abs() < 0.02, "{lean} to {}", pip.a);
             lean = pip.a;
             assert!((0.0..=0.35).contains(&(lean * way)));
         }
         assert!(lean * way > 0.3);
         for _ in 0..2 * TICKS_PER_SECOND {
-            pip.step(&cave, [0.5, 0.0, 0.0, 0.0]);
+            pip.step(&cave, OFF);
         }
         close(pip.a, 0.0);
     }
-    let mut pip = hover(&cave, OFF);
+    let mut pip = hover(&cave, [0.0; 4]);
     for tick in 0..TIMEOUT_TICKS {
         let right = tick / DECISION_TICKS % 7 < 4;
-        pip.step(
-            &cave,
-            [
-                0.5,
-                0.75,
-                f32::from(u8::from(!right)),
-                f32::from(u8::from(right)),
-            ],
-        );
+        pip.step(&cave, [if right { 1.0 } else { -1.0 }, -0.525]);
         assert!(pip.a.abs() <= 0.35);
     }
 }
@@ -632,7 +588,7 @@ fn pip_rests_on_the_ledge_until_a_jet_burns() {
         assert_eq!((pip.dx, pip.dy), (0.0, 0.0));
     }
     // Without that pressure even a weak push slides her along the ledge.
-    pip.jets = OFF;
+    pip.jets = [0.0; 4];
     for _ in 0..TICKS_PER_SECOND {
         pip.step(&cave, ask([0.0, 0.0, 0.0, 0.3]));
         close(pip.y, at_rest.1);
@@ -640,9 +596,9 @@ fn pip_rests_on_the_ledge_until_a_jet_burns() {
     assert!(pip.x > at_rest.0 + 0.5);
     // Up lifts her off, and she keeps rising after the jet is out.
     for _ in 0..20 {
-        pip.step(&cave, [1.0, 0.0, 0.0, 0.0]);
+        pip.step(&cave, [0.0, 1.0]);
     }
-    pip.jets = OFF;
+    pip.jets = [0.0; 4];
     let y = pip.y;
     pip.step(&cave, OFF);
     assert!(y > at_rest.1 && pip.y > y);
@@ -685,7 +641,7 @@ fn a_steep_notch_supports_the_bubble_on_both_faces() {
     let resting_y = pip.y;
     // The down jet presses her into the notch.
     for _ in 0..TICKS_PER_SECOND {
-        pip.step(&cave, [0.0, 1.0, 0.0, 0.0]);
+        pip.step(&cave, [0.0, -1.0]);
         close(pip.x, 32.0);
         close(pip.y, resting_y);
         close(pip.dx, 0.0);
@@ -707,7 +663,7 @@ fn full_jets_keep_steps_finite_and_never_carry_pip_through_a_wall() {
     let mut contacts = [0; 4];
     for hazard in cave.hazards.iter().flatten() {
         // Every jet either off or at full power, already built up.
-        for on in 0..1 << OUTPUTS {
+        for on in 0..1 << 4 {
             let jets: Jets = std::array::from_fn(|jet| ((on >> jet) & 1) as f32);
             let mut pip = Pip::new(&cave);
             pip.x = hazard.tip;
@@ -717,7 +673,7 @@ fn full_jets_keep_steps_finite_and_never_carry_pip_through_a_wall() {
                 let (x, y) = (pip.x, pip.y);
                 // Keep her alive so that every wall gets its full second.
                 pip.hp = 100;
-                pip.step(&cave, jets);
+                pip.step(&cave, ask(jets));
                 assert!((RADIUS..=LENGTH - RADIUS).contains(&pip.x));
                 assert!((pip.x - x).hypot(pip.y - y) < RADIUS);
                 assert!(pip.dx.hypot(pip.dy) <= TOP_SPEED + 1e-6);
@@ -858,7 +814,7 @@ fn a_hard_blow_always_costs_and_pressing_on_a_wall_never_does() {
 #[test]
 fn one_hp_keeps_full_handling_including_backwards_motion() {
     let cave = Cave::new(PIP, "gentle");
-    let jets = [0.4, 0.1, 0.9, 0.2];
+    let jets = [0.0, 0.05, 0.7, 0.0];
     let mut full = hover(&cave, jets);
     full.x = cave.gate;
     full.y = cave.middle(full.x);
@@ -866,7 +822,7 @@ fn one_hp_keeps_full_handling_including_backwards_motion() {
     let mut low = Pip { hp: 1, ..full };
     for tick in 1..=120 {
         for pip in [&mut full, &mut low] {
-            pip.step(&cave, jets);
+            pip.step(&cave, ask(jets));
         }
         assert_eq!((full.x, full.y, full.a), (low.x, low.y, low.a));
         assert_eq!((full.hp, low.hp), (100, 1));
@@ -1068,7 +1024,7 @@ fn a_network_can_finish_and_recording_is_observational() {
 #[test]
 fn practice_fixtures_match_normal_replays_and_capture_terminal_events() {
     let report: Value = serde_json::from_str(&crate::practice_fixtures()).unwrap();
-    assert_eq!(report["version"], 2);
+    assert_eq!(report["version"], 3);
     let fixtures = report["fixtures"].as_array().unwrap();
     assert_eq!(fixtures.len(), 3);
     let cases = [
@@ -1100,9 +1056,13 @@ fn practice_fixtures_match_normal_replays_and_capture_terminal_events() {
         assert_eq!(last["finished"], replay.finished);
         assert_eq!(last["progress"].as_f64().unwrap() as f32, replay.progress);
         let tape = replay.tape.unwrap();
-        let jets = |r: &Value, key: &str| serde_json::from_value::<Jets>(r[key].clone()).unwrap();
+        let jets =
+            |r: &Value, key: &str| serde_json::from_value::<Vec<f32>>(r[key].clone()).unwrap();
         for key in ["choices", "jets"] {
-            assert_eq!(jets(&tape["frames"][0], key), OFF);
+            assert_eq!(
+                jets(&tape["frames"][0], key),
+                vec![0.0; if key == "jets" { 4 } else { 2 }]
+            );
         }
         for frame in tape["frames"].as_array().unwrap().iter().skip(1) {
             let ms = frame["t"].as_u64().unwrap();

@@ -1,4 +1,4 @@
-//! Private Pip save v5. A small bounded header describes the exact number and
+//! Private Pip save v6. A small bounded header describes the exact number and
 //! order of fixed-size records. Never persist game frames or recurrent state.
 
 use dd_neural::Network;
@@ -14,7 +14,8 @@ const MAGIC: &[u8; 4] = b"PIPS";
 // Version 3 came with four jets, version 4 with 32 memory values and version 5
 // with the first champion of a bot in later levels. A game that knows only an
 // earlier version stops at this byte with a clear message, whatever the header holds.
-const VERSION: u8 = 5;
+// Version 6 uses two signed controls and a shorter weight record.
+const VERSION: u8 = 6;
 const MAX_HEADER: usize = 2048;
 const PILOT_BYTES: usize = (Network::PARAM_COUNT + 1) * size_of::<f32>();
 
@@ -29,19 +30,19 @@ const FIRST_BYTES: usize = FIRST_MARK.len() + PILOT_BYTES + 4;
 // relevant rule even for changes that leave every record the same length.
 const GAME_BUILD: &str = concat!(env!("CARGO_PKG_NAME"), "@", env!("CARGO_PKG_VERSION"));
 const RULES: Rules = Rules {
-    motion: 7,
-    input_order: 3,
+    motion: 9,
+    input_order: 4,
     generator: 3,
     seed_schedule: 1,
     evolution: 1,
     cavern: None,
     rewards: 6,
-    layout: 3,
-    dimensions: [31, 24, 32, 12, 4],
-    parameters: 6688,
+    layout: 4,
+    dimensions: [29, 24, 32, 12, 2],
+    parameters: 6614,
 };
 
-// Pip keeps motion 7 and its exact save bytes. Motion 8 pairs the other
+// Pip uses motion 9. Motion 10 pairs the other
 // chassis with their jet response, push and impact cost. An older reader
 // rejects these rules before trying to read the new field.
 //
@@ -64,7 +65,7 @@ fn rules_for(
         Some(PlanRoute::Rooms(_)) => 5,
     };
     Rules {
-        motion: if chassis.is_pip() { RULES.motion } else { 8 },
+        motion: if chassis.is_pip() { RULES.motion } else { 10 },
         generator,
         cavern: waypoints.map(|on| if on { 2 } else { 1 }),
         rewards: if techniques {
@@ -162,7 +163,7 @@ impl Header {
         let known = Rules::deserialize(&raw["rules"]).is_ok_and(|rules| {
             let (generator, rewards, motion) = (rules.generator, rules.rewards, rules.motion);
             GENERATORS.contains(&generator)
-                && matches!(motion, 7 | 8)
+                && matches!(motion, 9 | 10)
                 && REWARDS.contains(&rewards)
                 && (rules.cavern.is_none() || generator == 5 && matches!(rules.cavern, Some(1 | 2)))
                 && rules

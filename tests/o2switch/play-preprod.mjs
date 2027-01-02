@@ -523,6 +523,8 @@ async function upgrade(page, { train, launch }, from) {
   // An older game shows the new bot but can't fly it. It must say so, leave the save alone and offer a way on.
   async function refused() {
     await unchanged()
+    // Returning from the Workshop opens Results. Next level is on the full plan.
+    await panel(page, 'plan')
     await launch(true, 'Next level')
     const alert = page.getByRole('alert').filter({ hasText: 'This save is incompatible with this version’s game rules. It remains unchanged.' })
     // The older game can come from before the calm phone screen or after it.

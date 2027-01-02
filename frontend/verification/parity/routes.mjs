@@ -168,7 +168,7 @@ async function verifyBodies(compare, plan) {
     const resumed = await compare(label + ' resume', runs.slice(0, 1), { checkpointAt: 1, compareSaves: true })
     sameTrace(control.traces[0], resumed.traces[0], label)
     sameCheckpoint(control.checkpoints[0], resumed.checkpoints[1], label)
-    const rules = chassis === 'pip' ? current : { ...current, motion: 8, chassis }
+    const rules = chassis === 'pip' ? current : { ...current, motion: 10, chassis }
     for (const bytes of resumed.checkpoints) checkSaveRules(bytes, true, label, undefined, rules)
     layouts.add(layout(reference.samples[0]))
     paths.add(JSON.stringify(reference.samples[0].tracks[0]))
@@ -205,6 +205,6 @@ export async function verifyRoutes(compare, plan, examples) {
   const legacySeeds = await continueLegacy(compare, plan)
   const continuation = await verifyContinuation(compare, plan, chamberSave)
   const bodies = await verifyBodies(compare, plan)
-  return { generator: 4, motion: 7, rewards: 6, visible, cases, bodies, variantSeed: 4730,
+  return { generator: 4, motion: 9, rewards: 6, visible, cases, bodies, variantSeed: 4730,
     styles: ['starter', ...styles], starter: probe.receipt, starterGap, legacySeeds, continuation }
 }

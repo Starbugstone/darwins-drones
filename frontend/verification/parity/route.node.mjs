@@ -261,7 +261,7 @@ test('a resumed plan returns both saves and needs no continuation plan', () => {
   assert.deepEqual(result.checkpoints, [Uint8Array.of(1), Uint8Array.of(2)])
 })
 
-function save(header, marker = 0, format = 5) {
+function save(header, marker = 0, format = 6) {
   const json = Buffer.from(JSON.stringify(header))
   const prefix = Buffer.from('PIPS\x00\x00\x00')
   prefix[4] = format
@@ -269,9 +269,9 @@ function save(header, marker = 0, format = 5) {
   return Buffer.concat([prefix, json, Buffer.from([marker])])
 }
 
-const scrolling = { generator: 4, rewards: 6, motion: 7 }
+const scrolling = { generator: 4, rewards: 6, motion: 9 }
 test('every save uses the motion without gravity, including one-room parent saves', () => {
-  const room = { generator: 3, rewards: 6, motion: 7 }
+  const room = { generator: 3, rewards: 6, motion: 9 }
   for (const rules of [scrolling, room]) {
     const check = motion => checkSaveRules(save({ rules: { ...rules, motion } }), rules === scrolling, 'mock')
     check(rules.motion)
@@ -310,7 +310,7 @@ test('signed continuation resumes its own checkpoint and matches all replies and
   const course = { length: 128, height: 44, screenWidth: 64, timeLimitMs: 2 * screenMs, floor: wall(4), roof: wall(38),
     gate: 64, checkpoints: [{ x: 64 }], finish: 123 }
   const frames = [0, 8].map(t => ({ t, x: 8, y: 5.25, a: 0, hp: t ? 0 : 100,
-    choices: [0, 0, 0, 0], jets: [0, 0, 0, 0], memory: Array(32).fill(0), rays: Array(22).fill([0, 0]) }))
+    choices: [0, 0], jets: [0, 0, 0, 0], memory: Array(32).fill(0), rays: Array(22).fill([0, 0]) }))
   const replay = { finished: false, checkpoint: false, checkpointCount: 1, passedCheckpoints: 0,
     progress: 0, ms: 8, hp: 0, tape: { ...course, frames } }
   const stats = { trials: 8, meanHp: 0, progress: 0, completion: 0, medianMs: null }

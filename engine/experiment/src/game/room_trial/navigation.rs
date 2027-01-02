@@ -1,4 +1,4 @@
-//! Cavern practice. Keep the 31 input slots and leave jet control to the pilot.
+//! Cavern practice. Keep the 29 input slots and leave jet control to the pilot.
 
 use super::{Gate, Level, Pip, Point};
 use crate::game::{cave::RADIUS, rooms::Kind, INPUTS, TARGET};

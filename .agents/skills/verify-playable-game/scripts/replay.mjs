@@ -162,21 +162,21 @@ async function openBrain({ id, total }) {
   checkRequests('Brain')
 }
 
-/** Choose one encoder weight by keyboard. Row 1, column 2 of its 31 inputs is number 33. */
+/** Choose one encoder weight by keyboard. Row 1, column 2 of its 29 inputs is number 31. */
 async function readWeight() {
   for (const key of ['PageUp', 'Home', 'ArrowDown', 'ArrowRight', 'ArrowRight']) await network('matrix').press(key)
   const shown = await network('cell').evaluate(el => ({
     place: [el.dataset.row, el.dataset.col, el.dataset.index].map(Number),
     values: [...el.querySelectorAll('data')].map(item => Number(item.value)),
   }))
-  assert.deepEqual(shown.place, [1, 2, 33])
+  assert.deepEqual(shown.place, [1, 2, 31])
   return shown.values
 }
 
 /** The same two numbers as the engine sent for that weight: now, and in the first champion. */
 const sentWeights = () => page.evaluate(() => {
   const { weights, reference } = JSON.parse(window.sentChampion)
-  return [weights[33], reference.weights[33]]
+  return [weights[31], reference.weights[31]]
 })
 
 const caption = async () => (await page.locator('.scene-label').innerText()).trim()

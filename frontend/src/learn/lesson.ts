@@ -39,7 +39,7 @@ export interface Lesson {
   /** Whether the bot trained in another level before this one. */
   later: boolean
   population: number
-  /** All 6,688 numbers of today's champion. */
+  /** All 6,614 numbers of today's champion. */
   weights: ArrayLike<number>
   flight: Flight
   /** Finishes in the eight test caves. */

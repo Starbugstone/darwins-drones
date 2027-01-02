@@ -19,10 +19,10 @@ fn sequence(seed: u32, length: usize, divisor: f32) -> Vec<f32> {
 }
 
 pub fn parameters() -> Vec<f32> {
-    sequence(1, 6688, 256.0)
+    sequence(1, 6614, 256.0)
 }
 
-pub fn inputs() -> [[f32; 31]; STEPS] {
-    let flat = sequence(2, 31 * STEPS, 128.0);
-    std::array::from_fn(|step| std::array::from_fn(|i| flat[step * 31 + i]))
+pub fn inputs() -> [[f32; 29]; STEPS] {
+    let flat = sequence(2, 29 * STEPS, 128.0);
+    std::array::from_fn(|step| std::array::from_fn(|i| flat[step * 29 + i]))
 }

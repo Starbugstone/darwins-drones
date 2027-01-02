@@ -16,10 +16,10 @@ export function storedMeta(meta: BotMeta): StoredMeta {
 }
 
 // A rename made in an older build drops fields it doesn't know. Recover
-// the label from the checksummed PIPS v5 header. Rust checks the whole
+// the label from the checksummed PIPS v5 or v6 header. Rust checks the whole
 // save and requires the same body for the next level.
 export function recordedBody(bytes: Uint8Array) {
-  if (bytes.length < 7 || bytes[4] !== 5 || String.fromCharCode(...bytes.subarray(0, 4)) !== 'PIPS') return
+  if (bytes.length < 7 || ![5, 6].includes(bytes[4]!) || String.fromCharCode(...bytes.subarray(0, 4)) !== 'PIPS') return
   const size = bytes[5]! + 256 * bytes[6]!
   if (size > 2048 || size + 7 > bytes.length) return
   try {

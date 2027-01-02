@@ -4,8 +4,8 @@ import { equal } from './check.mjs'
 
 // Pin the entire practiceFixtures() text to the version emitted by the game.
 const baseline = {
-  version: 2,
-  sha256: '7cad83af1e4c4494126e2f753545d4d61b270ea2f5f5da80fe85c13643c792ab',
+  version: 3,
+  sha256: '09e425f4bc6c3180ebcc658e923df9665c7ba8ddd5261bc34e029e6405997ef9',
 }
 
 const scenarios = [
@@ -83,11 +83,11 @@ function inspectFixture(fixture, index) {
     shape(row, rowKeys, path)
     equal(tick, row.tick, path + '.tick')
     for (const key of numbers) assert(Number.isFinite(row[key]), path + '.' + key)
-    for (const key of ['jets', 'choices']) {
-      const four = row[key]
-      assert(Array.isArray(four) && four.length === 4 &&
-        four.every(v => Number.isFinite(v) && v >= 0 && v <= 1), path + '.' + key)
-    }
+    assert(Array.isArray(row.choices) && row.choices.length === 2 &&
+      row.choices.every(v => Number.isFinite(v) && Math.abs(v) <= 1), path + '.choices')
+    assert(Array.isArray(row.jets) && row.jets.length === 4 &&
+      row.jets.every(v => Number.isFinite(v) && v >= 0 && v <= 1) &&
+      !(row.jets[0] && row.jets[1]) && !(row.jets[2] && row.jets[3]), path + '.jets')
     assert(Array.isArray(row.touching) && row.touching.length === 4 &&
       row.touching.every(v => typeof v === 'boolean'), path + '.touching')
     assert(Number.isInteger(row.hp) && row.hp >= 0 && row.hp <= previous.hp, path + '.hp')

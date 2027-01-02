@@ -41,7 +41,7 @@ fn crosses([x0, y0]: Point, pip: &Pip, x: f32, window: Option<Point>) -> bool {
 #[derive(Default)]
 struct Flight {
     trial: Trial,
-    first: Jets,
+    first: Axes,
     end: Point,
     max_displacement: f32,
     left_floor: bool,
@@ -50,10 +50,10 @@ struct Flight {
     surface_gain: f32,
 }
 
-fn fly(cave: &Cave, mut decide: impl FnMut(&Pip, bool, Jets) -> Jets) -> Flight {
+fn fly(cave: &Cave, mut decide: impl FnMut(&Pip, bool, Axes) -> Axes) -> Flight {
     let mut flight = Flight::default();
     let mut pip = Pip::new(cave);
-    let mut chosen = Jets::default();
+    let mut chosen = Axes::default();
     let mut checkpoint = false;
     let mut contact = [0; 4];
     let mut slide = [0; 2];
@@ -147,8 +147,7 @@ struct Counts {
 
 impl Counts {
     fn add(&mut self, flight: Flight) {
-        let [_, _, left, right] = flight.first;
-        let left = left > right;
+        let left = flight.first[0] < 0.0;
         let contact = flight.longest_contact >= TICKS_PER_SECOND;
         let [floor, roof] = flight.longest_slide.map(|t| t >= TICKS_PER_SECOND);
         self.checkpoints += usize::from(flight.trial.checkpoint);
@@ -188,7 +187,7 @@ fn generation_one() {
     // All weights and biases zero give constant choices regardless of readings.
     let zero = Network::from_slice(&[0.0; PARAM_COUNT]).unwrap();
     let equal = zero.step(&[0.0; INPUTS], &mut State::default());
-    assert_eq!(equal, [0.5; OUTPUTS]);
+    assert_eq!(equal, [0.0; OUTPUTS]);
     for style in ["starter", "chamber", "random"] {
         for seed in [347, 481, 917] {
             let mut session = fresh(seed, style, 12);
@@ -245,7 +244,7 @@ fn generation_one() {
                 extended_wins += usize::from(extended && replay.trial.finished);
                 let flights = [
                     live,
-                    fly(&cave, |_, _, _| Jets::default()),
+                    fly(&cave, |_, _, _| Axes::default()),
                     fly(&cave, |_, _, _| equal),
                     fly(&cave, |_, _, _| first),
                     replay,
@@ -286,20 +285,18 @@ fn generation_one() {
     }
 }
 
-// Finite grid search over the up and right jets, with down and left off. An
-// opposite jet would only weaken a constant push. Both axes span [0,1] with
-// finer steps near 0.5. Every pair gets the same 30 training trials. Ties keep
-// first slot.
-fn search_grid(training: &[[u32; COURSES]], weights: Terms) -> (Jets, f64) {
+// Finite grid search over both signed axes, with finer steps near neutral.
+// Every pair gets the same 30 training trials. Ties keep the first slot.
+fn search_grid(training: &[[u32; COURSES]], weights: Terms) -> (Axes, f64) {
     let level = |index: usize| {
         let u = (2.0 * index as f32 - 15.0) / 15.0;
-        0.5 + 0.5 * u * u.abs()
+        u * u.abs()
     };
     assert_eq!(training.len(), GENERATIONS);
     assert_eq!(POPULATION, 16 * 16);
-    let mut best = (Jets::default(), f64::NEG_INFINITY);
+    let mut best = (Axes::default(), f64::NEG_INFINITY);
     for slot in 0..POPULATION {
-        let fixed = [level(slot / 16), 0.0, 0.0, level(slot % 16)];
+        let fixed = [level(slot % 16), level(slot / 16)];
         let mut total = 0.0;
         for &batch in training {
             let trials = batch.map(|id| fly(&Cave::new(id, "chamber"), |_, _, _| fixed).trial);

@@ -1,4 +1,4 @@
-//! Pip uses motion v7, the other chassis use v8. All use dd-neural layout 3.
+//! Pip uses motion v9, the other chassis use v10. All use dd-neural layout 4.
 //! One trial owns its cave, inputs, memory and clock. All distances are
 //! in illustration units.
 //!
@@ -11,18 +11,18 @@
 //! crosses in their direction. That is rightward, except in rooms. Starter
 //! alone accepts the full height of the cave.
 //!
-//! Input order (v3), sampled before choosing the next power of each jet:
+//! Input order (v4), sampled before choosing the next power of each jet:
 //! 0..16: from the right, every 22.5° CCW, fraction of 20 visible.
 //! 16..22: -37.5° to +37.5° in steps of 15°, fraction of 60 visible.
 //! 22..24: x and y step, each as step / (|step| + 0.1).
 //! 24..26: offset to the current opening's middle / (60, 22).
 //! New cavern plans compress both offsets together and adjust hit fractions
 //! for closing speed. See room_trial/navigation.rs. Slot order stays fixed.
-//! 26..31: previous up, down, left and right choices, HP / 100. Signed
+//! 26..29: previous horizontal and vertical choices, HP / 100. Signed
 //! readings clamp to ±1. Steps, choices and memory start at zero, HP at 100.
 //!
 //! A choice is the network's raw output, here and in every recording. Only
-//! `motion::powers` turns it into the power asked of a jet, and `jets` holds
+//! `motion::thrust` turns it into the power asked of a jet, and `jets` holds
 //! the power applied after its build-up.
 
 #[cfg(test)]
@@ -69,18 +69,20 @@ const TIMEOUT_TICKS: u32 = 10 * TICKS_PER_SECOND;
 // steps come closer and closer to one, so no speed is ever off the scale.
 const HALF_READING: f32 = 0.1;
 
-/// One choice or power from 0 to 1 per jet: up, down, left, right.
-type Jets = [f32; OUTPUTS];
+/// Actual power in screen directions up, down, left, right.
+type Jets = [f32; 4];
+/// Horizontal and vertical commands. Positive is right and up.
+type Axes = [f32; OUTPUTS];
 
-// Layout v2 places the two fans first, then motion, target and feedback.
+// Layout v4 places the two fans first, then motion, target and feedback.
 const NEAR: Range<usize> = 0..16;
 const FAR: Range<usize> = NEAR.end..NEAR.end + 6;
 const RAYS: Range<usize> = NEAR.start..FAR.end;
 const MOTION: Range<usize> = RAYS.end..RAYS.end + 2;
 const TARGET: Range<usize> = MOTION.end..MOTION.end + 2;
-const FEEDBACK: Range<usize> = TARGET.end..TARGET.end + 5;
+const FEEDBACK: Range<usize> = TARGET.end..TARGET.end + 3;
 const _: () = {
-    assert!(Network::LAYOUT.version == 3);
+    assert!(Network::LAYOUT.version == 4);
     assert!(Network::LAYOUT.inputs == FEEDBACK.end);
     assert!(Network::LAYOUT.outputs + 1 == FEEDBACK.end - FEEDBACK.start);
 };
@@ -226,7 +228,7 @@ impl Pip {
             a: 0.0,
             dx: 0.0,
             dy: 0.0,
-            jets: [0.0; OUTPUTS],
+            jets: [0.0; 4],
             touching: [false; 4],
             hp: 100,
         }
@@ -262,7 +264,7 @@ impl Pip {
         Self::fan().map(move |(dx, dy)| (dx, dy, cave.visible(self.x, self.y, dx, dy)))
     }
 
-    fn inputs(&self, cave: &Cave, passed: impl Into<usize>, previous: Jets) -> [f32; INPUTS] {
+    fn inputs(&self, cave: &Cave, passed: impl Into<usize>, previous: Axes) -> [f32; INPUTS] {
         let (target, window) = cave.target(passed);
         let centre = window.map_or_else(|| cave.middle(target), |[low, high]| (low + high) * 0.5);
         let fractions = self.lines(cave).map(|(_, _, fraction)| fraction);
@@ -273,7 +275,7 @@ impl Pip {
         &self,
         fractions: impl Iterator<Item = f32>,
         [target, centre]: [f32; 2],
-        previous: Jets,
+        previous: Axes,
     ) -> [f32; INPUTS] {
         let mut values = [0.0; INPUTS];
         for (slot, fraction) in values[RAYS].iter_mut().zip(fractions) {
@@ -284,12 +286,12 @@ impl Pip {
             ((target - self.x) / 60.0).clamp(-1.0, 1.0),
             ((centre - self.y) / 22.0).clamp(-1.0, 1.0),
         ]);
-        let [up, down, left, right] = previous;
-        values[FEEDBACK].copy_from_slice(&[up, down, left, right, self.hp as f32 / 100.0]);
+        let [x, y] = previous;
+        values[FEEDBACK].copy_from_slice(&[x, y, self.hp as f32 / 100.0]);
         values
     }
 
-    fn frame(&self, cave: &Cave, t: u32, state: &State, choices: Jets) -> Value {
+    fn frame(&self, cave: &Cave, t: u32, state: &State, choices: Axes) -> Value {
         let rays: Vec<_> = self
             .lines(cave)
             .map(|(dx, dy, fraction)| {
@@ -303,7 +305,7 @@ impl Pip {
         self.observation(t, state, choices, rays)
     }
 
-    fn observation(&self, t: u32, state: &State, choices: Jets, rays: Vec<[f32; 2]>) -> Value {
+    fn observation(&self, t: u32, state: &State, choices: Axes, rays: Vec<[f32; 2]>) -> Value {
         json!({
             "t": t, "x": self.x, "y": self.y, "a": self.a, "hp": self.hp,
             "memory": state.as_array(), "rays": rays, "choices": choices, "jets": self.jets,
@@ -404,7 +406,7 @@ fn trial<'a, 'n>(
 }
 
 // Ordinary play specializes the loop with an empty tick observer.
-fn ignore_tick(_: u32, _: &Pip, _: Jets, _: &Trial, _: usize) {}
+fn ignore_tick(_: u32, _: &Pip, _: Axes, _: &Trial, _: usize) {}
 
 fn play(craft: Craft<'_>, cave: Cave, record: Recording<'_>) -> Trial {
     let capacity = cave.timeout_ticks().div_ceil(FRAME_TICKS) as usize + 1;
@@ -453,7 +455,7 @@ fn record_flight(
     craft: Craft<'_>,
     cave: &Cave,
     events: Option<&mut Vec<FlightEvent>>,
-    capture: impl FnMut(&Pip, &Trial, &State, Jets),
+    capture: impl FnMut(&Pip, &Trial, &State, Axes),
 ) -> Trial {
     let Some(events) = events else {
         return simulate(craft, cave, ignore_tick, capture);
@@ -474,8 +476,8 @@ fn record_flight(
 fn simulate<'n>(
     craft: impl Into<Craft<'n>>,
     cave: &Cave,
-    mut observe: impl FnMut(u32, &Pip, Jets, &Trial, usize),
-    mut capture: impl FnMut(&Pip, &Trial, &State, Jets),
+    mut observe: impl FnMut(u32, &Pip, Axes, &Trial, usize),
+    mut capture: impl FnMut(&Pip, &Trial, &State, Axes),
 ) -> Trial {
     let Craft { network, chassis } = craft.into();
     let mut pip = Pip::new(cave);

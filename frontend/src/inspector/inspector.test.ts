@@ -59,7 +59,7 @@ it('names every weight as the engine uses it', () => {
   const first = step(encoded, new Array(sizes.memory).fill(0))
   const later = sequence(2, 2 * sizes.input, 128).slice(sizes.input)
   const second = step(totals('encoder', later).map(Math.tanh), first)
-  const outputs = [first, second].map(memory => totals('output', totals('decoder', memory).map(Math.tanh)).map(sigmoid))
+  const outputs = [first, second].map(memory => totals('output', totals('decoder', memory).map(Math.tanh)).map(x => Math.tanh(x / 2)))
 
   const trace = rust('neural/tests/reference/known_answers.rs').split('TRACE')[1]!.split('= [')[1]!
     .match(/-?\d+\.\d+/g)!.map(Number)
@@ -70,10 +70,10 @@ it('names every weight as the engine uses it', () => {
 })
 
 it('covers every stored number once', () => {
-  expect(blocks.map(blockRange).flat()).toEqual([0, 768, 768, 2592, 2592, 4416, 4416, 6240, 6240, 6636, 6636, 6688])
-  expect(parameterCount).toBe(6688)
-  expect(copy.en.indexNote).toContain('from 0 to 6,687.')
-  expect(copy.fr.indexNote.replace(/\s/g, ' ')).toContain('de 0 à 6 687.')
+  expect(blocks.map(blockRange).flat()).toEqual([0, 720, 720, 2544, 2544, 4368, 4368, 6192, 6192, 6588, 6588, 6614])
+  expect(parameterCount).toBe(6614)
+  expect(copy.en.indexNote).toContain('from 0 to 6,613.')
+  expect(copy.fr.indexNote.replace(/\s/g, ' ')).toContain('de 0 à 6 613.')
 })
 
 it('quotes the starting range and mutation rate the engine uses', () => {
@@ -148,11 +148,11 @@ it('summarises blocks without losing values', () => {
 })
 
 const frame = (t: number, extra: Partial<Frame> = {}) =>
-  ({ t, hp: 90, memory: new Array(sizes.memory).fill(0.25), choices: [0.2, 0.9, 0, 0.4], jets: [0.2, 0.75, 0, 0], ...extra }) as Frame
+  ({ t, hp: 90, memory: new Array(sizes.memory).fill(0.25), choices: [0.4, -0.9], jets: [0, 0.75, 0, 0], ...extra }) as Frame
 const run = (frames: Frame[]) => ({ finished: true, hp: 90, ms: 4200, tape: { frames } }) as unknown as Run
 
 it('shows a recording only from samples with every reading', () => {
-  const flight = readFlight(run([frame(0), frame(100, { memory: undefined }), frame(200, { choices: [0.5, 2, 0, 0] }), frame(250, { jets: undefined }), frame(300)]))!
+  const flight = readFlight(run([frame(0), frame(100, { memory: undefined }), frame(200, { choices: [0.5, -1.01] }), frame(250, { jets: undefined }), frame(300)]))!
   expect(flight.moments.map(({ t }) => t)).toEqual([0, 300])
   expect(flight).toMatchObject({ end: 300, missing: 3 })
   expect(readFlight(run([frame(0), frame(100, { memory: [Number.NaN] })]))).toBeUndefined()
@@ -178,7 +178,7 @@ it('reads only the inputs a sample holds', () => {
   const { inputs } = moments[1]!
   expect(sensed).toBe(2)
   for (let index = 0; index < lookCount; index++) expect(inputs[index]).toBeCloseTo(shares(index), 9)
-  expect(inputs.slice(26)).toEqual([0.2, 0.9, 0, 0.4, 0.9])
+  expect(inputs.slice(26)).toEqual([0.4, -0.9, 0.9])
   // Speed and the marker could only be guessed from other samples.
   expect(inputs.flatMap((value, index) => value === undefined ? [index] : [])).toEqual(unrecorded)
   expect(closest(inputs, 0, 16)).toMatchObject({ index: 9, clear: false })
@@ -215,34 +215,33 @@ it('describes samples the way the engine takes them', () => {
   expect(copy.fr.readingsNote).toContain(`${String(size).replace('.', ',')} unités de large`)
 })
 
-it('puts each jet on the side it pushes Pip towards, clear of her picture', () => {
+it('keeps the two axes clear of Pip’s picture', () => {
   for (const width of [240, 320, narrow - 1, narrow, 1200]) {
-    const { units: { output: [up, down, left, right] }, jets } = mapGeometry(width)
-    expect([up!.x, down!.x, left!.y, right!.y]).toEqual([jets.x, jets.x, jets.y, jets.y])
-    // Pip is 28 pixels wide and each jet's circle has a radius of 17.
-    for (const gap of [jets.y - up!.y, down!.y - jets.y, jets.x - left!.x, right!.x - jets.x]) expect(gap).toBeGreaterThan(14 + 17)
+    const { units: { output }, jets } = mapGeometry(width)
+    expect(output).toHaveLength(2)
+    for (const { x, y } of output) expect(Math.hypot(x - jets.x, y - jets.y)).toBeGreaterThan(14 + 17)
   }
 })
 
-for (const lang of ['en', 'fr'] as const) it(`writes each jet's name and power beside it in ${lang}`, async () => {
+for (const lang of ['en', 'fr'] as const) it(`writes each axis and signed answer beside it in ${lang}`, async () => {
   const [moment] = readFlight(run([frame(0), frame(100)]))!.moments
   const html = await renderToString(h(NetworkMap, { parameters: new Float32Array(parameterCount), gate: 'candidate', scale: 1, lang, moment }))
   const labels = html.match(/<g class="labels"[\s\S]*?<\/svg>/)![0]
   const words = [...labels.matchAll(/<text[^>]*>\s*([^<]*?)\s*<\/text>/g)].map(([, word]) => word)
-  for (const name of copy[lang].jets) expect(words).toContain(name)
-  expect(words.slice(-4)).toEqual([0.2, 0.75, 0, 0].map(formats(lang).percent))
+  for (const name of ['↔', '↕']) expect(words).toContain(name)
+  expect(words.slice(-2)).toEqual([0.4, -0.9].map(formats(lang).signed))
 })
 
-it.each([['en', 'Answer now', '0.40', 'Jet at 0%'], ['fr', 'Réponse actuelle', '0,40', 'Propulseur à 0\u202f%']] as const)(
+it.each([['en', 'Answer now', '0.40', 'Left 0% · Right 0%'], ['fr', 'Réponse actuelle', '0,40', 'Gauche 0 % · Droite 0 %']] as const)(
   'tells Pip’s answer apart from the power of the jet in %s', async (lang, label, answer, power) => {
     const { moments } = readFlight(run([frame(0), frame(100)]))!
-    const target = { layer: 'output', index: 3 } as const
+    const target = { layer: 'output', index: 0 } as const
     const html = await renderToString(h(DetailPanel, { parameters: new Float32Array(parameterCount), gate: 'candidate', scale: 1, lang, target, moment: moments[1] }))
     const now = html.match(/<p class="now"[\s\S]*?<\/p>/)![0].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ')
     // A screen reader needs the space between the two numbers.
-    expect(now.trim()).toBe(`${label} ${answer} ${power}`.replace(/\s+/g, ' '))
+    expect(now.trim()).toBe(`${label} +${answer} ${power}`.replace(/\s+/g, ' '))
     // Her next decision reads the answer again, never the power.
-    expect(inputReading(moments[1]!.inputs, inputAt.jets + 3, copy[lang], formats(lang))).toEqual({ value: 0.4, text: answer, measured: copy[lang].ownAnswer })
+    expect(inputReading(moments[1]!.inputs, inputAt.jets, copy[lang], formats(lang))).toEqual({ value: 0.4, text: answer, measured: copy[lang].ownAnswer })
   })
 
 it('steps through every sample from the keyboard', () => {
@@ -277,7 +276,7 @@ function ready(extra: { reference?: 'first' | 'previous', comparison?: Compariso
     },
     champion: {
       seed: 9, generation, generations: 8, continued: extra.reference === 'previous', population: 128, rank: 1, generator: 4, routeSeed: 3, screens: 2,
-      layout, inputOrder: 3, dimensions, parameters: parameterCount, sigma: 0.12, blocks, weights,
+      layout, inputOrder: 4, dimensions, parameters: parameterCount, sigma: 0.12, blocks, weights,
       reference: extra.reference && { kind: extra.reference, weights: weights.map(value => value / 2), sigma: 0.12 },
     },
   } as unknown as InspectionState
@@ -432,7 +431,7 @@ for (const lang of ['en', 'fr'] as const) {
     const words = html.replace(/<!--.*?-->/g, '').replace(/<small[^>]*>/g, '')
     expect(words).toContain(`${text.distance(fmt.tenths(3.2))} ${lookName(9, lang)}`)
     expect(html).toContain(text.distance(fmt.tenths(22.5)))
-    // The 31 rows wait until the player asks for them.
+    // The 29 rows wait until the player asks for them.
     expect(html).toContain(text.allReadings)
     expect(html).not.toContain('network-input')
     const missing = await sample(blind)
@@ -449,8 +448,8 @@ for (const lang of ['en', 'fr'] as const) {
     expect(await sample(adjusted)).toContain(text.distance(fmt.tenths(3.2)))
     const read = (index: number) => inputReading(near.inputs, index, text, fmt)
     expect(read(9)).toMatchObject({ text: fmt.plain(0.16), measured: text.lineOf(fmt.tenths(3.2), '20') })
-    expect(read(27)).toEqual({ value: 0.9, text: fmt.plain(0.9), measured: text.ownAnswer })
-    expect(read(30).measured).toBe('90 ' + text.hp)
+    expect(read(27)).toEqual({ value: -0.9, text: fmt.plain(-0.9), measured: text.ownAnswer })
+    expect(read(28).measured).toBe('90 ' + text.hp)
     for (const index of unrecorded) expect(read(index)).toEqual({ value: undefined, text: text.notRecorded, measured: '' })
     // The note on gaps names what is missing, and doesn't deny the inputs shown above it.
     for (const name of [lang === 'en' ? 'speed' : 'vitesse', text.inputGroups.marker]) expect(text.blank.toLowerCase()).toContain(name.toLowerCase())

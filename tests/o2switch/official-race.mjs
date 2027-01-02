@@ -1,6 +1,6 @@
 // What the rehearsal needs for an official race: a cave that nobody has seen before, some bots, and how they must fly.
 // The cave is made up in each run, so none is in the repository. A "secret" is a number that only this cave has.
-//   node official-race.mjs ENGINE FOLDER    writes FOLDER/cave.json, and prints one line for each bot and secret
+//   node official-race.mjs ENGINE FOLDER    writes FOLDER/cave.json and prints the brain kind, bots and secrets
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -26,7 +26,9 @@ cave.gates = cave.gates.map(gate => {
 writeFileSync(join(folder, 'cave.json'), JSON.stringify(cave))
 for (const { a } of cave.gates) console.log(`secret ${String(a[0]).slice(0, 9)}`)
 
-const bots = { finish: straightOn(), hover: new Uint8Array(26752), refused: new Uint8Array(26752).fill(255) }
+console.log('kind ' + engine.brainKind())
+const finish = straightOn()
+const bots = { finish, hover: new Uint8Array(finish.length), refused: new Uint8Array(finish.length).fill(255) }
 for (const [name, brain] of Object.entries(bots)) {
   const [{ summary, recording, error }] = fly(engine, [{ cave, brain }])
   const { outcome, hp, gates, ms, reached } = summary ?? {}

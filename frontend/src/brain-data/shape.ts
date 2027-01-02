@@ -1,9 +1,9 @@
 // The shape of Pip's network, in the storage order of engine/neural. A new size is one edit here,
 // beside the engine's own. The engine reports its table with every champion, and champion.ts
 // rejects any difference.
-export const layout = 3
+export const layout = 4
 /** Units in each layer: inputs, encoder, memory, decoder and outputs. */
-export const dimensions = [31, 24, 32, 12, 4] as const
+export const dimensions = [29, 24, 32, 12, 2] as const
 export const memoryCells = dimensions[2]
 
 export const gates = ['update', 'reset', 'candidate'] as const

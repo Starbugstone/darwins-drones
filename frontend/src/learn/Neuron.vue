@@ -23,8 +23,8 @@ const scenes = [
 ] as const
 const total = (i: number) => below.value * scenes[i]!.rock[0] + above.value * scenes[i]!.rock[1]
 const results = computed(() => scenes.map(({ fits }, i) => {
-  const out = 1 / (1 + Math.exp(-total(i)))
-  const push = powers([out])[0]!
+  const out = Math.tanh(total(i) / 2)
+  const push = powers([0, out])[0]!
   return { out, push, right: fits(push) }
 }))
 const won = computed(() => results.value.every(result => result.right))

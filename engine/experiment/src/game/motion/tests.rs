@@ -1,11 +1,10 @@
-//! Contacts in single rooms and scrolling caves under motion v7. They differ
+//! Contacts in single rooms and scrolling caves under motion v9. They differ
 //! only in how a corner stops Pip. Her jets are steady, so no case depends on
 //! a platform's tanh or exp. Every position and speed here is synthetic, except
 //! the one recorded contact.
 
 use super::super::fixtures::PIP;
 use super::super::route::Route;
-use super::super::OUTPUTS;
 use super::*;
 
 const FLOOR: usize = 2;
@@ -66,7 +65,7 @@ fn slide(cave: &Cave, edge: usize, facet: usize, offset: f32, speed: f32) -> (Pi
 
 fn coast(pip: &mut Pip, cave: &Cave) {
     // Ask for the powers that the jets already have.
-    let choices: [f32; OUTPUTS] = pip.jets.map(|power| (1.0 + power) * 0.5);
+    let choices = super::super::tests::ask(pip.jets);
     pip.step(cave, choices);
 }
 
@@ -293,12 +292,12 @@ fn sliding_along_the_floor_into_thorns_ends_the_flight() {
     let mut pip = Pip::new(&cave);
     let mut before = [0.0; 2];
     for _ in 1..124 {
-        pip.step(&cave, [0.5, 0.5, 0.5, 1.0]);
+        pip.step(&cave, [1.0, 0.0]);
         before = [pip.dx, pip.dy];
     }
     assert!(pip.touching[FLOOR]);
     assert_eq!(pip.hp, 100);
-    pip.step(&cave, [0.5, 0.5, 0.5, 1.0]);
+    pip.step(&cave, [1.0, 0.0]);
     assert!(before[0] > 0.45 && pip.dx < 0.25, "{before:?} {}", pip.dx);
     assert_eq!(pip.hp, 0);
 }
@@ -370,7 +369,7 @@ fn a_slow_scrape_over_every_joint_stays_free() {
 }
 
 #[test]
-fn the_same_four_commands_move_each_body_at_its_own_rate() {
+fn the_same_two_commands_move_each_body_at_its_own_rate() {
     for (chassis, response, push, cost) in [
         (Chassis::Pip, 0.1, 0.004, 45),
         (Chassis::Scout, 0.11, 0.0032, 36),
@@ -379,15 +378,18 @@ fn the_same_four_commands_move_each_body_at_its_own_rate() {
     ] {
         let mut bot = Pip::at([0.0, 0.0]);
         bot.handling = chassis.handling();
-        bot.drift([1.0, 0.0, 0.0, 1.0]);
+        bot.drift([1.0, 1.0]);
         assert_eq!(bot.jets, [response, 0.0, 0.0, response]);
         assert_eq!([bot.dx, bot.dy], [push * response; 2]);
         let mut undamaged = Pip { ..bot };
         assert_eq!(bot.strike(0.145, 0.0, 0), cost);
         assert_eq!(bot.hp, 100 - cost);
         for _ in 0..50 {
-            let reverse = [0.0, 1.0, 1.0, 0.0];
+            let reverse = [-1.0, -1.0];
             bot.drift(reverse);
+            let [up, down, left, right] = bot.jets;
+            assert!(up == 0.0 || down == 0.0);
+            assert!(left == 0.0 || right == 0.0);
             undamaged.drift(reverse);
             assert_eq!(state(&bot).0, state(&undamaged).0);
         }

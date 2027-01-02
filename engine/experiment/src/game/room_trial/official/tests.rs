@@ -63,7 +63,7 @@ fn caves() -> Vec<Level> {
 /// Full power to the right and a little up, so she hits the roof shortly before the gate and still gets through.
 fn along_the_roof() -> Vec<f32> {
     let mut weights = vec![0.0; PARAM_COUNT];
-    let jets = [0.5, -100.0, -100.0, 100.0];
+    let jets = [100.0, 0.58];
     weights[PARAM_COUNT - OUTPUTS..].copy_from_slice(&jets);
     weights
 }
@@ -168,8 +168,15 @@ fn a_cave_from_a_file_gives_the_flight_of_the_original() {
 #[test]
 fn a_failed_flight_reaches_the_furthest_point_on_its_way_to_the_next_gate() {
     let mut turned_back = 0;
-    for level in [corridor(true), brief(Level::twelve_rooms(1, true))] {
-        for weights in brains() {
+    for level in [
+        corridor(true),
+        brief(Level::twelve_rooms(1, true)),
+        brief(Level::twelve_rooms(2, true)),
+    ] {
+        for weights in brains()
+            .into_iter()
+            .chain((1..=16).map(|seed| Pilot::fresh(&mut Random::new(seed)).weights))
+        {
             let network = Network::from_slice(&weights).unwrap();
             // The best place so far, from Pip's own position on every tick that she survived.
             let (mut passed, mut best, mut last) = (0, 0.0_f32, 0.0);
@@ -239,7 +246,7 @@ fn flying_past_a_gate_gains_nothing_and_turning_back_loses_nothing() {
 fn only_a_whole_and_finite_brain_flies() {
     let cave = read(&brief(Level::twelve_rooms(2, true)));
     let good = bytes(&[LARGEST_WEIGHT; PARAM_COUNT]);
-    assert_eq!(good.len(), 26_752);
+    assert_eq!(good.len(), 26_456);
     assert!(cave.fly(&good).is_ok());
     let last = |weight: f32| [&good[..good.len() - 4], &weight.to_le_bytes()].concat();
     let bad = [

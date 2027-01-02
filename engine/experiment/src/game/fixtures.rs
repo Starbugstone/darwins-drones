@@ -16,7 +16,7 @@ const DECODER: usize = Network::DECODER.start;
 const HEAD: usize = Network::HEAD.start;
 const HEAD_BIASES: [usize; OUTPUTS] = {
     let first = Network::HEAD.end - OUTPUTS;
-    [first, first + 1, first + 2, first + 3]
+    [first, first + 1]
 };
 
 pub(crate) fn finish_weights() -> [f32; PARAM_COUNT] {
@@ -28,10 +28,9 @@ pub(crate) fn finish_weights() -> [f32; PARAM_COUNT] {
     weights[MOTION.start + 1] = -3.0;
     weights[CANDIDATE] = 1.0;
     weights[DECODER] = 1.0;
-    weights[HEAD] = 2.0;
-    weights[HEAD + Network::LAYOUT.decoded] = -2.0;
-    let [.., right] = HEAD_BIASES;
-    weights[right] = 0.5;
+    weights[HEAD + Network::LAYOUT.decoded] = 2.2;
+    let [right, _] = HEAD_BIASES;
+    weights[right] = 0.58;
     weights
 }
 
@@ -41,11 +40,11 @@ pub(super) fn finish_pilot() -> Network {
 
 pub(crate) fn impact_weights() -> [f32; PARAM_COUNT] {
     let mut weights = [0.0; PARAM_COUNT];
-    let [up, _, left, _] = HEAD_BIASES;
+    let [left, up] = HEAD_BIASES;
     // Both burn steadily, back into the wall and then up into the roof. Any
     // harder and the first hit would already end the flight.
-    weights[up] = 0.875;
-    weights[left] = 0.375;
+    weights[up] = 0.94;
+    weights[left] = -0.46;
     weights
 }
 
@@ -55,7 +54,7 @@ pub(super) fn impact_pilot() -> Network {
 
 pub(super) fn timeout_pilot() -> Network {
     // Constant candidate, half retained per decision and no link to any jet.
-    // Every choice stays at one half, so no jet ever burns.
+    // Every choice stays at zero, so no jet ever burns.
     let mut weights = [0.0; PARAM_COUNT];
     weights[CANDIDATE_BIAS] = 1.0;
     Network::from_slice(&weights).unwrap()
@@ -78,24 +77,18 @@ pub(super) fn recount(fly: impl Fn(Recording<'_>) -> super::Trial) {
         habits.near
     );
 
-    // Inputs 26 to 29 are the choices before. Only the recording has the last ones.
+    // Inputs 26 and 27 are the choices before. Only the recording has the last ones.
     let tape = fly(Recording::Comparison).tape.unwrap();
     let last = tape["frames"].as_array().unwrap().last().unwrap()["choices"].clone();
-    let mut choices: Vec<[f32; 4]> = seen.iter().map(|i| i[26..30].try_into().unwrap()).collect();
+    let mut choices: Vec<[f32; 2]> = seen.iter().map(|i| i[26..28].try_into().unwrap()).collect();
     choices.push(serde_json::from_value(last).unwrap());
-    let power = |choice: f32| {
-        if choice > 0.5 {
-            2.0 * choice - 1.0
-        } else {
-            0.0
-        }
-    };
-    let jet = |jet: usize| {
+    let power = |v: f32| ((v.abs() - 0.05).max(0.0) / 0.95).copysign(v);
+    let axis = |axis: usize| {
         choices
             .windows(2)
-            .map(move |c| (power(c[1][jet]) - power(c[0][jet])).abs())
+            .map(move |c| (power(c[1][axis]) - power(c[0][axis])).abs())
     };
-    let changes: f32 = (0..4).flat_map(jet).sum();
+    let changes: f32 = (0..2).flat_map(axis).sum();
     assert!(changes > 1.0);
     assert!(
         (habits.jumpy - changes).abs() < 0.001,
@@ -120,7 +113,7 @@ struct Row {
     dx: f64,
     dy: f64,
     jets: [f64; 4],
-    choices: [f64; 4],
+    choices: [f64; 2],
     hp: u8,
     touching: [bool; 4],
     checkpoint: bool,
@@ -183,7 +176,7 @@ struct Report {
 /// Run the fixed practice fixtures and return JSON with one row per completed tick.
 pub fn practice_fixtures() -> String {
     serde_json::to_string(&Report {
-        version: 2,
+        version: 3,
         fixtures: [
             run("finish", PIP, "chamber", finish_pilot()),
             run("impact", BOOM, "chamber", impact_pilot()),

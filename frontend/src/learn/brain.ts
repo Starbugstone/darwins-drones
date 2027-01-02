@@ -6,7 +6,7 @@ export interface Thought {
   encoder: number[]
   memory: number[]
   decoder: number[]
-  /** The network's answers, from 0 to 1, for the up, down, left and right jets. */
+  /** The network's answers, from −1 to +1, for horizontal and vertical thrust. */
   answers: number[]
 }
 
@@ -28,7 +28,7 @@ export function think(weights: ArrayLike<number>, inputs: readonly number[], not
   const idea = layer('candidate', encoder, Math.tanh, notes.map((note, i) => note * reset[i]!))
   const memory = notes.map((note, i) => keep[i]! * note + (1 - keep[i]!) * idea[i]!)
   const decoder = layer('decoder', memory, Math.tanh)
-  return { inputs, encoder, memory, decoder, answers: layer('output', decoder, sigmoid) }
+  return { inputs, encoder, memory, decoder, answers: layer('output', decoder, value => Math.tanh(value / 2)) }
 }
 
 export const blank = (): number[] => new Array(blocks.find(({ name }) => name === 'update')!.rows).fill(0)
@@ -43,5 +43,7 @@ export function flightOfThought(weights: ArrayLike<number>, inputs: readonly (re
   })
 }
 
-/** The power that each jet is asked for. A jet stays off until its answer passes one half. */
-export const powers = (answers: readonly number[]) => answers.map(answer => Math.max(0, 2 * answer - 1))
+/** Requested up, down, left and right powers before the chassis smooths them. */
+export function powers([x = 0, y = 0]: readonly number[]) {
+  return [y, -y, -x, x].map(value => Math.max(0, (value - .05) / .95))
+}

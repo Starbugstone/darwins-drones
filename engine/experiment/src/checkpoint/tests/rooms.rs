@@ -47,7 +47,7 @@ fn a_bot_from_the_easier_courses_carries_on_into_rooms_and_back() {
                 assert!(saved == resumed.checkpoint().unwrap());
                 let header = Checkpoint::read(&saved).unwrap().header;
                 assert_eq!(json!(header.route), next["route"]);
-                assert_eq!((header.rules.generator, header.rules.motion), (5, 7));
+                assert_eq!((header.rules.generator, header.rules.motion), (5, 9));
                 let report = check_inspection(&resumed);
                 assert_eq!(report["generator"], 5);
                 assert_eq!(report["routeSeed"], 42);

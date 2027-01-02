@@ -18,7 +18,9 @@ fn play(network: &Network, seed: u32, style: &str, record: bool) -> game::Trial 
     let mut inputs = [0.0; INPUTS];
     inputs[0] = (seed & 0xffff) as f32 / 65536.0;
     inputs[1] = style.len() as f32 / 10.0;
-    let [progress, y, ..] = network.step(&inputs, &mut State::default());
+    let [progress, y] = network
+        .step(&inputs, &mut State::default())
+        .map(|v| (v + 1.0) * 0.5);
     game::Trial {
         progress,
         hp: 100,
@@ -190,19 +192,19 @@ fn inspection_preserves_float32_limits_and_layout_three_offsets() {
     run.advance_with(16, play);
     run.parents[0].weights[..5].copy_from_slice(&[-0.0, f32::from_bits(1), -1e18, 1e18, 0.1]);
     let report = check_inspection(&run);
-    assert_eq!(report["layout"], 3);
-    assert_eq!(report["inputOrder"], 3);
-    assert_eq!(report["dimensions"], json!([31, 24, 32, 12, 4]));
-    assert_eq!(report["parameters"], 6688);
+    assert_eq!(report["layout"], 4);
+    assert_eq!(report["inputOrder"], 4);
+    assert_eq!(report["dimensions"], json!([29, 24, 32, 12, 2]));
+    assert_eq!(report["parameters"], 6614);
     assert_eq!(
         report["blocks"],
         json!([
-            {"name":"encoder",   "rows":24,"cols":31,"w":0,   "u":null,"b":744},
-            {"name":"update",    "rows":32,"cols":24,"w":768, "u":1536,"b":2560},
-            {"name":"reset",     "rows":32,"cols":24,"w":2592,"u":3360,"b":4384},
-            {"name":"candidate", "rows":32,"cols":24,"w":4416,"u":5184,"b":6208},
-            {"name":"decoder",   "rows":12,"cols":32,"w":6240,"u":null,"b":6624},
-            {"name":"output",    "rows":4, "cols":12,"w":6636,"u":null,"b":6684}
+            {"name":"encoder",   "rows":24,"cols":29,"w":0,   "u":null,"b":696},
+            {"name":"update",    "rows":32,"cols":24,"w":720, "u":1488,"b":2512},
+            {"name":"reset",     "rows":32,"cols":24,"w":2544,"u":3312,"b":4336},
+            {"name":"candidate", "rows":32,"cols":24,"w":4368,"u":5136,"b":6160},
+            {"name":"decoder",   "rows":12,"cols":32,"w":6192,"u":null,"b":6576},
+            {"name":"output",    "rows":2, "cols":12,"w":6588,"u":null,"b":6612}
         ])
     );
 }
@@ -620,7 +622,7 @@ fn reject_all(bytes: &[u8], message: &str) {
 }
 
 #[test]
-fn v5_container_with_generator_3_and_first_generation_match_the_frozen_vector() {
+fn v6_container_with_generator_3_and_first_generation_match_the_frozen_vector() {
     // All candidates tie, so their weights follow the original SplitMix64
     // draws. A separate program worked these bytes out from the format alone.
     // It also reproduces the vectors frozen for the two earlier containers.
@@ -631,28 +633,28 @@ fn v5_container_with_generator_3_and_first_generation_match_the_frozen_vector() 
     run.advance_with(16, play);
     let saved = run.checkpoint().unwrap();
     let header = concat!(
-        r#"{"build":"dd-experiment@0.1.0","rules":{"motion":7,"input_order":3,"generator":3,"#,
-        r#""seed_schedule":1,"evolution":1,"rewards":6,"layout":3,"dimensions":[31,24,32,12,4],"parameters":6688},"#,
-        r#""seed":42,"random":10718815429336910378,"generation":1,"continued":false,"population":16,"#,
+        r#"{"build":"dd-experiment@0.1.0","rules":{"motion":9,"input_order":4,"generator":3,"#,
+        r#""seed_schedule":1,"evolution":1,"rewards":6,"layout":4,"dimensions":[29,24,32,12,2],"parameters":6614},"#,
+        r#""seed":42,"random":15289131306061687050,"generation":1,"continued":false,"population":16,"#,
         r#""generations":10,"visible":0,"style":"gentle","preset":"balanced","weights":["#,
         "4607182418800017408,0,4607182418800017408,4607182418800017408,4607182418800017408,",
         "4607182418800017408,4607182418800017408,4607182418800017408]}",
     );
-    assert_eq!(saved.len(), 428_600);
-    assert_eq!(&saved[..7], b"PIPS\x05\xed\x01");
+    assert_eq!(saved.len(), 423_864);
+    assert_eq!(&saved[..7], b"PIPS\x06\xed\x01");
     assert_eq!(&saved[7..500], header.as_bytes());
     let (records, sum) = saved[500..].split_last_chunk::<4>().unwrap();
     assert_eq!(
         &records[..12],
         &[0x8f, 0xc2, 0xf5, 0x3d, 0x59, 0x27, 0x2d, 0x3e, 0xb7, 0xc6, 0x73, 0xbe]
     );
-    assert_eq!(checksum(records), 0xd13b_b604);
-    assert_eq!(u32::from_le_bytes(*sum), 0x9348_fb02);
+    assert_eq!(checksum(records), 0x0bea_2d32);
+    assert_eq!(u32::from_le_bytes(*sum), 0x5e9d_2343);
     assert!(Session::resume(&saved).unwrap().checkpoint().unwrap() == saved);
 }
 
 #[test]
-fn saves_of_both_earlier_brains_are_refused_in_rooms_and_routes() {
+fn saves_of_earlier_brains_are_refused_in_rooms_and_routes() {
     let mut routed = plan("chamber", 10);
     routed["route"] = json!({"version":4,"seed":7,"screens":2});
     for (config, generator, two_boosters) in [(plan("chamber", 10), 3, 2), (routed, 4, 3)] {
@@ -663,7 +665,7 @@ fn saves_of_both_earlier_brains_are_refused_in_rooms_and_routes() {
 
         // Everything each earlier game wrote before its records: the last with
         // two boosters, the one with four jets and 16 memory values, then the
-        // last with gravity.
+        // last with gravity and the final four-output brain.
         for (version, parameters, rules) in [
             (
                 2,
@@ -686,6 +688,13 @@ fn saves_of_both_earlier_brains_are_refused_in_rooms_and_routes() {
                 "seed_schedule":1,"evolution":1,"rewards":6,"layout":3,
                 "dimensions":[31,24,32,12,4],"parameters":6688}),
             ),
+            (
+                5,
+                6688,
+                json!({"motion":7,"input_order":3,"generator":generator,
+                "seed_schedule":1,"evolution":1,"rewards":6,"layout":3,
+                "dimensions":[31,24,32,12,4],"parameters":6688}),
+            ),
         ] {
             let mut before = edit_header(&saved, |h| h["rules"] = rules);
             // Those rules stay unknown even if the save claims the new version.
@@ -694,7 +703,7 @@ fn saves_of_both_earlier_brains_are_refused_in_rooms_and_routes() {
             before[4] = version;
             before.truncate(records + 16 * 4 * (parameters + 1) + 4);
             reseal(&mut before);
-            let refusal = format!("unsupported Pip checkpoint version {version}, expected 5");
+            let refusal = format!("unsupported Pip checkpoint version {version}, expected 6");
             reject_all(&before, &refusal);
         }
     }
@@ -717,7 +726,7 @@ fn v5_saves_require_generator_4_only_for_routes() {
     assert!(expected.get("route").is_none());
     expected["rules"]["generator"] = json!(4);
     expected["route"] = config["route"].clone();
-    assert_eq!(&saved[..5], b"PIPS\x05");
+    assert_eq!(&saved[..5], b"PIPS\x06");
     assert_eq!(header(&saved), expected);
     // With identical synthetic trials only the header and checksum change.
     assert!(
@@ -730,14 +739,14 @@ fn v5_saves_require_generator_4_only_for_routes() {
     // them can supply ranks.
     for (bytes, own) in [(&room, 3), (&saved, 4)] {
         for generator in [2, 3, 4] {
-            for motion in 1..=7 {
+            for motion in 1..=10 {
                 for rewards in 1..=8 {
                     let changed = edit_header(bytes, |h| {
                         h["rules"]["generator"] = json!(generator);
                         h["rules"]["motion"] = json!(motion);
                         h["rules"]["rewards"] = json!(rewards);
                     });
-                    if [generator, motion, rewards] == [own, 7, 6] {
+                    if [generator, motion, rewards] == [own, 9, 6] {
                         assert!(Session::resume(&changed).is_ok());
                     } else {
                         reject_all(&changed, "incompatible Pip checkpoint rules");
@@ -784,7 +793,7 @@ fn ranks_from_a_room_can_start_a_route_but_older_motion_cannot() {
     route.advance_with(16, play);
     let current = route.checkpoint().unwrap();
     let rules = Checkpoint::read(&current).unwrap().header.rules;
-    assert_eq!((rules.generator, rules.motion, rules.rewards), (4, 7, 6));
+    assert_eq!((rules.generator, rules.motion, rules.rewards), (4, 9, 6));
     assert!(next(&current).unwrap().parents == route.parents);
     assert!(Session::resume(&saved).unwrap().checkpoint().unwrap() == saved);
 
@@ -858,11 +867,11 @@ fn all_readers_reject_incompatible_versions_rules_and_same_length_layouts() {
     });
     old[4] = 1;
     reseal(&mut old);
-    reject_all(&old, "version 1, expected 5");
+    reject_all(&old, "version 1, expected 6");
     let mut future = saved.clone();
-    future[4] = 6;
+    future[4] = 7;
     reseal(&mut future);
-    reject_all(&future, "version 6, expected 5");
+    reject_all(&future, "version 7, expected 6");
 
     let other_build = edit_header(&saved, |h| h["build"] = json!("dd-experiment@0.2.0"));
     reject_all(&other_build, "incompatible Pip checkpoint build");
@@ -870,15 +879,15 @@ fn all_readers_reject_incompatible_versions_rules_and_same_length_layouts() {
         ("motion", json!(8)),
         ("generator", json!(1)),
         ("input_order", json!(2)),
-        ("input_order", json!(4)),
+        ("input_order", json!(3)),
         ("seed_schedule", json!(2)),
         ("evolution", json!(2)),
         ("rewards", json!(7)),
         ("layout", json!(2)),
         ("parameters", json!(6687)),
         ("dimensions", json!([31, 24, 16, 12, 4])),
-        // These other widths still give exactly 6,688 values.
-        ("dimensions", json!([31, 18, 34, 18, 4])),
+        // These other widths still give exactly 6,614 values.
+        ("dimensions", json!([37, 21, 32, 18, 2])),
     ] {
         let bad = edit_header(&saved, |h| h["rules"][field] = changed);
         reject_all(&bad, "incompatible Pip checkpoint rules");
@@ -1007,7 +1016,7 @@ fn kept(bytes: &[u8]) -> Option<Pilot> {
 fn every_later_level_keeps_the_very_first_champion() {
     // A room, then a level that still holds its initial group, then one that doesn't.
     for stop in [1, 2, 11] {
-        let mut run = Session::new(&plan("gentle", 11).to_string(), 77).unwrap();
+        let mut run = Session::new(&plan("gentle", 11).to_string(), 1).unwrap();
         run.advance_with(16, play);
         let first = run.parents[0].clone();
         for _ in 1..stop {
@@ -1016,12 +1025,9 @@ fn every_later_level_keeps_the_very_first_champion() {
         let mut saved = run.checkpoint().unwrap();
         assert!(!has_first(&saved) && run.first.is_none());
         for (level, generations) in [(1, 10), (2, 1), (3, 12)] {
-            run = Session::continue_on(
-                &saved,
-                &plan("chamber", generations).to_string(),
-                77 + level,
-            )
-            .unwrap();
+            run =
+                Session::continue_on(&saved, &plan("chamber", generations).to_string(), 1 + level)
+                    .unwrap();
             assert!(run.prior.as_ref() != Some(&first) || (stop, level) == (1, 1));
             for _ in 0..generations.min(2) {
                 run.advance_with(16, play);
@@ -1047,7 +1053,7 @@ fn a_save_without_its_first_champion_still_trains_and_never_names_another() {
     run.advance_with(16, play);
     let full = run.checkpoint().unwrap();
     let small = without_first(&full);
-    assert_eq!(full.len() - small.len(), 26_764);
+    assert_eq!(full.len() - small.len(), 26_468);
     let mut restored = Session::resume(small).unwrap();
     assert!(restored.first.is_none());
     assert!(restored.checkpoint().unwrap() == small);
@@ -1321,10 +1327,10 @@ fn a_brain_keeps_its_chassis_on_resume_and_every_new_level() {
             if body == "pip" {
                 assert!(saved == legacy);
                 assert!(header.get("chassis").is_none());
-                assert_eq!(header["rules"]["motion"], 7);
+                assert_eq!(header["rules"]["motion"], 9);
             } else {
                 assert_eq!(header["chassis"], body);
-                assert_eq!(header["rules"]["motion"], 8);
+                assert_eq!(header["rules"]["motion"], 10);
                 reject_all(
                     &edit_header(&saved, |h| h["rules"]["motion"] = json!(7)),
                     INCOMPATIBLE_RULES,

@@ -1,5 +1,5 @@
 //! Paired with `paired_chamber`. Only the GRU's carried state is removed.
-//! Inputs 26 to 29 still carry the previous choices, so the pilot can use
+//! Inputs 26 and 27 still carry the previous choices, so the pilot can use
 //! feedback. This comparison is specific to the existing network and search.
 
 use super::*;

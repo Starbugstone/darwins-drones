@@ -8,12 +8,12 @@ import { blocks, layout, memoryCells, parameterCount } from '../../src/brain-dat
 // inspector's reported index, so swapping rows/columns or reading W instead of U fails.
 const start = (name, part) => blocks.find(block => block.name === name)[part]
 const cells = [
-  { block: 'encoder', part: 'w', row: 1, col: 2, index: 33 },
+  { block: 'encoder', part: 'w', row: 1, col: 2, index: 31 },
   { block: 'update', part: 'u', row: 1, col: 2, index: start('update', 'u') + memoryCells + 2 },
   { block: 'output', part: 'w', row: 1, col: 12, index: start('output', 'b') + 1 },
 ]
 // The bias of encoder unit E2, which reads the first cell's row.
-const bias = 745
+const bias = 697
 export const offsets = [...cells.map(cell => cell.index), bias]
 const network = (page, part) => page.getByTestId('network-' + part)
 const activate = (control, fr) => fr ? control.tap() : control.press('Enter')
@@ -93,25 +93,25 @@ async function checkButtons(page, fr, current, earlier) {
     assert(after.every(({ x, y }, i) => Math.abs(x - before[i].x) < 1 && Math.abs(y - before[i].y) < 1),
       name + ' moved the buttons: ' + JSON.stringify({ before, after }))
   }
-  await press('column-next', 34, 1, 3)
-  await press('row-next', 65, 2, 3)
-  await press('row-previous', 34, 1, 3)
-  // The bias is the 32nd column, one step back from the first input.
+  await press('column-next', 32, 1, 3)
+  await press('row-next', 61, 2, 3)
+  await press('row-previous', 32, 1, 3)
+  // The bias is the 30th column, one step back from the first input.
   await network(page, 'matrix').press('Home')
-  await press('column-previous', bias, 1, 31)
+  await press('column-previous', bias, 1, 29)
   await checkValues(page, fr, bias, current, earlier)
-  await press('column-next', 31, 1, 0)
+  await press('column-next', 29, 1, 0)
 
   // The same unit's full list shows both winners and the signed difference.
   await activate(network(page, 'cell').getByRole('button', { name: fr ? 'Ouvrir E2' : 'Open E2', exact: true }), fr)
   const list = network(page, 'weights-incoming')
   assert.equal(await list.count(), 0)
   await activate(page.locator('summary').filter({
-    hasText: fr ? 'Les 31 poids entrants et le biais' : 'All 31 incoming weights and the bias',
+    hasText: fr ? 'Les 29 poids entrants et le biais' : 'All 29 incoming weights and the bias',
   }), fr)
   await list.waitFor()
   assert.deepEqual(await list.locator('tbody').evaluateAll(rows => rows.map(row => Number(row.dataset.index))),
-    [...Array.from({ length: 31 }, (_, i) => 31 + i), bias])
+    [...Array.from({ length: 29 }, (_, i) => 29 + i), bias])
   for (const index of [cells[0].index, bias]) {
     const row = list.locator(`tbody[data-index="${index}"]`)
     const raw = await row.locator('data').getAttribute('value')
@@ -281,7 +281,7 @@ async function checkSensors(sample, fr, frame) {
     index: row.dataset.index, value: row.querySelector('data')?.getAttribute('value'),
     missing: row.querySelector('.missing')?.innerText,
   })))
-  assert.deepEqual(rows.map(row => row.index), Array.from({ length: 31 }, (_, i) => String(i)))
+  assert.deepEqual(rows.map(row => row.index), Array.from({ length: 29 }, (_, i) => String(i)))
   const missing = rows.filter(row => row.value === undefined)
   assert.deepEqual(missing.map(row => row.index), ['22', '23', '24', '25'])
   for (const row of missing) {
@@ -328,18 +328,18 @@ async function checkFlight(page, fr, tape, views) {
       await network(page, 'input').first().waitFor()
     }
     await checkSensors(sample, fr, pilots[1])
-    await checkJets(page, fr, pilots[1].jets)
+    await checkAxes(page, fr, pilots[1].choices)
   }
 }
 
-// The four jets keep their names on the map, with the power each one gives beside it.
-async function checkJets(page, fr, jets) {
-  const percent = new Intl.NumberFormat(fr ? 'fr' : 'en', { style: 'percent', maximumFractionDigits: 1 })
-  const names = fr ? ['Haut', 'Bas', 'Gauche', 'Droite'] : ['Up', 'Down', 'Left', 'Right']
+// The two axes show the raw signed answers from the worker.
+async function checkAxes(page, fr, choices) {
+  const signed = new Intl.NumberFormat(fr ? 'fr' : 'en', { signDisplay: 'exceptZero', minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const names = ['↔', '↕']
   const labels = page.locator('.map .labels')
   const shown = (await labels.locator('.strong').allTextContents()).map(text => text.trim())
-  assert.deepEqual(shown.slice(-4), names, 'Wrong jet names')
-  assert.deepEqual(await labels.locator('.power').allTextContents(), jets.map(percent.format), 'Wrong jet power')
+  assert.deepEqual(shown.slice(-2), names, 'Wrong axes')
+  assert.deepEqual(await labels.locator('.power').allTextContents(), choices.map(value => signed.format(value).replace('-', '−')), 'Wrong signed answer')
 }
 
 // Read only the four requested scalars from the application's own inspection

@@ -18,7 +18,7 @@ pub struct Layout {
 }
 
 /// An immutable network with a fixed layout version and five positive widths.
-/// The last is the number of outputs. Each sequence needs its own [`Memory`].
+/// The last width is the number of outputs. SIGNED selects a centred sigmoid, tanh(x / 2). Each sequence needs its own [`Memory`].
 ///
 /// For example, this test preset reads 33 inputs and carries 40 memory values.
 ///
@@ -48,6 +48,7 @@ pub struct Preset<
     const HIDDEN: usize,
     const DECODED: usize,
     const OUTPUTS: usize,
+    const SIGNED: bool = false,
 > {
     weights: Box<[f32]>,
 }
@@ -59,7 +60,8 @@ impl<
         const H: usize,
         const D: usize,
         const O: usize,
-    > Preset<V, I, E, H, D, O>
+        const SIGNED: bool,
+    > Preset<V, I, E, H, D, O, SIGNED>
 {
     /// Save this value alongside the weights to identify their layout.
     pub const LAYOUT: Layout = Layout {
@@ -132,7 +134,7 @@ impl<
         Memory::default()
     }
 
-    /// Advances one sequence and returns `O` values between 0 and 1 inclusive.
+    /// Advances one sequence and returns `O` values in −1..=1 for signed outputs or 0..=1 otherwise.
     /// The decoder reads the updated memory. This step allocates no heap memory.
     ///
     /// Inputs are unchecked. With the game preset, weights and inputs within
@@ -151,7 +153,12 @@ impl<
         let encoded: [f32; E] = dense(&self.weights[Self::ENCODER], input, f32::tanh);
         gru::step(&self.weights[Self::GRU], &encoded, &mut state.hidden);
         let decoded: [f32; D] = dense(&self.weights[Self::DECODER], &state.hidden, f32::tanh);
-        dense(&self.weights[Self::HEAD], &decoded, sigmoid)
+        if SIGNED {
+            // Match the old response above neutral without sacrificing either direction.
+            dense(&self.weights[Self::HEAD], &decoded, |x| (x * 0.5).tanh())
+        } else {
+            dense(&self.weights[Self::HEAD], &decoded, sigmoid)
+        }
     }
 }
 

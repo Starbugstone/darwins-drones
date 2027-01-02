@@ -91,8 +91,8 @@ const weight = (name: string) => blocks.find(block => block.name === name)!.w
 const starts = [weight('encoder'), weight('candidate'), weight('decoder'), weight('output')]
 useCanvas(network, () => pitch * 4 + 62, () => [thought.value, props.lesson], (context, width, colours) => {
   const { inputs, encoder, memory, decoder } = thought.value
-  const layers = [inputs, encoder, memory, decoder, power.value]
-  const x = layers.map((values, k) => values.map((_, i) => k === 4 ? width * (i + .5) / 4 : 12 + (width - (k === 2 ? 52 : 24)) * (i + .5) / values.length))
+  const layers = [inputs, encoder, memory, decoder, thought.value.answers]
+  const x = layers.map((values, k) => values.map((_, i) => k === 4 ? width * (i + .5) / values.length : 12 + (width - (k === 2 ? 52 : 24)) * (i + .5) / values.length))
   const y = layers.map((_, k) => k * pitch + (k === 4 ? 42 : 44))
   starts.forEach((start, k) => {
     const [from, to] = [dimensions[k]!, dimensions[k + 1]!]
@@ -134,17 +134,18 @@ useCanvas(network, () => pitch * 4 + 62, () => [thought.value, props.lesson], (c
   context.lineTo(width - 25, y[2]! + 4)
   context.lineTo(width - 31, y[2]! + 13)
   context.fill()
-  power.value.forEach((value, i) => {
+  thought.value.answers.forEach((answer, i) => {
+    const value = Math.abs(answer)
     const size = 7 + 8 * value
     context.save()
     context.translate(x[4]![i]! - 16, y[4]! + 2)
-    context.rotate([-90, 90, 180, 0][i]! * Math.PI / 180)
+    context.rotate((i === 0 ? (answer < 0 ? 180 : 0) : (answer < 0 ? 90 : -90)) * Math.PI / 180)
     context.fillStyle = value > .01 ? ink.gold : '#7f97bd'
     context.beginPath()
     for (const [a, b] of [[1, 0], [0, -.8], [0, -.35], [-1, -.35], [-1, .35], [0, .35], [0, .8]] as const) context.lineTo(a * size, b * size)
     context.fill()
     context.restore()
-    const text = percent.value.format(value)
+    const text = answer.toLocaleString(props.lang, { signDisplay: 'always', maximumFractionDigits: 2 })
     context.fillStyle = colours('color')
     context.font = `800 ${textSize(.81)}px Manrope, sans-serif`
     context.fillText(text, Math.min(x[4]![i]! + 2, width - context.measureText(text).width), y[4]! + 7)

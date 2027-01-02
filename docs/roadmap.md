@@ -26,6 +26,8 @@ The [account build](../frontend/verification/accounts/README.md) has English and
 
 ## Local training in this build
 
+The [new brain](training/neural-network.md#two-choices-four-jets) asks for horizontal and vertical thrust. Opposing jets can never fire together. Older guest bots [start again with the same name, look and plan](training/bot-memory.md#a-bot-that-used-four-outputs). Their earlier saves stay on the device.
+
 [Group playback](training/pip-reactions.md#which-pilot-the-portrait-follows) stays with the selected pilot by default. Players can cycle through active pilots or jump to the leader. Automatic switching after stalls and crashes is optional. These controls affect only the recorded flight.
 
 New [Great cavern plans](training/levels.md) use gate direction, closing speed and progress towards the doorway. Players can switch off early waypoints. [Deploy the compatible reader first](../engine/experiment/README.md#great-cavern-navigation) so a rollback can still open each bot.
