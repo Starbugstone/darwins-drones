@@ -250,15 +250,30 @@ fn every_kind_of_recording_observes_the_same_flight() {
         let mut state = State::default();
         let choices: Vec<_> = inputs.iter().map(|i| network.step(i, &mut state)).collect();
         assert_eq!(frames.last().unwrap()["choices"], json!(choices.last()));
-        for frame in frames {
+        // The two steered rays require the actual velocity and gate cursor
+        // at the sample. Recover them independently of the replay writer.
+        let mut samples = Vec::new();
+        fly(
+            &network,
+            &level,
+            None,
+            |_| {},
+            |_, _, _| {},
+            |pip, _, _, _, _, gate| {
+                samples.push((pip.dx, pip.dy, gate.centre()));
+            },
+        );
+        assert_eq!(samples.len(), frames.len());
+        for (frame, (vx, vy, target)) in frames.iter().zip(samples) {
             assert_eq!(frame["memory"].as_array().unwrap().len(), dd_neural::HIDDEN);
             assert_eq!(frame["choices"].as_array().unwrap().len(), OUTPUTS);
             let tick = (frame["t"].as_u64().unwrap() as u32 * 120 + 500) / 1000;
             let place = [&frame["x"], &frame["y"]].map(|v| v.as_f64().unwrap() as f32);
-            let pip = Pip::at(place);
+            let mut pip = Pip::at(place);
+            (pip.dx, pip.dy) = (vx, vy);
             let rays = frame["rays"].as_array().unwrap();
             assert_eq!(rays.len(), 22);
-            for (end, (dx, dy, f)) in rays.iter().zip(pip.level_lines(&level, tick)) {
+            for (end, (dx, dy, f)) in rays.iter().zip(pip.level_lines(&level, tick, target)) {
                 assert_eq!(end[0], (pip.x + dx * f).clamp(0.0, level.size[0]) as f64);
                 assert_eq!(end[1], (pip.y + dy * f).clamp(0.0, level.size[1]) as f64);
             }

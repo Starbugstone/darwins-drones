@@ -344,16 +344,25 @@ mod tests {
         });
     }
 
+    // A repeatable course where the final exam changes the winner under
+    // input order 5. Keep the two room kinds fixed across both tests.
+    fn room_plan(plan: &mut Value) {
+        plan["style"] = json!("custom");
+        plan["route"] = json!({"version":5, "seed":42, "rooms":2, "plan":[
+            {"kind":"hall","difficulty":"easy","hazard":"none","mover":"none","stamp":1},
+            {"kind":"passage","difficulty":"easy","hazard":"none","mover":"none","stamp":2}
+        ]});
+    }
+
     // Real flights here, because rooms have a flight loop of their own.
     #[test]
     fn rewards_for_how_she_flies_pick_the_winner_in_rooms() {
         let mut course: Value = serde_json::from_str(&plan(16, 1, json!({}))).unwrap();
-        course["style"] = json!("random");
-        course["route"] = json!({"version":5, "seed":42, "rooms":2});
+        room_plan(&mut course);
         let config = Config::parse(&course.to_string()).unwrap();
         let mut levels = Levels::new();
         let mut fly = flyer(&config, &mut levels);
-        check_extras(course, 2, |network, seed, style, record| {
+        check_extras(course, 8, |network, seed, style, record| {
             let record = if record {
                 Recording::Comparison
             } else {
@@ -374,13 +383,12 @@ mod tests {
             weights.iter().map(|w| w.as_f64().unwrap() as f32).collect()
         };
         // Screens, then a cave made of rooms, which every pilot of the exam has to find again.
-        for (generations, seed, rooms) in [(1, 2, false), (2, 3, false), (2, 1, true)] {
+        for (generations, seed, rooms) in [(1, 4, false), (2, 2, false), (2, 4, true)] {
             let course = |generations| {
                 let mut plan: Value =
                     serde_json::from_str(&plan(16, generations, json!({}))).unwrap();
                 if rooms {
-                    plan["style"] = json!("random");
-                    plan["route"] = json!({"version":5, "seed":42, "rooms":2});
+                    room_plan(&mut plan);
                 }
                 plan.to_string()
             };

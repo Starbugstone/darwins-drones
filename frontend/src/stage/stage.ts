@@ -14,6 +14,7 @@ import { makePip } from './pip'
 import { pipActor } from './pipPortrait'
 import { projection } from './projection'
 import type { PipPerformance } from './reaction'
+import { groupRays } from './groupRays'
 import { nextRoomGate } from './roomGates'
 import { clearRoomPose, roofOver } from './roomGeometry'
 import { amber, clamp, emptyPose, sameRecording, visibleCount, wallAt, type Pose, type ReplayNames, type StageProps } from './replay'
@@ -239,9 +240,12 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       else jets.add(track, poses[i]!, 'early', .84)
     }
     jets.end()
-    // A contact between full sensor frames has no measured rays of its own.
-    if (!sample && runs && showRays && lead.index >= 0 && !performance?.contact) {
-      rays(ctx, view, runs.latest.tape.frames[lead.index]!)
+    if (showRays && lead.index >= 0) {
+      // Group tracks only carry poses. Compare has measured rays except between samples at contact.
+      if (sample) {
+        const gate = level ? next : nextRoomGate(sample.leadEvents, timeMs)
+        rays(ctx, view, groupRays(sample, lead, gate, sample.trackHeadings?.[0]?.[lead.index]))
+      } else if (runs && !performance?.contact) rays(ctx, view, runs.latest.tape.frames[lead.index]!)
     }
     const lift = hasJets(sample ? sample.tracks[0]! : runs!.latest.tape.frames) ? puffRoom(radius) : 0
     if (showTrail) {

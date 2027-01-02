@@ -10,7 +10,7 @@ The [training guides](training/README.md) describe the local game. The sections 
 
 | Area | Local practice |
 | --- | --- |
-| Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-4) reach 20 and 60 game units. These units have no conversion to metres. |
+| Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-5) reach 64 and 96 game units. These units have no conversion to metres. |
 | Single room | Generator v3 uses one camera, one checkpoint, and a 10-second limit. Omit `route` to choose it. The [single-room experiment](training/results.md) ran on it with the earlier motion v2. |
 | Scrolling cave | New levels use [generator v4](training/architecture.md#how-a-plan-becomes-a-cave). Each screen adds 64 game units and nine seconds to one continuous flight. A checkpoint marks each join. Two screens give 18 seconds. The clock, HP, and pilot memory carry across joins. |
 | Vertical cave | **Vertical caves** use [generator v5](training/architecture.md#caves-made-of-rooms). Two to six rooms climb, fall, and turn back on themselves. Each length adds [one new kind of room](training/levels.md#climb-through-vertical-caves). All of them are easy rooms. |
@@ -57,18 +57,18 @@ The generator exposes course length, clearance bounds, vertical variation, turn 
 
 ## Pilot interface
 
-All four bodies share 29 inputs and two signed outputs. Rays point in screen directions regardless of lean. Players can toggle the visible rays. Never supply absolute world coordinates, a map, a seed, or future checkpoint locations.
+All four bodies share 29 inputs and two signed outputs. Lean has no effect on sensing. Two rays follow motion and the active gate and the rest point in fixed screen directions. Players can toggle the visible rays. Never supply absolute world coordinates, a map, a seed, or future checkpoint locations.
 
 | Input indices, starting at zero | Count | Meaning |
 | --- | ---: | --- |
-| 0 to 15 | 16 | Distance rays covering 360 degrees, range 20 game units |
-| 16 to 21 | 6 | Extended forward rays, range 60 game units |
+| 0 to 15 | 16 | Distance rays covering 360 degrees, range 64 game units |
+| 16 to 21 | 6 | Four oblique forward rays, one along travel and one towards the gate centre, range 96 game units |
 | 22 to 23 | 2 | Horizontal and vertical velocity |
 | 24 to 25 | 2 | Direction or displacement to the current target |
 | 26 to 27 | 2 | Previous horizontal and vertical choices |
 | 28 | 1 | Remaining health |
 
-The [network guide](training/neural-network.md) specifies input order 4 and network layout 4. Each pilot starts every flight with zeroed memory and previous choices. Use Float32 values, a 24-unit dense encoder, a 32-cell GRU and a 12-unit dense decoder. The hidden layers use tanh and standard GRU gates.
+The [network guide](training/neural-network.md) specifies input order 5 and network layout 4. Each pilot starts every flight with zeroed memory and previous choices. Use Float32 values, a 24-unit dense encoder, a 32-cell GRU and a 12-unit dense decoder. The hidden layers use tanh and standard GRU gates.
 
 Each output uses `tanh((weighted sum + bias) / 2)`. Positive means right or up. Negative means left or down. Smooth the signed thrust before dividing it between opposing jets. The four jet powers still drive replays, sound and directional rewards.
 

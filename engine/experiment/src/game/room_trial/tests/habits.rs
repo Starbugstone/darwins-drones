@@ -110,6 +110,13 @@ fn the_free_space_around_her_decides_what_is_high() {
     for y in [middle - 1.0, middle + 1.0] {
         assert!(level.upper(0, [0.0, y], &near(0.3, 0.4)));
         assert!(!level.upper(0, [0.0, y], &near(0.4, 0.3)));
+        // Both rays hit beyond the local lane, so room height breaks the tie.
+        for (up, down) in [(25., 30.), (30., 25.)] {
+            assert_eq!(
+                level.upper(0, [0., y], &near(up / 64., down / 64.)),
+                y > middle
+            );
+        }
         // Neither end in sight, or no look lines at the very end of a flight.
         assert_eq!(level.upper(0, [0.0, y], &FAR), y > middle);
         assert_eq!(level.upper(0, [0.0, y], &[]), y > middle);

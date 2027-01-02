@@ -356,7 +356,7 @@ fn a_flight_reports_every_checkpoint_it_reached_alive() {
                     furthest = furthest.max(pip.x);
                 }
             },
-            |_, _, _, _| {},
+            |_, _, _, _, _| {},
         );
         let total = screens - 1;
         let passed = (0..total).filter(|&i| cave.target(i).0 <= furthest).count();
@@ -523,7 +523,7 @@ fn lead_events_use_the_credited_tick_even_between_poses() {
                 let pose = [pip.x, pip.y, pip.a].map(f64::from);
                 ticks.push((ms, pip.hp, trial.progress, passed, pose));
             },
-            |_, _, _, _| {},
+            |_, _, _, _, _| {},
         );
         let mut events = Vec::new();
         let mut replay = trial_route(

@@ -64,6 +64,10 @@ pub(super) struct Pose {
     // Sent separately from the fixed nine-number pose, only for group playback.
     #[cfg_attr(test, serde(skip))]
     pub progress: u16,
+    // Preserve the travel ray even on a collision frame. A chord between
+    // two sampled poses can point the opposite way after a bounce.
+    #[cfg_attr(test, serde(skip))]
+    pub heading: [i16; 2],
     pub x: f32,
     pub y: f32,
     pub a: f32,
@@ -112,6 +116,8 @@ pub(super) struct Sample {
     other_events: Vec<Vec<FlightEvent>>,
     #[serde(rename = "trackProgress", skip_serializing_if = "Vec::is_empty")]
     track_progress: Vec<Vec<u16>>,
+    #[serde(rename = "trackHeadings", skip_serializing_if = "Vec::is_empty")]
+    track_headings: Vec<Vec<[i16; 2]>>,
 }
 
 #[derive(Default)]
@@ -191,6 +197,14 @@ impl Sampling {
         self.tracks.push(track);
         (self.tracks.len() == self.visible).then(|| Sample {
             generation,
+            track_headings: if self.record_lead {
+                self.tracks
+                    .iter()
+                    .map(|track| track.iter().map(|p| p.heading).collect())
+                    .collect()
+            } else {
+                Vec::new()
+            },
             course: self.course.take().expect("recorded course geometry"),
             tracks: std::mem::take(&mut self.tracks),
             lead_events: std::mem::take(&mut self.lead_events),

@@ -778,6 +778,7 @@ function race() {
     ...group(3), tracks, pilots: tracks.map((_, i) => ({ slot: i * 5, origin: 'fresh' as const })),
     leadEvents: [{ t: 10_000, kind: 'timeout' as const }],
     otherEvents: [[], [{ t: 2870, kind: 'impact' as const, hp: 63 }], []],
+    trackHeadings: tracks.map((_, i) => ticks.map((): [number, number] => i === 3 ? [-32767, 0] : [32767, 0])),
     trackProgress: [ticks.map(t => Math.floor(t / 500)), ticks.map(t => t / 10),
       ticks.map(t => Math.min(t, 3000) / 5), ticks.map(t => Math.min(t, 1000))],
   }
@@ -861,6 +862,7 @@ it('can watch the leader even within the top three while inspecting a frame', as
   session.setVisible(2)
   expect(focus.number.value).toBe(16)
   expect(focus.focused.value?.trackProgress?.[0]).toBe(session.sample!.trackProgress![3])
+  expect(focus.focused.value?.trackHeadings?.[0]).toBe(session.sample!.trackHeadings![3])
   session.setVisible(1)
   expect(focus.number.value).toBeUndefined()
   expect(view.timeline.value?.track).toBe(session.sample!.tracks[0])

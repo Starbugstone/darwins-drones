@@ -102,7 +102,7 @@ Start with the first two rooms. Add the others as your bot unlocks them.
 
 Five rooms give four joins. The hairpin adds two turning checkpoints, so Pip crosses six checkpoints and then the finish. Add a **Hairpin down** and you have six rooms, nine checkpoints and one finish. A **Zigzag** also adds two turning checkpoints. A **Mystery room** draws any of the eight shapes for each cave, so the count shows a range. Difficulty and obstacle stay as chosen.
 
-To practise a climb, swap the first room for **Shaft up**. To give Pip several ways around rock islands, try **Great cavern**. She senses the nearby walls and the next gate, without access to the plan or the dotted line. Her longer rays always point right, even when she turns back.
+To practise a climb, swap the first room for **Shaft up**. To give Pip several ways around rock islands, try **Great cavern**. She senses the nearby walls and the next gate, without access to the plan or the dotted line. One long ray follows her motion, including when she turns back. Another points towards the centre of the next required gate. Both stop at rock.
 
 In **Great cavern**, Pip can tell which way the gate lies even across a wide room. A wall she is flying towards reads closer as she speeds up. She still has to learn when to brake.
 

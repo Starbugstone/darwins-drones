@@ -1,5 +1,5 @@
-//! Walk just the cells a look line crosses. The longest line is 60 units,
-//! so even a diagonal crosses at most 8 boundaries on either axis.
+//! Walk just the cells a look line crosses. The longest line is 96 units,
+//! so even a diagonal crosses at most 12 boundaries on either axis.
 
 use super::geometry::{clip, Capsule, Point};
 use super::{Level, Pip, CELL, MOVERS};
@@ -68,6 +68,7 @@ impl Pip {
         &'a self,
         level: &'a Level,
         tick: u32,
+        target: [f32; 2],
     ) -> impl Iterator<Item = (f32, f32, f32)> + 'a {
         let p = Point::from([self.x, self.y]);
         // Compute the pose once per fan, shared by every short and long ray.
@@ -75,12 +76,12 @@ impl Pip {
         let mut count = 0;
         for mover in &level.movers {
             let shape = super::shape(mover, mover.offset(tick).into());
-            if shape.near(p, 60.001) {
+            if shape.near(p, f64::from(crate::game::FAR_RANGE) + 0.001) {
                 movers[count] = shape;
                 count += 1;
             }
         }
-        Self::fan().map(move |(dx, dy)| {
+        self.fan(target).map(move |(dx, dy)| {
             let t = visible(level, &movers[..count], p, [dx, dy].into());
             (dx, dy, t)
         })

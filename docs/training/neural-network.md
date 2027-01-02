@@ -34,21 +34,21 @@ One trial spans the whole cave, even on a [scrolling route](evolution.md#scrolli
 
 Two trials can share an immutable `Network` if each has its own `State`. The network copies its weights into one heap allocation at construction. Each call to `step` uses fixed-size arrays. Calling `State::reset` clears the 32 values alone. It leaves Pip's position, health, jet powers and previous choices in the game.
 
-## Game inputs and outputs, version 4
+## Game inputs and outputs, version 5
 
 `Pip::inputs` in `engine/experiment/src/game.rs` supplies 29 inputs every four ticks, or 30 times per game second. Indices start at zero. Right and up are positive. Angles increase counterclockwise from the right. Line lengths use the cartoon game's illustration units.
 
 | Indices | Values in order | Scale |
 | --- | --- | --- |
-| 0 to 15 | Visible fractions of 16 lines around Pip, starting to her right | One line every 22.5 degrees, each 20 units long |
-| 16 to 21 | Visible fractions of six longer lines around her right side | Every 15 degrees from −37.5 to +37.5 degrees, each 60 units long |
+| 0 to 15 | Visible fractions of 16 lines around Pip, starting to her right | One line every 22.5 degrees, each 64 units long |
+| 16 to 21 | Visible fractions of six long lines | −37.5°, travel direction, −7.5°, +7.5°, bearing to the gate centre, +37.5°. Each reaches 96 units |
 | 22 to 23 | Horizontal and vertical movement per tick | `speed / (abs(speed) + 0.1)`, so 0.1 reads as one half |
 | 24 | Horizontal offset to the active marker | Divide by 60 |
 | 25 | Vertical offset to the active marker's target height | Divide by 22 |
 | 26 to 27 | Last horizontal and vertical choices | Each ranges from −1 to +1 |
 | 28 | Remaining health points | Divide by 100 |
 
-Offsets are clamped to the range −1 to 1. The two speeds get there by themselves: they rise steeply while Pip is slow and come ever closer to one as she flies faster. Without gravity and drag she has to brake against her own speed, so she must feel it early, and no speed is off the scale. Version 2 divided the speeds by 0.5 and 0.3 instead, which made slow drifting almost invisible to her. Pip starts at rest with 100 health points. She never turns, so the lines always point the same way on screen. No input reports her lean, which is only for show.
+Offsets are clamped to the range −1 to 1. The two speeds get there by themselves: they rise steeply while Pip is slow and come ever closer to one as she flies faster. Without gravity and drag she has to brake against her own speed, so she must feel it early, and no speed is off the scale. Version 2 divided the speeds by 0.5 and 0.3 instead, which made slow drifting almost invisible to her. Pip starts at rest with 100 health points. Input 17 looks in the direction of movement, or right at speeds up to 0.001 units per tick. Input 20 looks along the line to the active gate centre, or right at the centre itself. Both rays stop at rock and can extend beyond the gate. The other 20 directions stay fixed on screen. No input reports her lean, which is only for show.
 
 ### Where inputs 24 and 25 come from
 
@@ -180,13 +180,13 @@ If the layout matches, the loader checks the weights and wraps any error in `Loa
 
 ## Checkpoint compatibility
 
-Both `Session::resume` and `Session::continue_on` call `Checkpoint::read` in `engine/experiment/src/checkpoint.rs`. The reader requires format 6 and checks the saved build and game rules before it loads any pilots.
+Both `Session::resume` and `Session::continue_on` call `Checkpoint::read` in `engine/experiment/src/checkpoint.rs`. The reader requires format 7 and checks the saved build and game rules before it loads any pilots.
 
 | Saved field | Required value |
 | --- | --- |
 | `build` | `dd-experiment@0.1.0` |
 | `rules.motion` | `9` for Pip, `10` for the other bodies |
-| `rules.input_order` | `4` |
+| `rules.input_order` | `5` |
 | `rules.generator` | `3` without `route`, `4` with a valid scrolling `route`, `5` with a `route` made of [rooms](architecture.md#caves-made-of-rooms) |
 | `rules.seed_schedule` | `1` |
 | `rules.evolution` | `1` |
@@ -197,7 +197,7 @@ Both `Session::resume` and `Session::continue_on` call `Checkpoint::read` in `en
 
 Single rooms and scrolling routes share every rule except the generator, which `rules_for` matches to the saved plan. A section count alone cannot identify the generator.
 
-Formats 1 to 4 predate weightless flight. Format 5 used four independent jet outputs. The reader rejects all five without changing the saved bytes. The browser [sets those bots aside](bot-memory.md#a-bot-that-used-four-outputs).
+Formats 1 to 4 predate weightless flight. Format 5 used four independent jet outputs. Format 6 used fixed short-range sensors. The reader rejects all six without changing the saved bytes. The browser [sets those bots aside](bot-memory.md#a-bot-that-used-four-outputs).
 
 On continuation, the reader checks the original save against its own rules. A new scrolling plan can then inherit a single-room population. All generators use the same input order and network layout. A game from before vertical caves refuses a save with generator 5 as `incompatible Pip checkpoint rules`, and leaves it unchanged.
 

@@ -243,8 +243,19 @@ impl Cave {
         };
         let spacing = self.spacing();
         let last = x + dx * end;
-        for i in self.span(x.min(last))..=self.span(x.max(last)) {
+        // Walk from Pip outwards, including when she flies left. After a
+        // hit only the neighbouring span can share its rounded endpoint.
+        let first = self.span(x);
+        let limit = self.span(last);
+        let mut hit = false;
+        for offset in 0..=first.abs_diff(limit) {
+            let i = if dx < 0.0 {
+                first - offset
+            } else {
+                first + offset
+            };
             let local = x - i as f32 * spacing;
+            let previous = end;
             for wall in [&self.floor, &self.roof] {
                 let slope = (wall[i + 1] - wall[i]) / spacing;
                 let t = (wall[i] + local * slope - y) / (dy - dx * slope);
@@ -255,6 +266,10 @@ impl Cave {
                     end = t;
                 }
             }
+            if hit {
+                break;
+            }
+            hit = end < previous;
         }
         end
     }

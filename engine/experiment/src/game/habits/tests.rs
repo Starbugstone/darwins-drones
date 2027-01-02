@@ -52,9 +52,9 @@ fn adds_up_seconds_near_a_wall_without_moving_and_per_jet() {
     let mut pip = Pip::new(&cave);
     pip.jets = [1.0, 0.5, 0.0, 0.25];
     let mut touching = FAR;
-    touching[12] = 2.2 / 20.0;
+    touching[12] = 2.2 / REACH;
     let mut clear = FAR;
-    clear[12] = 2.3 / 20.0;
+    clear[12] = 2.3 / REACH;
     for i in 0..61 {
         // She rests for a second and then drifts just fast enough for another.
         if i > 30 {

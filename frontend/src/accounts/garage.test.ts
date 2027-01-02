@@ -56,6 +56,18 @@ it('round trips the whole population, first brain, look and plan through multipl
   await expect(exportData(request, 'secret')).rejects.toMatchObject({ name: 'DataError' })
 })
 
+it('explains the sensor reset without writing to the old garage slot', async () => {
+  const bot = checkpoint()
+  bot.bytes = Uint8Array.of(80, 73, 80, 83, 6, 0, 0)
+  bot.size = bot.bytes.length
+  const data = archive(bot)
+  const slot = { slot: 1, revision: 'old', name: '@' + bot.name, updatedAt: '', size: String(data.length),
+    sha256: Buffer.from(await crypto.subtle.digest('SHA-256', data)).toString('hex') }
+  const request = vi.fn(async () => ({ data: 'data:application/octet-stream;base64,' + Buffer.from(data).toString('base64') }))
+  await expect(openSlot(request as Request, 1, slot, vi.fn())).rejects.toEqual(new AccountError('older_brain'))
+  expect(request).toHaveBeenCalledTimes(1)
+})
+
 it('rejects swapped names and truncated or incompatible archives', () => {
   const bot = checkpoint()
   expect(() => unpack(archive(bot), 'Other')).toThrow()

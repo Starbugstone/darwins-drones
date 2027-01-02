@@ -1,3 +1,4 @@
+import { gateRay, travelRay } from '../sensors'
 import type { Frame } from '../types'
 import type { GateCue } from './gates'
 import { flightRadius } from './hitbox'
@@ -253,19 +254,29 @@ function label(ctx: Context, { x, y, half, text }: Tag, early: boolean) {
   ctx.restore()
 }
 
-export function rays(ctx: Context, view: View, frame: Frame) {
+export function rays(ctx: Context, view: View, frame: Pick<Frame, 'x' | 'y' | 'rays'>) {
   const x = view.x(frame.x), y = view.y(frame.y)
-  ctx.strokeStyle = '#a1faff82'
-  ctx.fillStyle = '#bcffff'
-  ctx.lineWidth = 1
-  ctx.beginPath()
-  for (const p of frame.rays) {
-    const endX = view.x(p[0]!), endY = view.y(p[1]!)
-    ctx.moveTo(x, y)
-    ctx.lineTo(endX, endY)
-    ctx.fillRect(endX - 1.5, endY - 1.5, 3, 3)
+  ctx.save()
+  for (const [start, end, color] of [[0, 16, cyan], [16, 22, amber],
+    [travelRay, travelRay + 1, '#ffa0d5'], [gateRay, gateRay + 1, '#74ffaf']] as const) {
+    ctx.beginPath()
+    ctx.fillStyle = color
+    for (let i = start; i < Math.min(end, frame.rays.length); i++) {
+      if (color === amber && (i === travelRay || i === gateRay)) continue
+      const p = frame.rays[i]!
+      const endX = view.x(p[0]!), endY = view.y(p[1]!)
+      ctx.moveTo(x, y)
+      ctx.lineTo(endX, endY)
+      ctx.fillRect(endX - 2, endY - 2, 4, 4)
+    }
+    ctx.lineWidth = 3
+    ctx.strokeStyle = '#03132880'
+    ctx.stroke()
+    ctx.lineWidth = start > 16 ? 2.4 : 1.4
+    ctx.strokeStyle = color
+    ctx.stroke()
   }
-  ctx.stroke()
+  ctx.restore()
 }
 
 export function trail(ctx: Context, view: View, frames: Frame[] | number[][], pose: Pose, early: boolean, tail = 0, under = false) {

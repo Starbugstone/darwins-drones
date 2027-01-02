@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { FlightEvent, Frame, Sample, Tape } from '../types'
+import { groupRays } from './groupRays'
 import { flightRadius, readFlightPose } from './hitbox'
 import * as mesh from './mesh'
 import { makePip } from './pip'
@@ -730,5 +731,23 @@ it('keeps the measured centre, roll and pose across the shared portrait and live
   draw()
   expect(clear).toHaveBeenCalledTimes(2)
   expect(ctx.drawImage.mock.lastCall![0]).toBe(ctx.drawImage.mock.calls[0]![0])
+  stage.dispose()
+})
+
+it('clips the group fan to sloping banks and end walls, and only draws one fan when asked', () => {
+  const { rays } = groupRays(room, { x: 90, y: 22 })
+  expect(rays[0]).toEqual([96, 22])
+  expect(rays[4][1]).toBeCloseTo(35)
+  expect(groupRays(room, { x: 72, y: 22 }).rays[12][1]).toBeCloseTo(5)
+  const { ctx, stage, props, names } = testStage()
+  const endpoints = vi.fn()
+  ctx.fillRect = endpoints
+  // Keep the pilots in flight so their end-of-flight squares are absent.
+  const sample = { ...room, tracks: room.tracks.map(track => [...track, [150, 64, 6, 0, 100]]) }
+  const render = (showRays: boolean) => stage.render({ ...props, sample, showRays }, 968, 557, 1, false, true, names)
+  render(false)
+  expect(endpoints).not.toHaveBeenCalled()
+  render(true)
+  expect(endpoints).toHaveBeenCalledTimes(22)
   stage.dispose()
 })

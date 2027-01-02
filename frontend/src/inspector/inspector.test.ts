@@ -6,6 +6,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { defaultConfig, type Comparison, type Frame, type Lang, type Run } from '../types'
 import type { InspectionState } from '../brain-data'
 import { useSession } from '../session'
+import { gateRay, travelRay } from '../sensors'
 import { copy, formats, inputReading, lookName } from './copy'
 import { curve, mapGeometry, narrow, outward, traceLayout, traces } from './geometry'
 import { layout } from '../brain-data/shape'
@@ -165,7 +166,7 @@ const pose = { x: 30, y: 20, a: 0.3 }
 const sensing = (t: number, share: (index: number) => number, extra: Partial<Frame> = {}) => frame(t, {
   ...pose, ...extra,
   rays: Array.from({ length: lookCount }, (_, index) => {
-    const angle = lookAngle(index)! * Math.PI / 180
+    const angle = (lookAngle(index) ?? 0) * Math.PI / 180
     const length = share(index) * lookRange(index)!
     return [pose.x + Math.cos(angle) * length, pose.y + Math.sin(angle) * length]
   }),
@@ -207,8 +208,10 @@ it('describes samples the way the engine takes them', () => {
   expect(loop.indexOf('capture(&pip')).toBeGreaterThan(0)
   expect(loop.indexOf('network.step(')).toBeGreaterThan(loop.indexOf('capture(&pip'))
   // Recorded line ends and the network's own readings come from the same lines.
-  expect(game).toContain(`fan(0.0, 22.5, NEAR.len(), ${lookRange(0)}.0)`)
-  expect(game).toContain(`FAR.len(), ${lookRange(16)}.0)`)
+  expect(game).toContain(`const NEAR_RANGE: f32 = ${lookRange(0)}.0`)
+  expect(game).toContain(`const FAR_RANGE: f32 = ${lookRange(16)}.0`)
+  expect(game).toContain(`${travelRay - 16} => (vx * FAR_RANGE, vy * FAR_RANGE)`)
+  expect(game).toContain(`${gateRay - 16} if distance > 0.0 =>`)
   expect(game).toContain('self.y + dy * fraction')
   const size = 2 * Number(rust('experiment/src/game/cave.rs').match(/const RADIUS: f32 = ([\d.]+)/)![1])
   expect(copy.en.readingsNote).toContain(`${size} units wide`)
@@ -276,7 +279,7 @@ function ready(extra: { reference?: 'first' | 'previous', comparison?: Compariso
     },
     champion: {
       seed: 9, generation, generations: 8, continued: extra.reference === 'previous', population: 128, rank: 1, generator: 4, routeSeed: 3, screens: 2,
-      layout, inputOrder: 4, dimensions, parameters: parameterCount, sigma: 0.12, blocks, weights,
+      layout, inputOrder: 5, dimensions, parameters: parameterCount, sigma: 0.12, blocks, weights,
       reference: extra.reference && { kind: extra.reference, weights: weights.map(value => value / 2), sigma: 0.12 },
     },
   } as unknown as InspectionState
@@ -426,11 +429,11 @@ for (const lang of ['en', 'fr'] as const) {
     const [near, blind, open] = moments as [typeof moments[0], typeof moments[0], typeof moments[0]]
     const sample = (moment: typeof near) => renderToString(h(SampleReadings, { moment, end, lang }))
     const html = await sample(near)
-    expect(html).toContain(text.distance(fmt.tenths(3.2)))
+    expect(html).toContain(text.distance(fmt.tenths(10.24)))
     expect(html).toContain(lookName(9, lang))
     const words = html.replace(/<!--.*?-->/g, '').replace(/<small[^>]*>/g, '')
-    expect(words).toContain(`${text.distance(fmt.tenths(3.2))} ${lookName(9, lang)}`)
-    expect(html).toContain(text.distance(fmt.tenths(22.5)))
+    expect(words).toContain(`${text.distance(fmt.tenths(10.24))} · ${lookName(9, lang)}`)
+    expect(html).toContain(text.distance(fmt.tenths(36)))
     // The 29 rows wait until the player asks for them.
     expect(html).toContain(text.allReadings)
     expect(html).not.toContain('network-input')
@@ -439,15 +442,15 @@ for (const lang of ['en', 'fr'] as const) {
     expect(missing).toContain(lang === 'en' ? '2.933' : '2,933')
     expect(missing.split(text.notRecorded)).toHaveLength(3)
     const clear = await sample(open)
-    for (const range of ['20', '60']) expect(clear).toContain(text.clearTo(range))
+    for (const range of ['64', '96']) expect(clear).toContain(text.clearTo(range))
 
     const closing = { ...sensing(0, shares), clearance: Array(22).fill(0.08) }
     const adjusted = readFlight(run([closing, sensing(100, shares)]))!.moments[0]!
     expect(inputReading(adjusted.inputs, 9, text, fmt, adjusted.distances))
-      .toMatchObject({ text: fmt.plain(0.08), measured: text.lineOf(fmt.tenths(3.2), '20') })
-    expect(await sample(adjusted)).toContain(text.distance(fmt.tenths(3.2)))
+      .toMatchObject({ text: fmt.plain(0.08), measured: text.lineOf(fmt.tenths(10.24), '64') })
+    expect(await sample(adjusted)).toContain(text.distance(fmt.tenths(10.24)))
     const read = (index: number) => inputReading(near.inputs, index, text, fmt)
-    expect(read(9)).toMatchObject({ text: fmt.plain(0.16), measured: text.lineOf(fmt.tenths(3.2), '20') })
+    expect(read(9)).toMatchObject({ text: fmt.plain(0.16), measured: text.lineOf(fmt.tenths(10.24), '64') })
     expect(read(27)).toEqual({ value: -0.9, text: fmt.plain(-0.9), measured: text.ownAnswer })
     expect(read(28).measured).toBe('90 ' + text.hp)
     for (const index of unrecorded) expect(read(index)).toEqual({ value: undefined, text: text.notRecorded, measured: '' })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { blocks } from '../brain-data/shape'
-import { lookAngle, lookCount } from '../inspector/layout'
+import { gateRay, lookAngle, lookCount, travelRay } from '../sensors'
 import type { Lang } from '../types'
 import BrainFlight from './BrainFlight.vue'
 import { copy } from './copy'
@@ -99,9 +99,11 @@ const moved = computed(() => {
   if (!gap(best)) return
   const before = earlier.value.weights[best]!
   const now = props.lesson.weights[best]!
-  const angle = (lookAngle((best - w) % cols)! + 360) % 360
+  const ray = (best - w) % cols
+  const angle = ((lookAngle(ray) ?? 0) + 360) % 360
+  const beam = ray === travelRay ? 8 : ray === gateRay ? 9 : Math.round(angle / 45) % 8
   const limit = Math.max(1, Math.abs(before), Math.abs(now))
-  return { before, now, beam: Math.round(angle / 45) % 8, at: (value: number) => 50 + 48 * value / limit + '%' }
+  return { before, now, beam, at: (value: number) => 50 + 48 * value / limit + '%' }
 })
 const effect = computed(() => {
   const { before, now } = moved.value!

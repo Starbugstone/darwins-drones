@@ -141,7 +141,7 @@ Pip starts with 100 health points. A finish requires a left-to-right crossing of
 
 In `engine/experiment/src/game.rs`, `Trial::advance_route` handles both generators. The tick must start left of the active marker and end on or beyond it. The game interpolates the height of Pip's centre between those positions. Both edges of the window count. A miss leaves the same marker active until Pip crosses inside the window from the left.
 
-Single rooms and scrolling routes use the same progress calculation. It measures distance to the nearest point of the active window. The [network inputs](neural-network.md#game-inputs-and-outputs-version-4) give the offset to its midpoint. The game uses this formula while Pip is left of the marker and clear of the walls.
+Single rooms and scrolling routes use the same progress calculation. It measures distance to the nearest point of the active window. The [network inputs](neural-network.md#game-inputs-and-outputs-version-5) give the offset to its midpoint. The game uses this formula while Pip is left of the marker and clear of the walls.
 
 ```text
 dx = marker_x - pip_x

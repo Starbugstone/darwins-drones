@@ -199,6 +199,8 @@ The local training worker opts in. Each group then carries `sample.leadEvents` f
 With several pilots, `sample.otherEvents[i - 1]` holds the events for `tracks[i]` after the first.
 `sample.trackProgress[i][j]` gives the best valid progress at pose `j` of track `i`, rounded to ten-thousandths of the course. Use it to compare pilots at the same replay time. Both extra arrays are omitted with one pilot.
 
+With one or more pilots, `sample.trackHeadings[i][j]` stores the travel ray’s direction at the same pose as two signed components, each multiplied by 32,767 and rounded. At rest it points right. The player can switch pilots without changing which heading goes with each track. Group uses the most recent sampled heading between poses. Compare carries the actual endpoints instead.
+
 Each scrolling comparison carries
 `comparison.latest.tape.leadEvents` for the latest champion. The early
 tape stays unchanged even when both champions share their first flight.
