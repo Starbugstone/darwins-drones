@@ -8,6 +8,9 @@ use Symfony\Component\Uid\Uuid;
 /** One browser profile with its own cookies and its own network address. It talks to the running server. */
 final class Browser
 {
+    public const BRAIN_KIND = 'motion 9, inputs 5, network 4';
+    public const BRAIN_BYTES = 26456;
+
     public string $email;
     public string $password;
     public string $token = '';
@@ -145,7 +148,7 @@ final class Browser
     /** @param array<string, mixed> $changes to the fields of a good bot */
     public function sendBot(string $brain, array $changes = []): Reply
     {
-        return $this->send('POST', '/api/challenge/attempts', $changes + ['brain' => base64_encode($brain), 'brainKind' => 'motion 7, inputs 3, network 3', 'drone' => 'pip']);
+        return $this->send('POST', '/api/challenge/attempts', $changes + ['brain' => base64_encode($brain), 'brainKind' => self::BRAIN_KIND, 'drone' => 'pip']);
     }
 
     /** @param string $keep "new" or "saved" */

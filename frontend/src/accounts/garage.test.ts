@@ -4,14 +4,16 @@ import { AccountError, client, type Request } from './api'
 import { archive, download, exportData, openSlot, unpack, upload, type Garage } from './garage'
 import { privacy } from './privacy'
 import { defaultConfig } from '../types'
-import { firstBrainMark } from '../bot-store/firstBrain'
+import { parameterCount } from '../brain-data/shape'
+import { firstBrainMark, withoutFirstBrain } from '../bot-store/firstBrain'
 import type { BotSave } from '../bot-store'
 
 afterEach(() => vi.unstubAllGlobals())
 
 function checkpoint(): BotSave {
   const bytes = Uint8Array.from({ length: 821009 }, (_, i) => (i * 13 + 19) & 255)
-  bytes.set(firstBrainMark, bytes.length - 26764)
+  bytes.set([80, 73, 80, 83, 7, 2, 0, 123, 125])
+  bytes.set(firstBrainMark, bytes.length - (4 + 4 * (1 + parameterCount) + 4))
   return {
     id: 'test', training: 'advanced', name: 'Étoile', seed: 7, revision: 1, total: 14, updated: 42, generation: 1, done: false,
     history: [{ generation: 1, done: false, evaluated: 0, population: 16 }],
@@ -48,6 +50,7 @@ it('round trips the whole population, first brain, look and plan through multipl
   const { bytes: original, ...expected } = bot
   expect(meta).toEqual(expected)
   expect(Buffer.compare(bytes, original)).toBe(0)
+  expect(withoutFirstBrain(bytes)).toBeDefined()
   const file = JSON.parse(await (await exportData(request, 'secret')).text())
   expect(file.account.email).toBe('pilot@example.test')
   expect(Buffer.compare(Buffer.from(file.bots[0].archiveBase64, 'base64'), archive(bot))).toBe(0)
@@ -56,15 +59,18 @@ it('round trips the whole population, first brain, look and plan through multipl
   await expect(exportData(request, 'secret')).rejects.toMatchObject({ name: 'DataError' })
 })
 
-it('explains the sensor reset without writing to the old garage slot', async () => {
+it.each([5, 6])('sets aside format %i before trying to recover a garage bot’s body and never uploads it', async version => {
   const bot = checkpoint()
-  bot.bytes = Uint8Array.of(80, 73, 80, 83, 6, 0, 0)
+  bot.config.chassis = 'racer'
+  bot.bytes = Uint8Array.of(80, 73, 80, 83, version, 0, 0)
   bot.size = bot.bytes.length
   const data = archive(bot)
   const slot = { slot: 1, revision: 'old', name: '@' + bot.name, updatedAt: '', size: String(data.length),
     sha256: Buffer.from(await crypto.subtle.digest('SHA-256', data)).toString('hex') }
   const request = vi.fn(async () => ({ data: 'data:application/octet-stream;base64,' + Buffer.from(data).toString('base64') }))
   await expect(openSlot(request as Request, 1, slot, vi.fn())).rejects.toEqual(new AccountError('older_brain'))
+  const empty = await openSlot(request as Request, 2, undefined, vi.fn())
+  await expect(empty.saveBot({ ...bot, revision: 0, config: defaultConfig() })).rejects.toMatchObject({ name: 'DataError' })
   expect(request).toHaveBeenCalledTimes(1)
 })
 
@@ -78,7 +84,7 @@ it('rejects swapped names and truncated or incompatible archives', () => {
 it('checks the garage plan against the body in the checkpoint, independently of the outfit', () => {
   const bot = checkpoint()
   const header = new TextEncoder().encode(JSON.stringify({ chassis: 'racer' }))
-  bot.bytes.set([80, 73, 80, 83, 5, header.length, 0, ...header])
+  bot.bytes.set([80, 73, 80, 83, 7, header.length, 0, ...header])
   bot.look!.chassis = 'scout'
   bot.config.chassis = 'racer'
   expect(unpack(archive(bot), bot.name).config.chassis).toBe('racer')
@@ -97,7 +103,7 @@ it('rejects a different body or bot in an occupied slot before starting an uploa
   const first = await slot.saveBot({ ...checkpoint(), revision: 0 })
   send.mockClear()
   const header = new TextEncoder().encode(JSON.stringify({ chassis: 'scout' }))
-  const bytes = Uint8Array.of(80, 73, 80, 83, 5, header.length, 0, ...header, 1)
+  const bytes = Uint8Array.of(80, 73, 80, 83, 7, header.length, 0, ...header, 1)
   await expect(slot.saveBot({ ...first, bytes })).rejects.toMatchObject({ name: 'DataError' })
   await expect(slot.saveBot({ ...first, bytes, config: { ...first.config, chassis: 'scout' } })).rejects.toMatchObject({ name: 'DataError' })
   await expect(slot.saveBot({ ...first, id: 'another' })).rejects.toMatchObject({ name: 'DataError' })

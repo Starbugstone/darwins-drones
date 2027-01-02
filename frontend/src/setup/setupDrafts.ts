@@ -1,13 +1,14 @@
 import { computed, ref, watch, type ObjectDirective, type Ref } from 'vue'
 import type { Config } from '../types'
-import { budgets, readNumber } from './config'
+import { budgets } from './config'
 import { parseSeed } from './course'
 
 export type BudgetKey = keyof typeof budgets
 
 export function parseBudget(key: BudgetKey, raw: string) {
   if (!/^\d+$/.test(raw.trim())) return undefined
-  return readNumber(Number(raw), budgets[key], false)
+  const value = Number(raw), { min, max } = budgets[key]
+  return value >= min && value <= max ? value : undefined
 }
 
 // Leave the applied plan intact during edits. Publishing an intermediate
@@ -42,7 +43,7 @@ export function useSetupDrafts(course: Readonly<Ref<Config>>) {
   return { seedText, budgetText, pendingSetup, editBudget, reset }
 }
 
-// Also refresh native validity on reset, slider changes and language switches.
+// Also refresh native validity on reset and language switches.
 export const vValidity: ObjectDirective<HTMLInputElement, string> = {
   mounted: (el, binding) => el.setCustomValidity(binding.value),
   updated: (el, binding) => el.setCustomValidity(binding.value),

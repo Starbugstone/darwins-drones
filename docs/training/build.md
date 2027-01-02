@@ -111,12 +111,14 @@ The separate `frontend/dist/` directory holds the web build. For local play, you
 
 ## Check saved games
 
-Keep older builds with their saves. Check the [reader](../../engine/experiment/src/checkpoint.rs) against both kinds of `PIPS` v5 save.
-Single rooms omit `route` and use generator 3. Scrolling saves require a valid `route` and generator 4. Pip uses motion 7. The other [flight bodies](../../engine/experiment/README.md#flight-bodies) use motion 8. All use rewards 6 unless the plan calls for [rewards 7](../../engine/experiment/README.md#extra-rewards-v7).
-Check that both actions reject corrupt records, unknown formats, and every save in `PIPS` v1 to v4. Versions 1 to 3 come from before the four jets or from bots with 16 memory values. Version 4 comes from bots that learned to fly with gravity, and has no copy of the first brain.
+Keep older builds with their saves. Check the [reader](../../engine/experiment/src/checkpoint.rs) against all three course types in `PIPS` v7. Single rooms omit `route` and use generator 3. Scrolling courses use generator 4. Vertical courses and custom room plans use generator 5.
+
+Check motion 9 for Pip and motion 10 for the other [flight bodies](../../engine/experiment/README.md#flight-bodies). Check rewards 6, 7 and 8 against the [saved plan](bot-memory.md#which-saves-are-compatible). All v7 saves use input order 5 and network layout 4.
+
+Check that both actions below reject corrupt records, unknown formats and every save from `PIPS` v1 through v6. Verify that the original guest save stays intact when the game offers a fresh start.
 
 - **Resume this level** restores the unfinished level at its last saved generation boundary. It keeps the original generator, plan, seed, ranked population, and random state.
-- **Next level** starts a new generator 4 level with a fresh training seed. The [saved population](bot-memory.md#which-saves-are-compatible) supplies the parents. Slot zero keeps the previous champion.
+- **Next level** starts a new level with a fresh training seed and the generator for the chosen course. The [saved population](bot-memory.md#which-saves-are-compatible) supplies the parents. Slot zero keeps the previous champion.
 
 ## Check the game in Chromium
 
@@ -188,7 +190,7 @@ node frontend/verification/parity/study.mjs --routes > scrolling.jsonl
 test -s scrolling.jsonl
 ```
 
-Check the metadata for generator 3 in `rooms.jsonl` and generator 4, motion 7, and rewards 6 in `scrolling.jsonl`.
+Check the metadata for generator 3 in `rooms.jsonl` and generator 4, motion 9, and rewards 6 in `scrolling.jsonl`.
 Both studies use 256 fresh pilots, ten generations, **Balanced** rewards, and zero visible pilots. The second uses two screens and each population seed as its route seed.
 
 Use `--group training` or `--group unseen` to run one group. In `counts`, check how the study infers finishes. It rounds `completion × trials`. Training assumes three attempts per pilot. Validation and tests report trial counts. The replies omit the eight test seeds.

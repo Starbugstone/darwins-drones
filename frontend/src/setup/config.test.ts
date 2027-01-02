@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { nextTick, ref } from 'vue'
 import { ownRewards } from '../cards/plan'
 import { defaultConfig, type Weights } from '../types'
-import { applyPreset, budgets, effect, extras, multiplier, presets, readNumber, rewards, stepMultiplier, terms, usual, valueOf, warnings as check, withValues } from './config'
+import { budgets, effect, extras, rewards, terms, usual, valueOf, warnings as check, withValues } from './config'
 import { parseBudget, useSetupDrafts } from './setupDrafts'
 
 const warnings = (weights: Weights) => check({ weights })
 
 describe('training setup', () => {
   it('keeps new levels blocked until the typed seed is applied or reverted', async () => {
-    const config = ref(legacyPlan())
+    const config = ref(defaultConfig())
     config.value.route!.seed = 28
     const editor = useSetupDrafts(config)
     expect(editor.seedText.value).toBe('28')
@@ -31,7 +31,7 @@ describe('training setup', () => {
   })
 
   it('commits only the final population before the visible count is clamped', () => {
-    const config = ref(legacyPlan())
+    const config = ref(defaultConfig())
     const editor = useSetupDrafts(config)
     let visible = 64
     function type(raw: string, commit: boolean) {
@@ -53,7 +53,7 @@ describe('training setup', () => {
   })
 
   it('retains invalid budgets and clears both drafts on recovery even for an unchanged seed', () => {
-    const config = ref(legacyPlan())
+    const config = ref(defaultConfig())
     const editor = useSetupDrafts(config)
     for (const key of ['population', 'generations'] as const) {
       const { min, max } = budgets[key]
@@ -73,33 +73,6 @@ describe('training setup', () => {
     expect(editor.pendingSetup.value).toBeUndefined()
   })
 
-  it('starts on the usual rewards and leaves other choices intact with each goal of earlier games', () => {
-    const initial = legacyPlan()
-    expect(initial.population).toBe(256)
-    expect(initial.generations).toBe(10)
-    expect(initial.preset).toBe('balanced')
-    expect(Object.values(initial.weights)).toEqual(Array(8).fill(1))
-
-    const trial = { ...initial, style: 'gentle' as const, population: 32, generations: 3 }
-    for (const preset of presets) {
-      const result = applyPreset(trial, preset)
-      expect(result).toEqual({ ...trial, preset, weights: result.weights })
-      expect(warnings(result.weights)).toEqual([])
-      for (const key of terms) {
-        const value = result.weights[key]
-        expect(readNumber(value, multiplier(key), false)).toBe(value)
-      }
-    }
-  })
-
-  // The cards took their place. A saved plan can still hold them, and they name the closest one for a game without cards.
-  it('keeps the values that the goals of earlier games had', () => {
-    const { weights } = legacyPlan()
-    expect(presets.map(preset => applyPreset(legacyPlan(), preset).weights)).toEqual([
-      weights, { ...weights, progress: 1.5, time: 2 }, { ...weights, health: 2, damage: 2, loss: 1.5 }, { ...weights, checkpoint: 2 },
-    ])
-  })
-
   it('leaves no trace of a reward for how she flies while it is off', () => {
     const config = legacyPlan()
     expect(config).not.toHaveProperty('extras')
@@ -112,15 +85,8 @@ describe('training setup', () => {
       expect(withValues(on, { [key]: 0, finish: 1 })).not.toHaveProperty('extras')
     }
     expect(rewards).toEqual([...terms, ...extras])
-    // No card or slider offers it: bots haven't learned to turn back to a missed gate yet.
+    // No card offers it: bots haven't learned to turn back to a missed gate yet.
     expect(rewards).not.toContain('miss')
-  })
-
-  it('lets only time go up to ten', () => {
-    for (const key of rewards) {
-      expect(multiplier(key)).toEqual({ min: -3, max: key === 'time' ? 10 : 3, step: .1 })
-      expect(stepMultiplier(key, 3, 1)).toBe(key === 'time' ? 3.1 : 3)
-    }
   })
 
   // Pip stopped turning with her four jets, so nothing can set this weight any more. Older plans still hold it.
@@ -131,25 +97,6 @@ describe('training setup', () => {
     expect(ownRewards(old)).toEqual([])
     expect(warnings(old.weights)).toEqual([])
     expect(warnings({ finish: 0, progress: 0, checkpoint: 0, health: 0, time: 0, damage: 0, spin: 2, loss: 0 })).toEqual(['noScore'])
-  })
-
-  it('allows partial typing without publishing invalid values and corrects on blur', () => {
-    for (const bounds of [budgets.population, budgets.generations, multiplier('finish'), multiplier('time')]) {
-      const { min, max } = bounds
-      expect(readNumber(min, bounds, false)).toBe(min)
-      expect(readNumber(max, bounds, false)).toBe(max)
-      expect(readNumber(min - 1, bounds, false)).toBeUndefined()
-      expect(readNumber(max + 1, bounds, false)).toBeUndefined()
-      expect(readNumber(min - 1, bounds, true)).toBe(min)
-      expect(readNumber(max + 1, bounds, true)).toBe(max)
-      expect(readNumber(NaN, bounds, true)).toBeUndefined()
-      expect(readNumber(Infinity, bounds, false)).toBeUndefined()
-    }
-    expect(readNumber(17.5, budgets.population, false)).toBeUndefined()
-    expect(readNumber(17.5, budgets.population, true)).toBe(18)
-    expect(readNumber(-0, multiplier('time'), false)).toBeUndefined()
-    expect(readNumber(-0.5, multiplier('time'), false)).toBe(-0.5)
-    expect(readNumber(-0.52, multiplier('time'), true)).toBe(-0.5)
   })
 
   it('describes the actual direction of signed rewards', () => {
@@ -191,5 +138,7 @@ describe('training setup', () => {
 })
 
 function legacyPlan(): ReturnType<typeof defaultConfig> {
-  return { ...applyPreset(defaultConfig(), 'balanced'), cards: [] as (string | null)[] }
+  return { ...defaultConfig(), cards: [], weights: {
+    finish: 1, progress: 1, checkpoint: 1, health: 1, time: 1, damage: 1, spin: 1, loss: 1,
+  } }
 }

@@ -1,7 +1,7 @@
 import { incompatible, read, transaction, tryRead } from './database'
 import type { BotMeta, BotSave } from './index'
 import { bodyOf, type Chassis } from '../bot-ui/chassis'
-import { publicMeta, recordedBody, type StoredMeta } from './metadata'
+import { publicMeta, recordedBody, retired, type StoredMeta } from './metadata'
 
 const stores = ['checkpoints', 'bots', 'levels']
 // The v2 checkpoint store has out-of-line keys. Earlier clients use only
@@ -31,16 +31,6 @@ type Marker =
   | { state: 'empty'; version: string; before?: string }
   | ({ state: 'draft'; before?: string } & Draft)
   | { state: 'occupied'; id: string }
-
-// Every save starts with "PIPS" and its format. Format 3 came with Pip's four jets, format 4 with her
-// memory of 32 cells, format 5 with her first brain in later levels, format 6 with signed axes and 7 with longer sensors.
-// The engine reads only the newest format, so an older bot can't fly in this game. Read the bytes themselves:
-// earlier games drop any field they don't know from a bot's details.
-export const oldestThatFlies = 7
-export function retired(bytes: unknown) {
-  return bytes instanceof Uint8Array && bytes.length > 4 &&
-    String.fromCharCode(...bytes.subarray(0, 4)) === 'PIPS' && bytes[4]! < oldestThatFlies
-}
 
 export type Before = Omit<BotMeta, 'config'> & Partial<Pick<BotMeta, 'config'>>
 
@@ -95,7 +85,10 @@ async function inspect(tx: IDBTransaction): Promise<GuestLibrary> {
     const request = tx.objectStore('checkpoints').get(bot.id)
     // Only the bot in the slot has to be readable. Another one stays on offer, and choosing it says what is wrong.
     const bytes = await (slot?.state === 'occupied' && slot.id === bot.id ? read(request) : tryRead(request))
-    if (retired(bytes)) old.add(bot)
+    if (retired(bytes)) {
+      old.add(bot)
+      continue
+    }
     // A legacy chooser draws its portraits before the chosen save is opened.
     const body = bytes instanceof Uint8Array && recordedBody(bytes)
     if (body && !bot.config?.chassis) bot.config = { ...bot.config, chassis: body }
@@ -137,7 +130,10 @@ function checkVersion(state: GuestLibrary, version: string) {
   if (state.active || state.version !== version) conflict()
 }
 
-export function createGuestAccess(loadBot: (id: string) => Promise<BotSave | undefined>) {
+export function createGuestAccess(
+  loadBot: (id: string) => Promise<BotSave | undefined>,
+  retiredPlan: (before: Before) => Promise<Before['config']>,
+) {
   async function verified(bot: Pick<BotMeta, 'id' | 'revision'>) {
     const saved = await loadBot(bot.id)
     if (!saved || saved.revision !== bot.revision) conflict()
@@ -148,8 +144,9 @@ export function createGuestAccess(loadBot: (id: string) => Promise<BotSave | und
   // gets the default plan and keeps the name and look.
   async function checked(state: GuestLibrary): Promise<GuestLibrary> {
     const { before } = state
-    if (!before || await loadBot(before.id).catch(() => undefined)) return state
-    return { ...state, before: { ...before, config: undefined } }
+    if (!before) return state
+    const config = await retiredPlan(before).catch(() => undefined)
+    return { ...state, before: { ...before, config } }
   }
 
   return {

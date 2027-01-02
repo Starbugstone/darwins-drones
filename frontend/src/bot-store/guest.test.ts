@@ -6,6 +6,9 @@ import { startTraining } from '../runtime'
 import { defaultConfig, type Snapshot } from '../types'
 import { canRetrySave, needsReload } from '../bot-ui/memory'
 import { guest, listBots, loadBot, saveBot, type BotSave } from './index'
+import { recordedBody } from './metadata'
+import { transaction } from './database'
+import { assertGuestWrite } from './guest'
 import { seedLegacy, storage } from './storage.fixture'
 
 vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
@@ -972,12 +975,45 @@ it('gives an explicit Pip draft priority over the body of a retired bot while ke
   expect(raw(db, 'old')).toEqual(original)
 })
 
-it.each([2, 3, 4, 5, 6])('starts a fresh bot with the name, look and plan of one saved in format %i, and never changes the old one', async format => {
+it.each([1, 2, 3, 4, 5, 6])('rejects a format %i write and protects the occupied retired record', async format => {
+  const { db } = storage(2)
+  const header = new TextEncoder().encode(JSON.stringify({ chassis: 'scout' }))
+  const old = trained('a', { bytes: pips(format, header.length, 0, ...header) })
+  await expect(saveBot(old)).rejects.toMatchObject({ name: 'DataError' })
+  expect([db.bots.size, db.checkpoints.size, db.guest.size]).toEqual([0, 0, 0])
+
+  const saved = await seedLegacy(db, old)
+  db.guest.set(slotKey, { state: 'occupied', id: old.id })
+  const original = raw(db, old.id)
+  for (const seed of [saved.seed, saved.seed + 1]) {
+    await expect(saveBot({ ...saved, seed, bytes: pips(7, 1) })).rejects.toMatchObject({ name: 'DataError' })
+  }
+  expect(raw(db, old.id)).toStrictEqual(original)
+  expect(db.guest.get(slotKey)).toEqual({ state: 'occupied', id: old.id })
+})
+
+it.each([5, 6])('keeps the verified plan without decoding a format %i body', async format => {
+  const { db } = storage(2)
+  const header = new TextEncoder().encode(JSON.stringify({ chassis: 'scout' }))
+  const bytes = pips(format, header.length, 0, ...header)
+  expect(recordedBody(bytes)).toBeUndefined()
+  await seedLegacy(db, trained('old', { bytes, look: { ...look, chassis: 'scout' } }))
+  const original = raw(db, 'old')
+  const player = tab()
+  await player.chooseBot()
+  expect(player.guestSlot).toMatchObject({ status: 'empty', retired: 1 })
+  expect(player.config).toMatchObject({ population: 40, generations: 7 })
+  expect(player.look).toMatchObject({ chassis: 'scout' })
+  expect(raw(db, 'old')).toStrictEqual(original)
+})
+
+it.each([1, 2, 3, 4, 5, 6])('starts a fresh bot with the name, look and plan of one saved in format %i, and never changes the old one', async format => {
   const { db, transaction } = storage(2)
   await seedLegacy(db, trained('a', { bytes: pips(format, 97), config: { ...config, population: 40, generations: 7, route: { version: 4, seed: 9, screens: 5 }, weights: { ...config.weights, spin: 2, time: 3 } } }))
   db.levels.push({ ...trained('a', { bytes: pips(format, 97) }), revision: 1 })
   db.guest.set(slotKey, { state: 'occupied', id: 'a' })
   const original = raw(db, 'a')
+  await expect(loadBot('a')).rejects.toMatchObject({ name: 'DataError' })
   transaction.mockClear()
 
   // Every visit finds the same fresh bot. Looking changes nothing, so an earlier game could still open the old one.
@@ -1129,11 +1165,14 @@ it('stops a tab still running the older game once the fresh bot starts, and keep
   const player = tab()
   await player.chooseBot()
   // The older game saves again before the player presses Start, which the fresh bot doesn't mind.
-  const saved = await saveBot({ ...old, bytes: pips(3, 1), total: 2, generation: 2 })
+  const oldTabMayWrite = () => transaction(['bots', 'checkpoints', 'levels'], 'readwrite',
+    tx => assertGuestWrite(tx, old.id, true))
+  await oldTabMayWrite()
+  await seedLegacy(db, { ...old, bytes: pips(3, 1), total: 2, generation: 2 })
   await player.start(player.config)
   expect(player.phase).toBe('running')
   const original = raw(db, 'a')
-  await expect(saveBot({ ...saved, total: 3, generation: 3 })).rejects.toMatchObject({ name: 'ConflictError' })
+  await expect(oldTabMayWrite()).rejects.toMatchObject({ name: 'ConflictError' })
   complete()
   player.cancel()
   await vi.waitFor(() => expect(player.memory.status).toBe('saved'))

@@ -1,4 +1,3 @@
-import { applyPreset } from '../setup/config'
 import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { effectScope, h, nextTick, ref, shallowRef } from 'vue'
@@ -9,7 +8,7 @@ import { watchFlightAudio } from './flightAudio'
 import { flightTimeline } from './flightTimeline'
 import { surpriseMs } from './reaction'
 
-const weights = applyPreset(defaultConfig(), 'balanced').weights
+const weights = { finish: 1, progress: 1, checkpoint: 1, health: 1, time: 1, damage: 1, spin: 0, loss: 1 }
 const cave = { length: 128, height: 44, gate: 64, finish: 123, roof: [], floor: [] }
 const lead = [
   [0, 5, 0, 0, 100], [1000, 25, 0, 0, 100], [1200, 27, 0, 0, 74],
@@ -127,7 +126,7 @@ it('reacts to the pinned test champion without scoring a test flight', () => {
   const { at } = flightTimeline(undefined, comparison(), { ...weights, checkpoint: -1, damage: -1 })!
   expect(at(1450, true)).toMatchObject({ mood: 'sad', event: { sign: 0, kind: 'impact' } })
   expect(at(2300, true)).toMatchObject({ mood: 'happy', event: { sign: 0, kind: 'checkpoint' } })
-  expect(at(2300, true).thrust).toBeCloseTo(.6)
+  expect(at(2300, true).thrust).toBe(0)
   expect(at(3600, true)).toMatchObject({ mood: 'proud', thrust: 0, event: { sign: 0, kind: 'finish' } })
 })
 
@@ -281,6 +280,13 @@ it('keeps the original impact clock when the next tick finishes in the same pain
   scope.stop()
 })
 
+it('never treats signed commands or drifting speed as applied jet power', () => {
+  const run = comparison()
+  for (const frame of run.tape.frames) frame.choices = [-1, -1]
+  expect(flightTimeline(undefined, run)!.at(2300, true).thrust).toBe(0)
+  expect(flightTimeline(group)!.at(2300, true).thrust).toBe(0)
+})
+
 it('drives the engine sound with the power of all four jets, in groups and comparisons', () => {
   const powers = [[0, 0, 0, 0], [100, 0, 0, 0], [0, 0, 0, 100], [50, 0, 50, 0], [100, 0, 0, 100], [100, 0, 0, 100]]
   // A pilot who never moves, so travel speed can't be what is heard.
@@ -316,7 +322,7 @@ it('sounds one crossed event, never a seek, resume, speed edit, stale pilot or h
   follow.value = true
   ms.value = 1000
   await nextTick()
-  expect(sound.flight).toHaveBeenLastCalledWith(true, .25, expect.closeTo(1 / 3))
+  expect(sound.flight).toHaveBeenLastCalledWith(true, .25, 0)
   expect(sound.play.mock.calls).toEqual([['progress', 1, false]])
   audible.value = false
   ms.value = 1200

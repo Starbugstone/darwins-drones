@@ -15,11 +15,23 @@ export function storedMeta(meta: BotMeta): StoredMeta {
   return { ...meta, config, flightBody: chassis }
 }
 
-// A rename made in an older build drops fields it doesn't know. Recover
-// the label from the checksummed PIPS v5, v6 or v7 header. Rust checks the whole
-// save and requires the same body for the next level.
+export const checkpointVersion = 7
+
+// Only the magic and format byte are shared with retired brains.
+function format(bytes: unknown) {
+  if (bytes instanceof Uint8Array && bytes.length >= 5 &&
+      String.fromCharCode(...bytes.subarray(0, 4)) === 'PIPS') return bytes[4]
+}
+
+export function retired(bytes: unknown) {
+  const version = format(bytes)
+  return version !== undefined && version < checkpointVersion
+}
+
+// Recover a missing body label only from a current checkpoint. Rust checks
+// the whole save and requires the same body for the next level.
 export function recordedBody(bytes: Uint8Array) {
-  if (bytes.length < 7 || ![5, 6, 7].includes(bytes[4]!) || String.fromCharCode(...bytes.subarray(0, 4)) !== 'PIPS') return
+  if (bytes.length < 7 || format(bytes) !== checkpointVersion) return
   const size = bytes[5]! + 256 * bytes[6]!
   if (size > 2048 || size + 7 > bytes.length) return
   try {

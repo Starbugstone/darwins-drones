@@ -24,7 +24,6 @@ const en = {
   laid: (name: string, i: number) => `${name} is in slot ${i + 1}.`, replaced: (name: string) => `${name} is back in your hand.`,
   moved: 'Swapped.', dropped: 'Nothing changed.', first: 'Choose a card for this slot.',
   pull: (a: string, b: string) => `${a} and ${b} pull apart.`, both: 'Adjust their balance.', pullShort: (name: string) => `Pulls apart from ${name}`,
-  self: 'set by you', changed: 'changed',
   stage: 'She hovers in her cave. Tap her!', sound: 'Sound',
   // Pip herself.
   empty: 'What should I try?', two: 'Both? I’ll do my best!',
@@ -36,8 +35,7 @@ const en = {
   length: (long: number, rooms: boolean) => `Points for a cave of ${long} ${rooms ? 'rooms' : 'screens'}. In a longer one, each second, change or hop counts for less.${rooms ? ' Each cave of rooms has its own time limit, so the points vary.' : ''}`,
   longer: (long: number, rooms: boolean) => `Points for a cave of ${long} ${rooms ? 'rooms' : 'screens'}. A longer one takes more time, so it can cost more.`,
   slider: 'Reward', usual: 'Off', withCard: 'With this card', ranking: 'Cards shape training only. The monthly ranking never sees them.',
-  // The sliders.
-  undo: (value: string) => `Back to ${value}`, undoAll: 'Undo all my changes', hands: (n: number) => `This plan had ${n} reward${plural(n)} with ${n > 1 ? 'their own values' : 'its own value'}.`,
+  hands: (n: number) => `This plan had ${n} reward${plural(n)} with ${n > 1 ? 'their own values' : 'its own value'}.`,
   // After a training.
   result: 'What changed', same16: 'The same 16 new caves, before and after this training.', firstOne: 'The same 16 new caves. Before: her first champion. After: her champion now.', measuring: 'She flies 16 new caves, as she was before and as she is now…',
   failed: 'She couldn’t fly the caves for this comparison. Her training is safe.', ready: 'The comparison is ready.', retry: 'Try again', once: 'There is nothing to compare yet. She has flown only one generation.',
@@ -74,7 +72,6 @@ export const words: Record<Lang, Words> = {
     laid: (name, i) => `${name} est dans l’emplacement ${i + 1}.`, replaced: name => `${name} revient dans votre main.`,
     moved: 'Échangées.', dropped: 'Rien n’a changé.', first: 'Choisissez une carte pour cet emplacement.',
     pull: (a, b) => `${a} et ${b} s’opposent.`, both: 'Ajustez leur importance.', pullShort: name => `S’oppose à ${name}`,
-    self: 'réglé par vous', changed: 'modifiée',
     stage: 'Elle flotte dans sa grotte. Touchez-la !', sound: 'Son',
     empty: 'Que veux-tu que j’essaie ?', two: 'Les deux ? Je vais essayer !',
     without: name => `D’accord, sans « ${name} ».`, better: 'Je progresse !', same: 'C’était amusant ! On recommence ?', clever: 'Hi hi ! Je suis maligne, non ?',
@@ -84,7 +81,7 @@ export const words: Record<Lang, Words> = {
     length: (long, rooms) => `Points pour une grotte de ${long} ${rooms ? 'salles' : 'écrans'}. Dans une plus longue, chaque seconde, changement ou saut compte moins.${rooms ? ' Chaque grotte à salles a sa propre limite de temps, donc les points varient.' : ''}`,
     longer: (long, rooms) => `Points pour une grotte de ${long} ${rooms ? 'salles' : 'écrans'}. Une plus longue prend plus de temps et peut donc coûter plus.`,
     slider: 'Récompense', usual: 'Sans carte', withCard: 'Avec cette carte', ranking: 'Les cartes ne servent qu’à l’entraînement. Le classement du mois n’en tient jamais compte.',
-    undo: value => `Revenir à ${value}`, undoAll: 'Annuler mes modifications', hands: n => `Ce plan avait ${n} récompense${plural(n)} avec ${n > 1 ? 'leurs propres valeurs' : 'sa propre valeur'}.`,
+    hands: n => `Ce plan avait ${n} récompense${plural(n)} avec ${n > 1 ? 'leurs propres valeurs' : 'sa propre valeur'}.`,
     result: 'Ce qui a changé', same16: 'Les mêmes 16 grottes inédites, avant et après cet entraînement.', firstOne: 'Les mêmes 16 grottes inédites. Avant : sa première championne. Après : sa championne actuelle.', measuring: 'Elle traverse 16 grottes inédites, comme avant et comme maintenant…',
     failed: 'Elle n’a pas pu voler dans les grottes de cette comparaison. Son entraînement est intact.', ready: 'La comparaison est prête.', retry: 'Réessayer', once: 'Il n’y a encore rien à comparer. Elle n’a volé que pendant une génération.',
     before: 'Avant', after: 'Après', finished: 'Grottes terminées', of16: n => `${n} sur 16`, far: 'Jusqu’où elle va',

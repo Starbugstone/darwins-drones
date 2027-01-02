@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { defaultConfig, type Lang } from '../types'
 import { cards, inLang } from './list'
-import { cardsOf, deal, setReward, type Slots } from './plan'
+import { cardsOf, deal, type Slots } from './plan'
 import { useTable, type Spot } from './table'
 import { chooseCourse, courses } from '../setup/course'
 import { courseHint, courseLabel } from './level'
@@ -139,7 +139,8 @@ it('tells a screen reader the same thing twice, if it happens twice', () => {
 
 it.each(['en', 'fr'] as const)('switches from manual tuning on placement, never on a cancelled pick, in %s', lang => {
   const page = table([], lang)
-  page.config.value = setReward(page.config.value, 'time', 2)
+  page.config.value.cards = []
+  page.config.value.weights.time = 2
   page.tapCard(page.card('quick'), false)
   page.cancel(false)
   expect(page.config.value.weights.time).toBe(2)

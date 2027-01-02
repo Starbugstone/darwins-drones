@@ -10,7 +10,6 @@ final class EntriesTest extends OnAHost
     protected const DATABASE = 'entries';
     protected const WEB_PORT = 8500;
     private const OPEN = ['CHALLENGE_ENABLED' => '1'];
-    private const BRAIN_BYTES = 26_752;
 
     public static function setUpBeforeClass(): void
     {
@@ -55,7 +54,7 @@ final class EntriesTest extends OnAHost
         self::assertSame('{"race":null,"lastRace":null,"triesLeft":null}', $player->challenge()->body);
         self::race();
         self::assertSame(
-            '{"race":{"state":"open","opensAt":"2026-12-01T00:00:00Z","closesAt":"2099-02-01T00:00:00Z","brainKind":"motion 7, inputs 3, network 3","latest":null,"saved":null,"normal":[],"advanced":[]},"lastRace":null,"triesLeft":5}',
+            '{"race":{"state":"open","opensAt":"2026-12-01T00:00:00Z","closesAt":"2099-02-01T00:00:00Z","brainKind":"motion 9, inputs 5, network 4","latest":null,"saved":null,"normal":[],"advanced":[]},"lastRace":null,"triesLeft":5}',
             $player->challenge()->body,
         );
     }
@@ -65,7 +64,7 @@ final class EntriesTest extends OnAHost
     {
         self::race();
         $player = self::player();
-        $sent = $player->sendBot($brain = random_bytes(self::BRAIN_BYTES));
+        $sent = $player->sendBot($brain = random_bytes(Browser::BRAIN_BYTES));
         self::assertSame(200, $sent->status, $sent->body);
         self::assertSame($player->challenge()->body, $sent->body);
         ['race' => ['latest' => $first, 'saved' => $saved], 'triesLeft' => $left] = $sent->data;
@@ -80,7 +79,7 @@ final class EntriesTest extends OnAHost
         self::assertSame(['saved', 'destroyed', [['time' => 8.3, 'hp' => 100]], 'first'], [$saved['state'], $saved['outcome'], $saved['gates'], $saved['verdict']]);
 
         self::sql('UPDATE attempt SET sent_at = sent_at - INTERVAL 1 HOUR'); // A real one takes until a full minute.
-        $second = $player->sendBot(random_bytes(self::BRAIN_BYTES))->data['race']['latest']['id'];
+        $second = $player->sendBot(random_bytes(Browser::BRAIN_BYTES))->data['race']['latest']['id'];
         self::lands($second, 'asks', "'finished', 82, '[[8392,100],[17992,82]]', 26117, NULL, 'better'");
         $chosen = $player->chooseRun($second, 'saved')->data;
         self::assertSame([$second, 'not_saved', 26.11, $first['id'], 3], [$chosen['race']['latest']['id'], $chosen['race']['latest']['state'], $chosen['race']['latest']['time'], $chosen['race']['saved']['id'], $chosen['triesLeft']]);
@@ -90,10 +89,10 @@ final class EntriesTest extends OnAHost
     public function testWhatTheServerDoesntTake(): void
     {
         $player = self::player();
-        $bot = random_bytes(self::BRAIN_BYTES);
+        $bot = random_bytes(Browser::BRAIN_BYTES);
         self::assertSame('409 no_race', $player->sendBot($bot)->outcome());
         self::race();
-        self::assertSame('409 other_brain_kind', $player->sendBot($bot, ['brainKind' => 'motion 8, inputs 3, network 3'])->outcome());
+        self::assertSame('409 other_brain_kind', $player->sendBot($bot, ['brainKind' => 'motion 9, inputs 4, network 4'])->outcome());
         $first = $player->sendBot($bot)->data['race']['latest']['id'];
         self::assertSame('409 still_flying', $player->sendBot(strrev($bot))->outcome());
         self::lands($first, 'not_saved', "'timeout', 9, '[]', NULL, 5, 'not_as_far'", '2099-01-01');
@@ -119,7 +118,7 @@ final class EntriesTest extends OnAHost
     {
         self::race();
         $player = self::player();
-        $bot = random_bytes(self::BRAIN_BYTES);
+        $bot = random_bytes(Browser::BRAIN_BYTES);
         foreach ([
             '400 invalid_request' => [['brain' => null], ['brainKind' => null], ['drone' => null], ['brain' => str_repeat('a', 1001)]],
             '400 unexpected_input' => [['brain' => 'aaaa'], ['brain' => base64_encode(random_bytes(29_300))], ['brain' => str_repeat('-', 2000)], ['division' => 'normal'], ['drone' => 'pip2'], ['time' => 1], ['gates' => [[1, 100]]]],
@@ -138,9 +137,9 @@ final class EntriesTest extends OnAHost
     {
         $race = self::race();
         [$player, $other] = [self::player(), self::player()];
-        $theirs = $other->sendBot(random_bytes(self::BRAIN_BYTES))->data['race']['latest']['id'];
+        $theirs = $other->sendBot(random_bytes(Browser::BRAIN_BYTES))->data['race']['latest']['id'];
         self::lands($theirs, 'asks', "'timeout', 9, '[]', NULL, 5, 'first'");
-        $own = $player->sendBot(random_bytes(self::BRAIN_BYTES))->data['race']['latest']['id'];
+        $own = $player->sendBot(random_bytes(Browser::BRAIN_BYTES))->data['race']['latest']['id'];
         $refused = static fn (string $attempt, string $why) => self::assertSame('409 nothing_to_choose', $player->chooseRun($attempt, 'new')->outcome(), $why);
         $refused(Uuid::v4(), 'There is none.');
         $refused($theirs, 'It belongs to someone else.');
@@ -191,7 +190,8 @@ final class EntriesTest extends OnAHost
     private static function race(string $opens = '2026-12-01', string $closes = '2099-02-01'): Uuid
     {
         $id = Uuid::v4();
-        self::sql("INSERT INTO race (id, opens_at, closes_at, brain_kind) VALUES ({$id->toHex()}, '$opens', '$closes', 'motion 7, inputs 3, network 3')");
+        $kind = Browser::BRAIN_KIND;
+        self::sql("INSERT INTO race (id, opens_at, closes_at, brain_kind) VALUES ({$id->toHex()}, '$opens', '$closes', '$kind')");
 
         return $id;
     }

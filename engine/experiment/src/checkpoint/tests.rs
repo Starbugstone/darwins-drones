@@ -615,6 +615,10 @@ fn reject_all(bytes: &[u8], message: &str) {
         Session::resume(bytes).err(),
         Session::continue_on(bytes, &plan("chamber", 2).to_string(), 3).err(),
         Session::inspect_champion(bytes).err(),
+        Session::replay_champion(bytes).err(),
+        Session::champion_brain(bytes).err(),
+        Session::measure_changes(bytes).err(),
+        Session::measure_memory(bytes, &plan("chamber", 2).to_string()).err(),
     ] {
         let error = result.expect("accepted invalid checkpoint");
         assert!(error.contains(message), "expected {message:?} in {error:?}");
@@ -717,7 +721,7 @@ fn saves_of_earlier_brains_are_refused_in_rooms_and_routes() {
 }
 
 #[test]
-fn v5_saves_require_generator_4_only_for_routes() {
+fn v7_saves_require_generator_4_for_scrolling_routes() {
     let mut config = plan("random", 10);
     let mut original = Session::new(&config.to_string(), 9).unwrap();
     original.advance_with(16, play);

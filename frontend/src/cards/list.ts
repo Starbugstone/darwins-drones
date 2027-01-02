@@ -1,5 +1,5 @@
 import type { Lang } from '../types'
-import { rewards, type Reward } from '../setup/config'
+import type { Reward } from '../setup/config'
 
 /** [English, French]. The French ones already hold the spaces that never break. */
 export type Text = readonly [en: string, fr: string]
@@ -13,7 +13,6 @@ export const groups = {
   fun: { name: ['Fun', 'Pour rire'], long: ['Just for fun', 'Juste pour rire'], color: '#7affcf', sky: '#23808a' },
 } as const satisfies Record<string, { name: Text; long: Text; color: string; sky: string }>
 export type Group = keyof typeof groups
-export const groupNames = Object.keys(groups) as Group[]
 
 export const parts = {
   flight: { name: ['Race', 'Course'], long: ['How far and how fast?', 'Jusqu’où et à quelle vitesse ?'], groups: ['speed'] },
@@ -62,7 +61,6 @@ export const sliders: Record<Reward, Slider> = {
   dance: { group: 'fun', per: ['per little hop', 'par petit saut'] },
 }
 export const cardsIn = (part: Part) => cards.filter(card => (parts[part].groups as readonly Group[]).includes(card.group))
-export const slidersOf = (group: Group) => rewards.filter(key => sliders[key].group === group)
 
 export type Measure = 'destroyed' | 'still' | 'bobs' | 'detour' | 'impact' | 'speed' | 'launch' | 'glide' | 'turn' | 'clean' | 'fast' | 'far' | 'finished' | 'gates' | 'middle' | 'lost' | 'near' | 'time' | 'jets' | 'jumpy'
 type Sign = readonly [Measure, 1 | -1]

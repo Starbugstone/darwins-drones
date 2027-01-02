@@ -601,10 +601,10 @@ A plan with [new measurements](#extra-rewards-v8) writes rewards 8. Otherwise a 
 `time` multiplier above 3 writes rewards 7, every other plan rewards 6. The
 brains are the same, so a bot can change rewards with each new plan. A
 game from before rewards 7 refuses such a save instead of dropping a part of
-its plan. The saved plan also determines the
-generator: 3 for a single room without `route`, 4 for a scrolling cave with a
-valid `route`. Resume keeps the saved rules. A continuation can use the same
-parents in a new single room or switch to a scrolling plan.
+its plan. The saved plan also determines the generator. A single room without
+`route` uses generator 3, a scrolling cave uses 4 and a vertical cave or
+custom room plan uses 5. All three are valid in PIPS v7. Resume keeps the
+saved rules. A continuation can use the same parents on another course.
 
 Both loaders require `dd-experiment@0.1.0`, version 5 of the input order,
 version 4 of the network layout, and version 1 of the seed schedule and

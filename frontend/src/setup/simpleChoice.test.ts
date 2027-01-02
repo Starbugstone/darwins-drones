@@ -2,7 +2,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { h, nextTick, ref, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { deal, setReward } from '../cards/plan'
+import { deal } from '../cards/plan'
 import { words as cardWords } from '../cards/words'
 import Setup from '../components/Setup.vue'
 import { useClock } from '../shell/testClock'
@@ -263,7 +263,7 @@ it.each([
   expect(trio(html)).toBe(two)
   expect(html).not.toContain('class="mini none"')
   expect(words(html)).not.toContain(words(cardWords[lang].byHand(1)))
-  expect(trio(await render(lang, setReward(config, 'damage', 3)))).toBe(empty)
+  expect(trio(await render(lang, { ...config, cards: [], weights: { ...config.weights, damage: 3 } }))).toBe(empty)
 })
 
 it.each([

@@ -1,5 +1,7 @@
 import { vi } from 'vitest'
-import { saveBot, type BotSave, type BotMeta } from './index'
+import type { BotSave, BotMeta } from './index'
+import { storedMeta } from './metadata'
+import { checksum } from './write'
 
 function request<T>(value: T) {
   const event = { result: structuredClone(value), onsuccess: () => {} }
@@ -127,18 +129,12 @@ export function storage(oldVersion = 0) {
   return { db, transaction, open, createObjectStore }
 }
 
-// Construct an authentic v2 checkpoint, then put its original records
-// alongside the existing saves, as they would be before the v3 upgrade.
+// Seed the records an older tab left behind, including formats this writer rejects.
 export async function seedLegacy(db: ReturnType<typeof storage>['db'], input: BotSave) {
-  const { bots, checkpoints, guest } = db
-  const prior = new Map(bots)
-  const bytes = new Map(checkpoints)
-  bots.clear()
-  checkpoints.clear()
-  guest.clear()
-  const saved = await saveBot(input)
-  for (const [id, meta] of prior) bots.set(id, meta)
-  for (const [id, value] of bytes) checkpoints.set(id, value)
-  guest.clear()
-  return saved
+  const { bytes, ...fields } = input
+  const meta = { ...fields, size: bytes.byteLength, revision: input.revision + 1, updated: Date.now() }
+  const record = storedMeta(meta)
+  db.bots.set(input.id, structuredClone({ ...record, integrity: await checksum(record, bytes) }))
+  db.checkpoints.set(input.id, new Uint8Array(bytes))
+  return { ...meta, bytes }
 }

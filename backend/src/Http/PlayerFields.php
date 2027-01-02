@@ -63,7 +63,7 @@ final class PlayerFields
         'verdict' => 'first|better|equal|worse|further|just_as_far|not_as_far',
     ];
 
-    /** Such as "motion 7, inputs 3, network 3". The game compares it with its own. */
+    /** Such as "motion 9, inputs 5, network 4". The game compares it with its own. */
     private const BRAIN_KIND = '[a-z]{1,12} [0-9]{1,3}(?:, [a-z]{1,12} [0-9]{1,3}){0,3}';
     private const BOARD = [10 => [
         'place' => Fields::NUMBER.'(?:10|[1-9])',

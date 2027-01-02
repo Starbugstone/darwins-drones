@@ -243,7 +243,7 @@ it.each(['scout', 'racer', 'acrobat'] as const)('leaves a plan older games can r
   input.config = { ...plan, chassis }
   // An older version could leave an unused body choice in the outfit.
   input.look = { name: 'Pip', chassis: 'pip', palette: 'mint', accessory: 'none', expression: 'smile' }
-  const header = new TextEncoder().encode(JSON.stringify({ rules: { motion: 8 }, chassis }))
+  const header = new TextEncoder().encode(JSON.stringify({ rules: { motion: 10 }, chassis }))
   input.bytes = Uint8Array.of(80, 73, 80, 83, 7, header.length, 0, ...header, 1, 2, 3)
   const saved = await saveBot(input)
   const record = db.bots.get('a')!
