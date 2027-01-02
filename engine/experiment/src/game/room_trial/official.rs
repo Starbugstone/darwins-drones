@@ -83,7 +83,8 @@ fn write_recording(poses: &[Pose]) -> Vec<u8> {
 
 impl OfficialCave {
     pub fn read(bytes: &[u8]) -> Result<Self, String> {
-        let level = Level::read(bytes)?;
+        let mut level = Level::read(bytes)?;
+        level.navigation = super::Navigation::Official;
         // Doorways on top of each other leave no way to measure.
         let measured = |i| {
             let leg = Leg::at(&level, i);
@@ -112,7 +113,7 @@ impl OfficialCave {
                 }
                 reached = leg.peak;
             },
-            |pip, _, trial, _, _| poses.push(pip.pose(trial)),
+            |pip, _, trial, _, _, _| poses.push(pip.pose(trial)),
         );
         let summary = Summary {
             outcome: match trial.hp {

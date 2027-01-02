@@ -1,5 +1,5 @@
 //! A suggested line for the builder and the test pilot. Only a practice
-//! example shows it. Training, scoring and recordings never use it.
+//! example shows it. Cavern training uses the raw lane centres, not this guide.
 
 use super::geometry::{cross, dot, length, offset, sub};
 use super::{Level, Point};

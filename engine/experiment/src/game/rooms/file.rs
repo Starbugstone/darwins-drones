@@ -301,13 +301,14 @@ impl Level {
         let level = Self {
             size: file.size,
             start: file.start,
+            navigation: crate::game::Navigation::UNASSISTED,
             grid: Grid::new(file.size, &walls),
             walls,
             rings,
             movers: file.movers,
             hazards: file.hazards,
             gates: file.gates,
-            // Only the generator and the tests need the rest of the way.
+            // Official flights need no training waypoints.
             route: [file.start[1], door]
                 .map(|y| RoutePoint {
                     x: file.start[0],

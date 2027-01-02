@@ -77,7 +77,7 @@ const now = computed(() => {
   const { layer, index } = unit.value
   if (layer === 'memory') return { value: props.moment.memory[index]!, text: fmt.value.signed(props.moment.memory[index]!), measured: '' }
   if (layer === 'output') return { value: props.moment.choices[index]!, text: fmt.value.plain(props.moment.choices[index]!), measured: text.value.jetAt(fmt.value.percent(props.moment.jets[index]!)) }
-  if (layer === 'input') return inputReading(props.moment.inputs, index, text.value, fmt.value)
+  if (layer === 'input') return inputReading(props.moment.inputs, index, text.value, fmt.value, props.moment.distances)
   return { value: undefined, text: text.value.notRecorded, measured: '' }
 })
 const heading = computed(() => {

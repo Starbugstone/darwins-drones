@@ -54,6 +54,7 @@ function recorded(run: Run) {
   return frames.every((frame, i) => frame && Number.isInteger(frame.t) && (!i || frame.t > frames[i - 1]?.t) &&
     [frame.x, frame.y, frame.a].every(Number.isFinite) && between(frame.hp, 0, 100) &&
     tuple(frame.memory, memoryCells, -1, 1) && tuple(frame.choices ?? [], 4, 0, 1) && tuple(frame.jets ?? [], 4, 0, 1) &&
+    (frame.clearance === undefined || tuple(frame.clearance, 22, 0, 1)) &&
     Array.isArray(frame.rays) && frame.rays.length === 22 && frame.rays.every(point))
 }
 

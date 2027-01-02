@@ -4,14 +4,14 @@ use crate::game::rooms::{Difficulty, HazardKind, Kind, MoverKind, RoomSpec};
 const TOLERANCE: f32 = 0.001; // Route units, including rounding of the stored fraction.
 
 #[test]
-fn wide_rooms_credit_only_horizontal_distance_even_across_a_rock() {
-    let level = draw(&["hall", "cavern", "passage"]);
+fn halls_and_passages_credit_horizontal_distance() {
+    let level = draw(&["hall", "passage"]);
     for (i, room) in level.rooms.iter().enumerate() {
         let leg = Leg::at(&level, i);
         let start = if i == 0 { level.start[0] } else { room.x[0] };
         let end = level.gates[i].s;
         // Check the scalar field at every height, including opposite
-        // sides of a block or island. No flight through rock is implied.
+        // sides of a block. No flight through rock is implied.
         for column in 0..=100 {
             let t = column as f32 / 100.0;
             let x = start + (room.x[1] - start) * t;
@@ -190,5 +190,85 @@ fn a_ride_or_slide_cannot_be_banked_by_hovering_or_returning_to_the_same_high() 
             assert_eq!(trial.progress, gate.s / total);
         }
         assert!(trial.finished);
+    }
+}
+
+#[test]
+fn cavern_waypoints_fade_without_replacing_the_gate_or_crediting_the_wall() {
+    let mut level = draw(&["shaft-down", "cavern", "passage"]);
+    let gate = level.gates[1];
+    let leg = Leg::at(&level, 1);
+    let [x, y] = gate.centre();
+    let far = [x - 11.0, y + 40.0];
+    let wall = leg.project(&level, far);
+    let aligned = leg.project(&level, [far[0], y]);
+    assert!(wall < aligned && aligned < gate.s);
+    level.navigation = Navigation::Legacy;
+    assert_eq!(leg.project(&level, far), aligned);
+    let mut helped = false;
+    for pair in level.route.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if a.s <= leg.start || b.s >= gate.s || b.x <= a.x {
+            continue;
+        }
+        let point = [(a.x + b.x) * 0.5, a.y];
+        let score = |guidance| leg.distance(&level, point, Navigation::Practice { guidance });
+        assert!(score(1.0) <= leg.project(&level, point) + TOLERANCE);
+        assert!(score(0.0) <= score(0.5) && score(0.5) <= score(1.0));
+        helped |= score(0.5) > score(0.0);
+    }
+    assert!(helped);
+}
+
+#[test]
+fn cavern_readings_keep_bearing_and_warn_about_closing_walls() {
+    let mut pip = Pip::at([0.0, 0.0]);
+    let read = |target| {
+        let mut inputs = [0.0; INPUTS];
+        navigation::sense(&pip, target, &mut inputs);
+        [inputs[24], inputs[25]]
+    };
+    let [x, y] = read([110., -55.]);
+    assert!(x > read([80., -40.])[0] && x < 1.0);
+    assert_eq!(y, -x / 2.);
+    assert_eq!(read([0., 0.]), [0., 0.]);
+    let ray = (20., 0., 0.5);
+    assert_eq!(navigation::clearance(&pip, ray), 0.5);
+    pip.dx = 0.1;
+    let slow = navigation::clearance(&pip, ray);
+    pip.dx = 0.3;
+    assert!(navigation::clearance(&pip, ray) < slow && slow < 0.5);
+    assert_eq!(navigation::clearance(&pip, (-20., 0., 0.5)), 0.5);
+    assert_eq!(navigation::clearance(&pip, (20., 0., 1.)), 1.);
+}
+
+#[test]
+fn waypoints_change_only_practice_credit_and_never_steer_the_pilot() {
+    let mut level = draw(&["cavern", "passage"]);
+    let network = impact_pilot();
+    let mut readings = Vec::new();
+    let trial = play_level(&network, &level, Recording::Inputs(&mut readings));
+    let frame = play_level(&network, &level, Recording::Comparison)
+        .tape
+        .unwrap();
+    for (i, sample) in frame["frames"].as_array().unwrap().iter().enumerate() {
+        if i * 2 >= readings.len() {
+            break;
+        }
+        if let Some(adjusted) = sample.get("clearance") {
+            assert_eq!(adjusted, &json!(readings[i * 2][..22]));
+        }
+    }
+    assert!(frame["frames"][0]["clearance"].is_array());
+    for navigation in [Navigation::Practice { guidance: 1.0 }, Navigation::Official] {
+        level.navigation = navigation;
+        let mut same = Vec::new();
+        let other = play_level(&network, &level, Recording::Inputs(&mut same));
+        assert_eq!(same, readings);
+        assert_eq!(other.habits, trial.habits);
+        assert_eq!(
+            (other.gates, other.hp, other.ms),
+            (trial.gates, trial.hp, trial.ms)
+        );
     }
 }

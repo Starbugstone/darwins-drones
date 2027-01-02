@@ -63,6 +63,10 @@ impl Session {
         let population = run.parents.len();
         let shown = |slot: &usize| spread(*slot, population, SHOWN);
         let mut levels = Levels::new();
+        for round in [0, run.generation - 1] {
+            run.config
+                .prepare_training(&mut levels, round, &run.caves.training[round][..1]);
+        }
         let mut play = flyer(&run.config, &mut levels);
         let mut games = Games {
             play: &mut play,

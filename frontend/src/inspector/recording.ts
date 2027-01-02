@@ -11,6 +11,8 @@ export interface Moment {
   jets: readonly number[]
   /** The 31 inputs at this instant. The ones the sample doesn't hold are undefined. */
   inputs: (number | undefined)[]
+  /** Geometric ray lengths before the cavern closing-speed adjustment. */
+  distances?: (number | undefined)[]
 }
 
 const within = (value: unknown, low: number, high: number) =>
@@ -19,7 +21,7 @@ const four = (values?: readonly number[]): values is readonly number[] =>
   values?.length === sizes.output && values.every(value => within(value, 0, 1))
 
 /**
- * The engine stores where each look line ended, so its length over its reach is the reading.
+ * Ray endpoints always describe the physical wall. Caverns can also record the adjusted readings.
  * Speed and the next marker aren't stored. Working them out from other samples would
  * be a guess, so they stay undefined.
  */
@@ -48,7 +50,13 @@ export function readFlight(run?: Run) {
     const { t, hp, memory, choices, jets } = frame
     if (t >= 0 && within(hp, 0, 100) && memory?.length === sizes.memory && memory.every(value => within(value, -1, 1)) &&
         four(choices) && four(jets)) {
-      moments.push({ t, hp, memory, choices, jets, inputs: readInputs(frame, choices) })
+      const inputs = readInputs(frame, choices)
+      const moment: Moment = { t, hp, memory, choices, jets, inputs }
+      if (Array.isArray(frame.clearance) && frame.clearance.length === lookCount && frame.clearance.every(n => within(n, 0, 1))) {
+        moment.distances = inputs.slice(0, lookCount)
+        inputs.splice(0, lookCount, ...frame.clearance)
+      }
+      moments.push(moment)
     }
   }
   if (moments.length < 2) return
