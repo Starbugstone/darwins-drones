@@ -7,7 +7,7 @@ That last step matters most. The [monthly challenge](../monthly-championship.md)
 ## Open the local game
 
 If you need the game, [build it from `develop`](build.md#choose-the-source) and [make a permanent copy](build.md#keep-a-permanent-copy) before you play.
-Open that copy in your browser. Look for **Training**, your bot's name, and **Profile** in the header. A new bot is called **Pip**. The Darwin's Drones logo also leads to **Training**. On a [small screen](#find-everything-on-a-phone), only its picture shows.
+Open that copy in your browser. The header has **Train**, **Garage**, **Inspect**, **Learn**, your bot's name and **Profile**. A new bot is called **Pip**. The logo takes you back to training. On a [small screen](#find-everything-on-a-phone), open **Menu** for navigation.
 
 You can also play the [preprod game](../../README.md#play-in-your-browser) online. First [check which version it is](README.md#which-version-you-are-playing), because its screens can differ from this guide.
 
@@ -23,7 +23,7 @@ You can clear **Reduced motion** even when your device requests it. The game tur
 
 ## Start with the cave and cards
 
-Choose **Cave** to see the courses or **Scoring cards** to change what earns points. **Choose body** takes you to the Workshop. Once training starts, that body stays with its brain. **Teach Pip to fly** starts with the choices you see.
+Open **Plan** and choose the cave or **Scoring cards**. **Choose body** takes you to the Garage. Once training starts, that body stays with its brain. **Teach Pip to fly** starts with the choices you see.
 
 During training, the generation beside **Pause training** is the one being evaluated. The recorded flight above it can be older. For a new bot all pilots start with random brains. From the next generation, the bar counts the top pilots kept, variations and fresh pilots. On a short landscape screen, open **Results** for the breakdown.
 
@@ -41,9 +41,9 @@ One replay can be lucky. After at least two generations, **Test 16 new caves** o
 
 ## Find the three panels
 
-The cave and its timeline show recorded flights. The bar at the bottom controls training. On a computer, select **Full plan** to see the detailed controls. The bar then opens your bot’s panel, **Plan** and **Results** beside the cave. Select **Simple view** to return. In the simple view, **Flight options** opens the playback controls and **Compare results** opens **Results** after a test. This guide calls the panel behind your bot's name **Bot**.
+The cave and its timeline show recorded flights. On a computer the panel beside the cave holds **Plan**, **Live** (later **Results**) and **Bot**. Open **Advanced tuning** in Plan for the budget, seed and course editor. Close the panel for a wider view and use the buttons below the cave to bring it back.
 
-Select your bot's name in the header for its own pages: **Workshop**, **Brain**, and **Record**. Training continues while you read them. **Back to training** stays at the bottom of the window. In a wide **Workshop**, it's at the top left instead, clear of Pip and her buttons.
+Choose **Garage** to rename your bot or change its outfit. Each choice goes straight onto your bot. As a guest you can also copy a look to your browser profile. Open **Inspect** for **Record** and **Brain**. Training continues while you read them.
 
 ### Find everything on a phone
 
@@ -59,7 +59,7 @@ On a first visit, Pip waves above the training course. **Teach Pip to fly** star
 | **Flight options**, the sliders beside the timeline | **Group** and **Compare**, the camera, **Playback speed**, **Visible pilots**, **Trails**, **Sensors**, **Animated effects**, and which recording you are watching |
 | The speaker at the top | Sound on or off |
 | **Menu** at the top | Your bot's name and save, **Profile**, the language, the display settings, and the five volumes |
-| Your bot's name at the top | **Workshop**, with **Brain** and **Record** beside it |
+| Your bot's name at the top | **Garage**. Find **Inspect** in **Menu** for **Brain** and **Record** |
 
 **Plan**, **Results**, and **Brain** appear when training starts. When a step in this guide says to open **Bot**, open **Menu** and select **Your bot**.
 

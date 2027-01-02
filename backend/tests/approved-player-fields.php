@@ -26,6 +26,7 @@ return [
     'api_session sends csrfToken: [0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}',
     'api_sign_in accepts email: [^\\x00]{0,1024}',
     'api_sign_in accepts password: [^\\x00]{0,1024}',
+    'api_sign_in accepts remember: boolean',
     'api_sign_in sends user',
     'api_sign_in sends user.id: [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',
     'api_sign_in sends user.email: [^\\s<>"@]{1,178}@[^\\s<>"@]{1,178}',
@@ -39,6 +40,7 @@ return [
     // The token comes from a link in an email. Only one that this server signed counts, so it can't carry anything.
     'api_confirm accepts token: [A-Za-z0-9_-]{0,64}',
     'api_confirm accepts password: [^\\x00]{0,1024}',
+    'api_confirm accepts remember: boolean',
     'api_confirm sends user',
     'api_confirm sends user.id: [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',
     'api_confirm sends user.email: [^\\s<>"@]{1,178}@[^\\s<>"@]{1,178}',

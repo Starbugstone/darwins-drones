@@ -19,7 +19,7 @@ Read this index first, then the file for the feature you changed.
 | Workshop | `#/workshop` | Flight body, stats, outfits and reactions |
 | Profile | `#/profile` | The guest nickname and account information |
 
-Choose the bot’s name in the header to open `Workshop`. The logo leads back to `Training`. On phones, find `Profile` in `Menu`. The bot's page has the `Brain`, `Record` and `Workshop` tabs, and `Back to training` at the bottom. In a Workshop with two columns that link is at the top left instead.
+Choose **Garage** or the bot’s name to open the Workshop. **Inspect** opens Record, with Brain beside it. **Learn** opens the guide. The logo leads back to Train. On phones use **Menu** for these destinations and Profile. On desktop open **Advanced tuning** inside Plan to change the training budget.
 
 On a desktop the panels are closed at first. The bot, `Plan` and `Results` buttons in the dock open them, and `Escape` or the open panel's own button closes them. On a phone the panels open over the cave and close with Back, Escape, the cross or a tap outside. Start with `Change` for the course and cards, or open `Menu` for `Your bot`. A closed panel stays in the page, so open it before you fill a field, and never take its hidden text as proof that a player can see it.
 

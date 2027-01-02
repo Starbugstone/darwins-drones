@@ -24,7 +24,7 @@ async function open(language) {
     page: document.documentElement.lang,
     // Phones get the same choice in the settings popover, which a server render leaves out.
     chosen: [...html.matchAll(/<button\b[^>]*>/g)].map(([tag]) => tag)
-      .filter(tag => tag.includes('aria-pressed="true"')).map(tag => tag.match(/ lang="(\w+)"/)?.[1]),
+      .filter(tag => tag.includes(' lang=') && tag.includes('aria-pressed="true"')).map(tag => tag.match(/ lang="(\w+)"/)?.[1]),
     navigation: html.match(/<nav\b[^>]*aria-label="([^"]+)"/)?.[1],
   }
 }

@@ -298,6 +298,13 @@
   function mount(root, ctx) {
     const earned = () => (ctx.earned ?? []).filter(value => Object.hasOwn(accessories, value));
     const model = editor(ctx.store, { earned, defaultName: ctx.defaultName, shownLook: look => (ctx.shownLook ?? starterLook)(look) });
+    // A bot opens in its own outfit. Saving a reusable profile look remains optional.
+    function matchBot() {
+      if (!ctx.current) return;
+      const bot = ctx.current();
+      for (const [key, [fallback]] of Object.entries(choices)) model.edit(key, bot[key] ?? fallback);
+    }
+    matchBot();
     const id = 'dw-' + ++instance;
     const view = document.createElement('div');
     view.className = 'dd-workshop';
@@ -401,9 +408,12 @@
       // The input already speaks typing. Only the appearance is a live region.
       setText(find('.dw-identity'), state.identity);
       setText(find('.dw-appearance'), state.appearance);
-      setText(find('[data-testid="status"]'), state.status);
+      const fr = ctx.lang === 'fr';
+      const profileCopy = ctx.current && !state.error && !state.failed;
+      setText(find('[data-testid="status"]'), profileCopy && state.dirty
+        ? (fr ? 'Style du profil inchangé' : 'Profile look unchanged') : state.status);
       setText(find('[data-testid="scope"]'), state.scope);
-      setText(save.querySelector('span'), state.action);
+      setText(save.querySelector('span'), ctx.current ? (fr ? 'Copier dans le profil' : 'Copy to profile') : state.action);
       // What the host says about the saved look waits while the player edits another.
       wearing.hidden = wear.hidden = !state.settled;
       // Keep focus on the last action, including after a keyboard save.
@@ -435,6 +445,11 @@
     form.addEventListener('input', event => {
       const field = event.target;
       model.edit(field.name, field.value);
+      if (ctx.current && field.name !== 'name') {
+        const look = { ...ctx.current(), [field.name]: field.value };
+        if (model.draft[field.name] === undefined) delete look[field.name];
+        ctx.dress(look);
+      }
       paint(field.name === 'name' ? undefined : 'edit');
     });
     form.addEventListener('submit', event => {
@@ -446,6 +461,7 @@
     undo.addEventListener('click', () => {
       if (!model.state(ctx.lang).dirty) return;
       model.undo();
+      if (ctx.current) ctx.dress({ ...model.draft });
       paint('undo');
     });
 
@@ -474,6 +490,7 @@
       },
       refresh() {
         model.refreshScope();
+        matchBot();
         updateView();
       },
       destroy() {

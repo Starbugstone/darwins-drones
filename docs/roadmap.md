@@ -17,10 +17,12 @@ Everything below runs on [preprod](https://preprod.darwins-drones.starbugstone.c
 | [Reward cards](training/first-run.md#give-pip-cards) | Two slots, [19 reversible cards](training/card-audit.md) and five balance positions. Each face shows its goal. Reversed cards have a red border. Only selected cards score. Advanced training is disabled. |
 | [How Pip learns](training/how-pip-learns.md) and the [Brain page](training/network-inspector.md) | Work |
 | Workshop | All four bodies can mix 16 starter paints and eight scarf colours with the same pins, headwear and expressions. Rewards stay locked. |
-| [Accounts](../backend/README.md#accounts) | Guest play by default. [Private testing](opening-accounts.md#test-with-one-mailbox) is available under Profile once the owner enables it. |
+| [Accounts](../backend/README.md#accounts) | The account build checks for a returning player, then offers sign-in or guest play when enabled. [Private testing](opening-accounts.md#test-with-one-mailbox) stays under host control. |
 | [Monthly challenge](../backend/README.md#the-monthly-challenge) | The server can take a bot, fly it, compare the run with the saved one and ask which to keep. It's closed: nothing makes the secret cave yet, and the game has no pages for it. |
 
 ## Accounts in private testing
+
+**Player navigation.** Train puts the cave beside a collapsible plan, live results and bot controls on desktop. Garage opens body, name, outfit and private slots. Inspect opens Record and Brain. Learn opens the training guide. Existing addresses and saves still work. A remembered sign-in lasts up to 30 days and reopens the most recently saved private bot.
 
 The [account build](../frontend/verification/accounts/README.md) has English and French sign-up, confirmation, sign-in, password recovery, export and deletion. Players can edit or remove a private nickname and keep five bots across devices, including the complete training checkpoint for each. The 100 MB limit covers all five together. The [privacy text](privacy-draft.md) uses public settings and still has gaps. Guest saves, locked rewards and official results stay separate.
 

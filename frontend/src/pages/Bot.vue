@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { screensFor } from '../bot-ui/memory'
+import { defineAsyncComponent } from 'vue'
+import { botName, screensFor } from '../bot-ui/memory'
 import { sameAppearance } from '../bot-ui/look'
 import { bodyOf } from '../bot-ui/chassis'
 import ChassisPicker from '../workshop/ChassisPicker.vue'
@@ -27,7 +28,17 @@ import TrainingBar from '../shell/TrainingBar.vue'
 
 const props = defineProps<Preferences & { use2d?: boolean }>()
 const emit = defineEmits<{ renderer: [mode?: StageRenderer | 'starting'] }>()
+const Accounts = import.meta.env.MODE === 'accounts' ? defineAsyncComponent(() => import('../accounts/Accounts.vue')) : undefined
 const session = useSession()
+const rename = ref('')
+watch(() => session.name, name => { rename.value = name }, { immediate: true })
+function saveName() {
+  const name = botName(rename.value)
+  if (!name || session.active) return
+  if (session.memory.selected) session.renameBot(name)
+  else session.draftName = name
+  rename.value = session.name
+}
 const guest = useGuestView()
 const route = useRoute()
 const router = useRouter()
@@ -37,10 +48,10 @@ const last = ref<typeof tabs[number]>('bot')
 watch(() => route.name, name => { last.value = tabs.find(item => item === name) ?? last.value }, { immediate: true })
 
 const t = computed(() => props.lang === 'fr' ? {
-  tabs: { bot: 'Cerveau', record: 'Bilan', workshop: 'Atelier' }, pages: 'Pages du bot', learn: 'Comment Pip apprend', unread: 'Bot non ouvert', wear: 'Mettre ce style sur', worn: 'Style porté par', wearing: 'le porte.', waiting: 'ne le porte pas encore.', draft: 'L’atelier garde le style dans votre profil. Votre bot garde son style actuel jusqu’à ce que vous le changiez.', screens: 'écrans débloqués',
+  tabs: { bot: 'Cerveau', record: 'Bilan', workshop: 'Atelier' }, pages: 'Pages du bot', learn: 'Comment Pip apprend', unread: 'Bot non ouvert', wear: 'Mettre ce style sur', worn: 'Style porté par', wearing: 'le porte.', waiting: 'ne le porte pas encore.', draft: 'Style du profil sur cet appareil', screens: 'écrans débloqués',
   yours: 'votre bot', unnamed: 'Votre bot doit d’abord avoir un nom valide.', fixName: 'Corriger le nom du bot',
 } : {
-  tabs: { bot: 'Brain', record: 'Record', workshop: 'Workshop' }, pages: 'Bot pages', learn: 'How Pip learns', unread: 'Bot not opened', wear: 'Put this look on', worn: 'Look worn by', wearing: 'is wearing it.', waiting: 'isn’t wearing it yet.', draft: 'The workshop keeps the look in your profile. Your bot keeps its current look until you change it.', screens: 'screens unlocked',
+  tabs: { bot: 'Brain', record: 'Record', workshop: 'Workshop' }, pages: 'Bot pages', learn: 'How Pip learns', unread: 'Bot not opened', wear: 'Put this look on', worn: 'Look worn by', wearing: 'is wearing it.', waiting: 'isn’t wearing it yet.', draft: 'Profile look on this device', screens: 'screens unlocked',
   yours: 'your bot', unnamed: 'Your bot needs a valid name first.', fixName: 'Fix the bot’s name',
 })
 const replay = useReplay()
@@ -60,12 +71,12 @@ const title = computed(() => meta.value?.name ?? session.guestSlot?.incompatible
 // KeepAlive keeps this page mounted. Close the inspection whenever it is off screen.
 const active = ref(true)
 const content = ref<HTMLElement>()
-// The workshop saves a look to the profile. Wearing it is a separate choice for each bot.
+// Guests can also keep a reusable copy of the outfit in the browser profile.
 const signedIn = useAccess()
 // The guest's own bot wears starters, even while someone is signed in.
 const access = computed(() => session.guestSlot ? noAccounts : signedIn.value)
 const wearing = computed(() => shownLook(session.look, access.value))
-const savedLook = ref(profile.read().look)
+const savedLook = ref(session.accountSlot ? undefined : profile.read().look)
 const next = computed(() => savedLook.value && putOn(savedLook.value, session.look, access.value))
 const worn = computed(() => !!next.value && sameAppearance(shownLook(next.value, access.value), wearing.value))
 // A save that didn't open can't change its look. The header says so.
@@ -106,6 +117,7 @@ onDeactivated(() => { active.value = false })
 <template>
   <BotChooser v-if="guest.status === 'choose'" :lang class="u-mt-6" />
   <div v-else class="hub" :data-tab="tab">
+    <Accounts v-if="Accounts && tab === 'workshop'" :lang slots-only />
     <header>
       <Portrait :look="wearing" />
       <div class="who">
@@ -113,8 +125,8 @@ onDeactivated(() => { active.value = false })
         <p v-if="meta" :class="{ alarm: saved.alert }"><b>{{ meta.total }}</b> {{ lifetimeWords(meta.total, lang) }} <span>·</span> <b>{{ screensFor(meta.total) }}</b> {{ t.screens }} <span>·</span> #{{ meta.id.slice(-6) }} <span>·</span> {{ saved.text }}</p>
         <p v-else :class="{ alarm: saved.alert }">{{ saved.text }}</p>
       </div>
-      <nav :aria-label="t.pages">
-        <RouterLink v-for="name in tabs" :key="name" :to="{ name }" :aria-current="tab === name ? 'page' : undefined">{{ t.tabs[name] }}</RouterLink>
+      <nav v-if="tab !== 'workshop'" :aria-label="t.pages">
+        <RouterLink v-for="name in (['record', 'bot'] as const)" :key="name" :to="{ name }" :aria-current="tab === name ? 'page' : undefined">{{ t.tabs[name] }}</RouterLink>
       </nav>
     </header>
     <NetworkInspector class="page" :lang :reduced :open="active && tab === 'bot'">
@@ -129,7 +141,16 @@ onDeactivated(() => { active.value = false })
         :inherited="meta || session.active ? session.origin > 0 : undefined" :replay-generation="replay.source?.generation.value ?? session.replayGeneration" :lang :reduced />
       <AccountInvite place="results" :lang class="next" />
     </div>
-    <div v-if="tab === 'workshop' && next" class="wear">
+    <div v-if="tab === 'workshop' && dressable" class="identity">
+      <form @submit.prevent="saveName">
+        <label>{{ lang === 'fr' ? 'Nom du bot' : 'Bot name' }}
+          <input :value="rename" @input="rename = ($event.target as HTMLInputElement).value" dir="auto" :disabled="session.active || session.switching" @keydown.esc="rename = session.name">
+        </label>
+        <button :disabled="!botName(rename) || session.active || session.switching || botName(rename) === session.name">{{ lang === 'fr' ? 'Renommer' : 'Rename' }}</button>
+      </form>
+      <StartOver v-if="session.guestSlot" place="dock" :lang />
+    </div>
+    <div v-if="tab === 'workshop' && next && !session.accountSlot" class="wear">
       <p>{{ t.draft }} <strong v-if="dressable && nameless">{{ t.unnamed }}</strong></p>
       <button v-if="dressable && nameless" type="button" class="fix" data-testid="hub-name" @click="fixName">{{ t.fixName }}</button>
       <button v-else-if="dressable" type="button" data-testid="hub-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">
@@ -137,19 +158,20 @@ onDeactivated(() => { active.value = false })
       </button>
     </div>
     <KeepAlive>
-      <Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :bot="meta?.id" :chassis="wearing.chassis" @live="live = $event" @saved="savedLook = profile.read().look">
+      <Workshop v-if="tab === 'workshop'" ref="workshop" :current="session.look" :private-slot="!!session.accountSlot" :editable="session.available"
+        @dress="session.applyLook(putOn($event, session.look, access))" :lang :large :reduced :use2d :bot="meta?.id" :chassis="wearing.chassis" @live="live = $event" @saved="savedLook = profile.read().look">
         <TrainingBar :lang class="corner" />
         <template #roster>
           <ChassisPicker :lang :selected="bodyOf(wearing.chassis)" :disabled="!session.available"
             :locked="session.bodyLocked" :guidance="bodyHint" @choose="session.chooseChassis" />
         </template>
         <template #wearing>
-          <template v-if="next && dressable && nameless">{{ t.unnamed }}</template>
-          <template v-else-if="next && dressable && session.available"><bdi>{{ session.name }}</bdi> {{ worn ? t.wearing : t.waiting }}</template>
+          <template v-if="!session.accountSlot && next && dressable && nameless">{{ t.unnamed }}</template>
+          <template v-else-if="!session.accountSlot && next && dressable && session.available"><bdi>{{ session.name }}</bdi> {{ worn ? t.wearing : t.waiting }}</template>
         </template>
         <template #wear>
-          <button v-if="next && dressable && offered && nameless" type="button" class="fix" data-testid="wear-name" @click="fixName">{{ t.fixName }}</button>
-          <button v-else-if="next && dressable && offered" type="button" data-testid="wear-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">
+          <button v-if="!session.accountSlot && next && dressable && offered && nameless" type="button" class="fix" data-testid="wear-name" @click="fixName">{{ t.fixName }}</button>
+          <button v-else-if="!session.accountSlot && next && dressable && offered" type="button" data-testid="wear-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">
             <Icon v-if="worn" name="check" /><span>{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || t.yours }}</bdi></span>
           </button>
         </template>
@@ -202,4 +224,11 @@ header nav [aria-current] { color: white; } header nav [aria-current]::before { 
 @media (forced-colors: active) {
   .hub :is(.wear, .dw-wear) button:is(:disabled, [aria-disabled=true]) { color: GrayText; opacity: 1; filter: none; }
 }
+.identity, .identity form { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.identity { justify-content: space-between; margin-bottom: 1rem; }
+.identity label { font-weight: 800; }
+.identity input, .identity button { max-width: 100%; padding: .6rem; border: 1px solid #426388; border-radius: .55rem; background: var(--deck); color: white; }
+.identity button { color: var(--cyan); }
+.identity input { width: 14rem; }
+.identity button:disabled { opacity: .6; }
 </style>

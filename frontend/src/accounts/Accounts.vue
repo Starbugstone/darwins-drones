@@ -13,12 +13,13 @@ import { words } from './words'
 
 type Action = 'signin' | 'signup' | 'ask' | 'confirm' | 'new-password' | 'change' | 'export' | 'remove'
 type ErrorCode = keyof typeof words.en.errors
-const props = defineProps<{ lang: Lang }>()
+const props = defineProps<{ lang: Lang; welcome?: boolean; slotsOnly?: boolean }>()
+const remember = ref(true)
 const t = computed(() => words[props.lang])
 const router = useRouter()
 const game = useSession()
 const account = useAccount()
-const link = readLink()
+const link = props.slotsOnly ? undefined : readLink()
 const action = ref<Action | undefined>(link?.action ?? (account.session && !account.session.user ? 'signin' : undefined))
 const email = ref('')
 const password = ref('')
@@ -53,19 +54,31 @@ async function run(work: () => Promise<unknown>) {
     await work()
   } catch (reason) {
     const code = reason instanceof AccountError ? reason.message : reason instanceof DOMException && reason.name === 'DataError' ? 'invalid' : ''
+    if (props.welcome && !link && code === 'accounts_disabled') game.welcome = false
     error.value = Object.hasOwn(t.value.errors, code) ? code as ErrorCode : 'unavailable'
   } finally {
     account.busy = game.switching = false
   }
 }
 
+async function enter(automatic = false) {
+  if (await account.resume()) {
+    game.accountsRequested = true
+    if (!automatic) await router.replace({ name: 'training' })
+    game.welcome = false
+  }
+}
+
 function refresh() {
   return run(async () => {
-    await account.refresh()
+    if (props.welcome && !link) await enter(true)
+    else await account.refresh()
     if (!action.value && !user.value) show('signin')
   })
 }
-onMounted(() => { if (!account.session || user.value && !garage.value) void refresh() })
+onMounted(() => {
+  if (!props.slotsOnly && (!account.session || user.value && !garage.value)) void refresh()
+})
 
 async function submit() {
   const request = account.request()
@@ -90,11 +103,11 @@ async function submit() {
     case 'confirm':
     case 'signin':
       account.setSession(await (action.value === 'confirm'
-        ? request<Session>('account/confirmation', 'POST', { token: link?.token, password: secret })
-        : request<Session>('session', 'POST', { email: email.value.trim(), password: secret })))
+        ? request<Session>('account/confirmation', 'POST', { token: link?.token, password: secret, remember: remember.value })
+        : request<Session>('session', 'POST', { email: email.value.trim(), password: secret, remember: remember.value })))
       email.value = ''
       show()
-      await account.refresh()
+      await enter()
       return
     case 'change':
       account.setSession(await request<Session>('account/password', 'PUT', { currentPassword: secret, newPassword, lang }))
@@ -125,6 +138,8 @@ async function leave(deleting = false, secret = '') {
   show()
   if (deleting) notice.value = 'deleted'
   if (game.accountSlot) await game.switchLibrary()
+  await router.replace({ name: 'training' })
+  game.welcome = true
 }
 
 function profile(clear = false) {
@@ -138,7 +153,10 @@ function profile(clear = false) {
 
 function train(slot: number, current?: Slot) {
   void run(async () => {
-    if (await account.train(slot, current)) await router.push({ name: 'training', query: { panel: 'bot' } })
+    if (await account.train(slot, current)) {
+      game.welcome = false
+      await router.push({ name: 'training', query: { panel: 'bot' } })
+    }
   })
 }
 
@@ -157,9 +175,7 @@ function reload() { location.reload() }
 </script>
 
 <template>
-  <section class="accounts" :aria-label="t.title">
-    <p class="test">{{ t.privacy }}</p>
-    <Privacy :lang />
+  <section v-if="!slotsOnly || user" class="accounts" :class="{ 'slots-only': slotsOnly }" :aria-label="t.title">
     <p v-if="account.busy" role="status">{{ t.working }}</p>
     <p v-else-if="notice" role="status">{{ t[notice] }}</p>
     <div v-if="error" role="alert">
@@ -168,24 +184,36 @@ function reload() { location.reload() }
       <button v-else-if="!account.session || user && !garage" @click="refresh">{{ t.retry }}</button>
     </div>
     <fieldset v-if="account.session" :disabled="account.busy">
-      <div v-if="!auth && user" class="row">
+      <div v-if="!auth && user && (!welcome || !account.busy)" class="row">
         <h2>{{ t.garage }}</h2><bdi>{{ user.email }}</bdi>
         <button :disabled="!!game.accountSlot && !game.canSwitch" @click="run(() => leave())">{{ t.logout }}</button>
       </div>
       <p v-if="!game.canSwitch && user">{{ unsaved ? t.lost : t.wait }}</p>
       <button v-if="unsaved && !game.active && !game.memory.saving" class="danger" @click="discard">{{ t.discard }}</button>
-      <div v-if="!auth && user && !action" class="columns">
+      <div v-if="!auth && user && !action && (!welcome || !account.busy)" class="columns">
         <article v-if="garage">
           <div class="row">
             <strong>{{ garage.bots.length }} / 5 {{ t.slots }}</strong>
             <span>{{ (used / 1e6).toFixed(1) }} / 100 {{ lang === 'fr' ? 'Mo' : 'MB' }}</span>
             <button :disabled="!!game.memory.saving" @click="refresh">{{ t.refresh }}</button>
           </div>
-          <p v-if="lang === 'fr'">Les bots normaux utilisent uniquement les cartes. Les anciens bots et ceux réglés à la main restent en catégorie Avancé. Les réglages avancés sont désactivés. Le défi mensuel est fermé et aura un classement par catégorie.</p>
+          <p v-if="slotsOnly" class="slot-help">{{ t.sync }}</p>
+          <p v-else-if="lang === 'fr'">Les bots normaux utilisent uniquement les cartes. Les anciens bots et ceux réglés à la main restent en catégorie Avancé. Les réglages avancés sont désactivés. Le défi mensuel est fermé et aura un classement par catégorie.</p>
           <p v-else>Normal bots train with cards only. Older bots and bots trained with manual settings stay in Advanced. Advanced settings are disabled. The monthly challenge is closed and will have a separate leaderboard for each division.</p>
           <meter :value="used" max="100000000" :aria-label="t.garage" />
           <p v-if="!garage.bots.length">{{ t.empty }}</p>
-          <ul>
+          <ul v-if="slotsOnly" class="bay-list">
+            <li v-for="n in 5" :key="n" :class="{ current: game.accountSlot === n }">
+              <small>{{ lang === 'fr' ? 'Place' : 'Slot' }} {{ n }} {{ game.accountSlot === n ? ' · ' + t.active : '' }}</small>
+              <template v-for="bot in garage.bots.filter(b => b.slot === n)" :key="bot.revision">
+                <strong><bdi>{{ label(bot.name) }}</bdi></strong>
+                <button :disabled="!game.canSwitch" @click="train(n, bot)">{{ t.train }} →</button>
+                <button class="danger" :disabled="!game.canSwitch" @click="release(bot)">{{ t.release }}…</button>
+              </template>
+              <button v-if="!garage.bots.some(b => b.slot === n)" :disabled="!game.canSwitch" @click="train(n)">+ {{ t.create }}</button>
+            </li>
+          </ul>
+          <ul v-else>
             <li v-for="bot in garage.bots" :key="bot.revision" class="row">
               <strong>{{ bot.slot }} · <bdi>{{ label(bot.name) }}</bdi></strong>
               <small>{{ (size(bot) / 1e6).toFixed(1) }} {{ lang === 'fr' ? 'Mo' : 'MB' }}</small>
@@ -194,13 +222,13 @@ function reload() { location.reload() }
             </li>
           </ul>
           <div class="row">
-            <button v-if="free" class="primary" :disabled="!game.canSwitch" @click="train(free)">+ {{ t.create }}</button>
+            <button v-if="free && !slotsOnly" class="primary" :disabled="!game.canSwitch" @click="train(free)">+ {{ t.create }}</button>
             <button v-if="game.accountSlot" :disabled="!game.canSwitch" @click="run(() => game.switchLibrary())">{{ t.guest }}</button>
           </div>
-          <p>{{ t.sync }}</p>
+          <p v-if="!slotsOnly">{{ t.sync }}</p>
           <p>{{ t.local }}</p>
         </article>
-        <article>
+        <article v-if="!slotsOnly">
           <form v-if="garage" @submit.prevent="profile()">
             <label>{{ t.nickname }}<input v-model="nickname" dir="auto" autocomplete="nickname" required></label>
             <small v-if="nickname && !botName(nickname)" role="alert">
@@ -230,6 +258,12 @@ function reload() { location.reload() }
           </label>
           <label v-if="action === 'change'">{{ t.next }}<input v-model="next" type="password" autocomplete="new-password" minlength="12" required></label>
           <small v-if="['signup', 'new-password', 'change'].includes(action)">{{ t.length }}</small>
+          <label v-if="action === 'signin' || action === 'confirm'" class="remember">
+            <input v-model="remember" type="checkbox" name="remember">
+            <span>{{ lang === 'fr' ? 'Rester connecté pendant 30 jours' : 'Remember me for 30 days' }}
+              <small>{{ lang === 'fr' ? 'Décochez sur un appareil partagé.' : 'Uncheck on a shared device.' }}</small>
+            </span>
+          </label>
           <template v-if="action === 'remove'">
             <p class="danger">{{ t.warning }}</p>
             <label class="row"><input v-model="agreed" type="checkbox" required>{{ t.agree }}</label>
@@ -246,6 +280,11 @@ function reload() { location.reload() }
         <p v-if="auth">{{ t.local }}</p>
       </article>
     </fieldset>
+    <slot :busy="account.busy" :signedIn="!!user" />
+    <template v-if="!slotsOnly">
+      <p class="test">{{ t.privacy }}</p>
+      <Privacy :lang />
+    </template>
   </section>
 </template>
 
@@ -274,4 +313,12 @@ ul { padding: 0; }
 li { padding: .65rem 0; border-top: 1px solid var(--line); }
 li strong { flex: 1; min-width: min(8rem, 100%); }
 @media (max-width: 56rem) { .columns { grid-template-columns: 1fr; } }
+.remember { display: flex; align-items: center; gap: .65rem; cursor: pointer; }
+.remember input { width: 1.15rem; height: 1.15rem; accent-color: var(--cyan); }
+.remember small { display: block; }
+.slots-only .columns { grid-template-columns: 1fr; }
+.bay-list { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit,minmax(min(100%, 12rem),1fr)); }
+.bay-list li { display: grid; gap: .4rem; align-content: center; text-align: center; padding: .8rem; border: 1px solid var(--edge); border-radius: .75rem; background: var(--void); }
+.bay-list li.current { border-color: var(--cyan); background: #102c48; }
+.bay-list .danger { font-size: .8rem; background: none; border: 0; min-height: 2rem; }
 </style>

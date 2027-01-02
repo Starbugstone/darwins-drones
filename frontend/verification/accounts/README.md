@@ -1,6 +1,6 @@
 # Test accounts and the private garage
 
-Preprod serves the account build. Guests can open Profile without contacting the server. **Open test accounts** or an email link requests a session. The [private trial](../../../docs/opening-accounts.md#test-with-one-mailbox) uses one registration mailbox. The normal local web and offline builds still play as guests.
+Preprod serves the account build. It checks the session at launch. When the [private trial](../../../docs/opening-accounts.md#test-with-one-mailbox) is available, choose sign-in, registration or guest play. A saved guest appears by name. With accounts disabled, or in the normal local web and offline builds, the game opens directly in guest mode.
 
 ## Run locally
 
@@ -33,7 +33,7 @@ Copy [the example](../../.env.example) to `frontend/.env` and edit the copy. All
 
 ## What is saved
 
-Sign-in opens the garage in Profile. **New bot** starts a separate training session. Pick its body before training. The first complete generation fills a slot. That bot keeps the same body and brain, including on another device. To train a different body, use **New bot** in a free slot. To reuse an occupied slot, choose **Delete bot…** and confirm the loss of that bot, its brain and history.
+After sign-in the game opens the most recently saved private bot or prepares the first free slot in an empty garage. **Remember me** is checked by default. Clear it on shared devices. A remembered session ends at sign-out or after 30 days. Open **Garage** to choose among five slots. Pick the body before training. The first complete generation fills the slot.
 
 To open another existing bot, finish or stop training, wait for **Saved in garage**, then choose **Train** in Profile. Use **Bot** to rename a bot or resume a level. The Workshop's draft stays on this device. The look worn by a private bot travels with its save. A guest bot never moves into the garage.
 

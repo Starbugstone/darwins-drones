@@ -5,7 +5,7 @@ import Icon from '../components/Icon.vue'
 import { useSession } from '../session'
 import { trainingLink } from './panel'
 
-// Training sits at the bottom of the screen on every page about the bot, as its dock does beside the cave.
+// Keep the return link in the page flow so the neural map stays clear.
 // The Workshop moves it when it would cover Pip or her buttons.
 const props = defineProps<{ lang: Lang }>()
 const session = useSession()
@@ -26,7 +26,7 @@ const t = computed(() => props.lang === 'fr'
 
 <style scoped>
 .training-bar {
-  position: sticky; z-index: 5; bottom: 0; display: flex; align-items: center; gap: .6rem; min-height: 3.25rem; margin-top: 2rem;
+  position: relative; z-index: 5; display: flex; align-items: center; gap: .6rem; min-height: 3.25rem; margin-top: 2rem;
   padding: .3rem 1.1rem env(safe-area-inset-bottom); border: 1px solid var(--edge); border-bottom: 0; border-radius: .7rem .7rem 0 0;
   background: linear-gradient(100deg, #1b3561, #14284a 60%); box-shadow: 0 -10px 24px #04091acc; color: var(--gold); text-decoration: none; overflow: hidden;
 }

@@ -10,6 +10,13 @@ export const useAccount = defineStore('account', () => {
   const garage = shallowRef<Garage>()
   const busy = ref(false)
 
+  async function resume() {
+    await refresh()
+    if (!session.value?.user || !garage.value || !game.canSwitch) return false
+    const latest = [...garage.value.bots].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+    return train(latest?.slot ?? 1, latest)
+  }
+
   function setSession(next: Session) {
     if (session.value?.user?.id !== next.user?.id) garage.value = undefined
     session.value = next
@@ -50,5 +57,5 @@ export const useAccount = defineStore('account', () => {
     return game.switchLibrary({ slot, store })
   }
 
-  return { session, garage, busy, setSession, request, refresh, train }
+  return { session, garage, busy, resume, setSession, request, refresh, train }
 })

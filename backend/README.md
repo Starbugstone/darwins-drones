@@ -52,7 +52,7 @@ The gate says which fields may be there, not which ones must. Each route checks 
 | `PUT /api/account/password` | `{currentPassword, newPassword, lang}` | Changes the password of the signed-in player, and signs out every other browser |
 | `POST /api/account/export` | `{password}` | [Everything that the server keeps](#a-players-own-data) about the signed-in player |
 | `POST /api/account/deletion` | `{password}` | Deletes the signed-in player at once and for good, and signs out |
-| `POST /api/session` | `{email, password}` | Signs in |
+| `POST /api/session` | `{email, password, remember?}` | Signs in |
 | `DELETE /api/session` | | Signs out this browser |
 | `GET /api/garage` | | [Private nickname and five garage slots](#private-profiles-and-training-saves) |
 | `PUT /api/profile` | `{nickname, previous}` | Sets or changes the private nickname and returns the garage |
@@ -104,7 +104,7 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | Links | 25 tries a minute for one visitor, 5 passwords a minute for one link that confirms an address |
 | Emails | `EMAILS_PER_HOUR` for the whole site, 50 if it isn't set. Sign-ups can use four fifths of them. It isn't strict: at 50, almost 80 can leave within some hours. So set at most half of what the host allows. |
 | Profile and garage | 640 requests a minute per player, across devices. A full garage takes about 255 requests in each direction. |
-| Session | Ends when the browser closes, or 12 hours after its last use. One visitor can start 300 an hour, because each is a file. |
+| Session | Normally a browser session with a 12-hour idle limit. A boolean `remember: true` on sign-in or email confirmation sets both the cookie and the server deadline to 30 days from login. Returning does not extend it. One visitor can start 300 an hour, because each is a file. |
 
 A visitor is one IPv4 address, or one /64 network of IPv6 addresses. The counts go on after a new release.
 

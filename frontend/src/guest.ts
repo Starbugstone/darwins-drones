@@ -47,6 +47,8 @@ export interface WorkshopPlaces {
 }
 export interface WorkshopContext extends Preferences {
   store: Profile
+  current?(): Look
+  dress?(look: Look): void
   /** A suggestion for a new profile, never part of a stored flight plan. */
   defaultName?(): string
   /** Accessories this player was granted. */

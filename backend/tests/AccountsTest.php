@@ -216,6 +216,23 @@ final class AccountsTest extends TestCase
         self::assertNotNull($browser->session()->data['user']);
     }
 
+    public function testRememberingIsOptionalAndHasAFixedDeadline(): void
+    {
+        $player = Browser::player();
+        $player->signOut();
+        self::assertSame('400 unexpected_input', $player->signIn(['remember' => 'true'])->outcome());
+        $cookie = $player->signIn(['remember' => true])->headers['set-cookie'][0];
+        self::assertMatchesRegularExpression('~max-age=259[12][0-9]{3}; path=/; secure; httponly; samesite=strict~i', $cookie);
+        $file = __DIR__.'/../var/share/sessions/sess_'.$player->sessionId();
+        $data = preg_replace_callback('/(?<="u";i:)[0-9]+/', static fn (array $last) => $last[0] - 86400, file_get_contents($file));
+        file_put_contents($file, $data);
+        self::assertNotNull($player->session()->data['user']);
+        file_put_contents($file, preg_replace('/(?<="rememberUntil";i:)[0-9]+/', (string) (time() - 1), file_get_contents($file)));
+        self::assertNull($player->session()->data['user']);
+        $reply = $player->signIn(['remember' => false]);
+        self::assertStringNotContainsString('expires=', strtolower($reply->headers['set-cookie'][0]));
+    }
+
     /** Someone may have put the old one there, or have seen it. */
     public function testSigningInAndOutEndTheSessionBefore(): void
     {

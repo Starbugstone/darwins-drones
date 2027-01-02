@@ -57,6 +57,15 @@ final class JsonAuthentication implements AccessDeniedHandlerInterface, Authenti
     {
         $player = $event->getUser();
         \assert($player instanceof Player);
+        $request = $event->getRequest();
+        $session = $request->getSession();
+        $session->remove('rememberUntil');
+        if (\in_array($request->attributes->get('_route'), ['api_sign_in', 'api_confirm'], true)
+            && true === ($request->toArray()['remember'] ?? false)) {
+            $until = time() + 30 * 86400;
+            $session->set('rememberUntil', $until);
+            $request->attributes->set('_remember_until', $until);
+        }
         $event->setResponse($this->session->response($player));
     }
 

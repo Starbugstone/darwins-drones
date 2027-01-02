@@ -98,7 +98,9 @@ final class Gate
         }
         foreach ($response->headers->getCookies() as $cookie) {
             if (self::SESSION_COOKIE === $cookie->getName()) {
-                $answer->headers->setCookie($cookie);
+                // Only a successful login can extend the newly rotated session cookie.
+                $until = $request->attributes->get('_remember_until');
+                $answer->headers->setCookie($until && 200 === $status ? $cookie->withExpires($until) : $cookie);
             }
         }
         $event->setResponse($answer);

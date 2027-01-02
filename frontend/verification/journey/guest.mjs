@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { current } from '../parity/route.mjs'
-import { dialogFits, panel } from './deck.mjs'
+import { inspect, dialogFits, panel } from './deck.mjs'
 import { running } from './workers.mjs'
 
 // Both identities originate in real training runs. Keep the saved records
@@ -211,7 +211,7 @@ export async function release(page, run, bot, place = 'panel') {
   assert(before, 'Expected a committed save before release')
   if (place === 'panel') await panel(page, 'bot')
   if (place === 'brain') {
-    await page.locator('.masthead nav a[href="#/workshop"]').press('Enter')
+    await inspect(page)
     await page.locator('.hub nav a[href="#/bot"]').press('Enter')
   }
   const erase = page.getByTestId('start-over-' + place)

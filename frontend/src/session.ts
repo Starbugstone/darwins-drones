@@ -41,6 +41,7 @@ export const useSession = defineStore('session', () => {
   const libraryKey = ref(0)
   // Profile remounts when changing bots. Keep the opt-in until this tab reloads.
   const accountsRequested = ref(false)
+  const welcome = ref(import.meta.env.MODE === 'accounts')
   const accountSlot = ref<number>()
   const switching = ref(false)
   const canSwitch = computed(() => !active.value && !memory.value.saving && !memory.value.unsaved?.length &&
@@ -385,7 +386,7 @@ export const useSession = defineStore('session', () => {
   }
 
   return {
-    libraryKey, accountsRequested, accountSlot, switching, canSwitch, switchLibrary,
+    libraryKey, welcome, accountsRequested, accountSlot, switching, canSwitch, switchLibrary,
     phase, active, snapshot, history, sample, replayGeneration, error, plan, seed,
     config, visible, memory, memorySlots, earlier, maxScreens, chooseBot, draftKey, draftName, formerName, renameBot, name,
     guestSlot, resetGuestBot, retryList, playInTab,
