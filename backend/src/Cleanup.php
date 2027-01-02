@@ -54,6 +54,12 @@ final class Cleanup
         foreach (glob("{$this->site->shared}/sessions/sess_*") as $session) {
             // PHP may have deleted it in between, or a player may have used it.
             if (@filemtime($session) < time() - $this->sessionLifetime) {
+                // Read only the expiry, without deserializing the security token. AccountGuard
+                // enforces the deadline independently of when this hourly pass runs.
+                $data = @file_get_contents($session);
+                if ($data && preg_match('/"rememberUntil";i:([0-9]+);/', $data, $match) && $match[1] > time()) {
+                    continue;
+                }
                 @unlink($session);
             }
         }

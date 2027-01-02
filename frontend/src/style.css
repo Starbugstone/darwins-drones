@@ -277,3 +277,41 @@ a { color: inherit; }
 .choices .confirm:disabled { opacity: .5; }
 .release-dialog.keep { border-color: var(--cyan); }
 .release-dialog.keep .confirm { background: var(--cyan); color: #06203a; }
+
+.masthead:not(.compact) nav .bot-link { margin-left: auto; }
+.masthead:not(.compact) nav a { --pad: .7rem; }
+.masthead .sound .speaker span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+@container masthead (max-width: 75rem) {
+  .masthead:not(.compact) .brand span, .masthead:not(.compact) nav a > svg { display: none; }
+  .masthead:not(.compact) nav a { --pad: .45rem; font-size: .86rem; }
+}
+@container masthead (max-width: 54rem) {
+  .masthead:not(.compact) nav .profile-link span, .masthead:not(.compact) nav .bot-link bdi { display: none; }
+  .masthead:not(.compact) nav .profile-link svg { display: block; }
+  .masthead:not(.compact) nav .bot-link { min-width: 3rem; }
+}
+.welcome { display: grid; grid-template-columns: minmax(0, 1fr) clamp(27rem, 42%, 42rem); min-height: 100dvh; }
+.intro { display: grid; align-content: space-between; gap: 2rem; padding: 3vw; background: linear-gradient(120deg,#061126f5,#06112695),var(--welcome-art) center/cover; }
+.pitch { --portrait: clamp(7rem, 14vw, 15rem); max-width: 36rem; margin: auto; }
+.pitch h1 { font: italic 900 clamp(2.4rem,4vw,4.6rem)/1.04 var(--display); margin: .4em 0; text-wrap: balance; }
+.pitch p { max-width: 39ch; font-size: 1.15rem; }
+.goal { color: var(--gold); font-weight: 800; }
+.entry { display: flex; flex-direction: column; padding: 1.6rem clamp(1rem, 4vw, 4rem); min-width: 0; background: var(--deck); }
+.entry .languages { align-self: end; margin-bottom: 1rem; }
+.entry .accounts { margin: auto 0; }
+.entry .credentials { padding: 0; border: 0; background: none; }
+.entry .credentials h2 { font-size: 2.1rem; }
+.entry .accounts .primary { flex: 1; background: linear-gradient(#ffe49b,#ffb742); color: #141225; font-size: 1.08rem; }
+.entry .accounts .guest-entry { border-radius: .65rem; border: 1px solid #5682a6; --portrait: 2.75rem; width: 100%; display: flex; align-items: center; gap: .75rem; text-align: left; padding: .8rem; background: var(--panel); color: white; }
+.guest-entry small { display: block; }
+.guest-entry > svg { margin-left: auto; color: var(--cyan); }
+.entry .accounts p { font-size: .85rem; }
+@media (max-width: 48rem) {
+  .welcome { display: block; background: var(--deck); }
+  .intro { padding: 1rem; }
+  .intro .brand { font-size: .95rem; }
+  .pitch, .goal { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .intro .brand { max-width: calc(100% - 6rem); font-size: min(.95rem, 4.5vw); }
+  .entry .languages { margin-top: -4.5rem; margin-bottom: 2rem; }
+  .entry .accounts .settings button { flex: 1; font-size: .85rem; padding-inline: .5rem; }
+}

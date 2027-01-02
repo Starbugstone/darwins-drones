@@ -57,6 +57,7 @@ final class OwnAccountController
         }
         $entities->refresh($player);
         // This browser gets a new session, in case someone has a copy of its cookie.
+        $request->attributes->set('_remember_until', $request->getSession()->get('rememberUntil'));
         $request->getSession()->invalidate();
 
         return $this->security->login($player, 'json_login', 'api');

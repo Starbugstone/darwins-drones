@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverClose, PopoverPortal } from 'reka-ui'
+import { defineAsyncComponent } from 'vue'
+import SoundControls from './components/SoundControls.vue'
 import Icon from './components/Icon.vue'
 import SaveNotice from './components/SaveNotice.vue'
 import Sheet from './components/Sheet.vue'
@@ -25,9 +27,13 @@ import { useSession } from './session'
 import { useTabWarning } from './bot-ui/tabWarning'
 import type { StageRenderer } from './stage/stage'
 import { spareStages } from './workshop/stages'
+import { places } from './setup/places'
 import mark from '../../arcade/art/mark.svg'
 
 const session = useSession()
+const Accounts = import.meta.env.MODE === 'accounts' ? defineAsyncComponent(() => import('./accounts/Accounts.vue')) : undefined
+const loading = ref(true)
+const mixerOpen = ref(false)
 const guest = useGuestView()
 const route = useRoute()
 const router = useRouter()
@@ -54,7 +60,8 @@ const showTraining = (mode?: StageRenderer) => { scenes.value.training = mode }
 const showHub = (mode?: StageRenderer | 'starting') => { scenes.value.hub = mode }
 const renderer = computed(() => scenes.value[pageKey.value])
 // Every page needs the selection, including a reload that opens on the bot page.
-void session.chooseBot()
+if (Accounts) void session.chooseBot().finally(() => { loading.value = false })
+else void session.chooseBot()
 // Any page can hold unsaved progress, including one opened by its own address.
 useTabWarning(session)
 const t = computed(() => lang.value === 'fr' ? {
@@ -74,6 +81,12 @@ function toCave(event: MouseEvent) {
   event.preventDefault()
   void clear()
 }
+const destinationsMenu = computed(() => [
+  { name: 'workshop', icon: 'workshop', label: 'Garage' },
+  { name: 'record', icon: 'brain', label: lang.value === 'fr' ? 'Inspecter' : 'Inspect' },
+  { name: 'learn', icon: 'results', label: lang.value === 'fr' ? 'Apprendre' : 'Learn' },
+] as const)
+const generation = computed(() => Math.min((session.snapshot?.generation ?? 0) + 1, session.plan?.generations ?? 0))
 const away = computed(() => session.active && pageKey.value !== 'training')
 
 function motionChanged() { syncMotion(motion.matches) }
@@ -85,6 +98,10 @@ const stopCredits = router.afterEach(async to => {
   await nextTick()
   notices.value?.show()
 })
+// Deep links can arrive before the welcome screen gives way to the game.
+watch(() => session.welcome, welcome => {
+  if (!welcome && route.hash === creditsHash && !route.query.panel) notices.value?.show()
+}, { flush: 'post' })
 // Any page can erase the bot. Training then opens its Bot panel on the new one's name.
 function nameNewBot() {
   naming.value = true
@@ -110,6 +127,33 @@ watch(pageKey, async (_, previous) => {
 </script>
 
 <template>
+  <div v-if="Accounts && session.welcome" class="welcome">
+    <section class="intro" :style="{ '--welcome-art': 'url(' + places.chamber + ')' }">
+      <div class="brand"><img :src="mark" alt=""><span>Darwin’s <strong>Drones</strong></span></div>
+      <div class="pitch">
+        <Portrait :look="session.look" />
+        <h1>{{ lang === 'fr' ? 'Apprenez à voler à un petit robot.' : 'Teach a tiny AI brain to fly.' }}</h1>
+        <p>{{ lang === 'fr' ? 'Choisissez ce qui rapporte des points et regardez vos pilotes progresser de grotte en grotte.' : 'Choose what earns points and watch your pilots learn, one cave at a time.' }}</p>
+      </div>
+      <p class="goal">{{ lang === 'fr' ? 'Défi mensuel · Fermé pour le moment' : 'Monthly challenge · Currently closed' }}</p>
+    </section>
+    <main class="entry">
+      <div class="languages" role="group" :aria-label="t.language">
+        <button v-for="locale in (['en', 'fr'] as const)" :key="locale" :lang="locale" :aria-label="locale === 'en' ? 'English' : 'Français'" :aria-pressed="lang === locale" @click="lang = locale">{{ locale.toUpperCase() }}</button>
+      </div>
+      <div v-if="loading" role="status">{{ lang === 'fr' ? 'Chargement…' : 'Loading…' }}</div>
+      <Accounts v-else v-slot="{ busy, playGuest }" :lang welcome>
+        <button class="guest-entry" data-testid="play-guest" :disabled="busy" @click="playGuest">
+          <Portrait :look="session.look" />
+          <span v-if="session.memory.selected">{{ lang === 'fr' ? 'Continuer en invité' : 'Continue as guest' }} · <bdi>{{ session.name }}</bdi>
+            <small>{{ session.memory.selected.total }} {{ lifetimeWords(session.memory.selected.total, lang) }}</small></span>
+          <span v-else>{{ lang === 'fr' ? 'Jouer en invité' : 'Play as guest' }}</span>
+          <Icon name="next" />
+        </button>
+      </Accounts>
+    </main>
+  </div>
+  <template v-else>
   <a class="skip" href="#content" @click.prevent="main?.focus()">{{ t.skip }}</a>
   <!-- The top bar stays above a sheet, so Escape has to work from here too. -->
   <header class="masthead" :class="{ compact, above: sheetOpen }" @keydown.esc="sheetOpen && idleEscape($event) && hide()">
@@ -122,11 +166,17 @@ watch(pageKey, async (_, previous) => {
     </RouterLink>
     <nav :aria-label="t.nav">
       <RouterLink v-if="!compact" :to="trainingLink" :class="{ on: pageKey === 'training' }" :aria-current="pageKey === 'training' ? 'page' : undefined">
-        <Icon name="training" /><span>{{ t.training }}</span>
-        <small v-if="away" class="nav-state" :data-phase="session.phase"><span>{{ session.phase === 'paused' ? t.paused : t.running }}</span></small>
+        <Icon name="training" /><span>{{ lang === 'fr' ? 'Entraîner' : 'Train' }}</span>
+        <small v-if="away" class="nav-state" :data-phase="session.phase"><span>{{ session.phase === 'paused' ? t.paused : lang === 'fr' ? 'Gén.' : 'Gen' }} {{ generation }}/{{ session.plan?.generations }}</span></small>
       </RouterLink>
-      <!-- Pip's name leads to her Workshop. Brain and Record are the next tabs there. -->
-      <RouterLink :to="{ name: 'workshop' }" :replace="sheetOpen" class="bot-link" :class="{ on: pageKey === 'hub' }" :aria-current="pageKey === 'hub' ? 'page' : undefined">
+      <template v-if="!compact">
+        <RouterLink v-for="item in destinationsMenu" :key="item.name" :to="item.name === 'learn' ? '/learn' : { name: item.name }"
+          :class="{ on: route.name === item.name || item.name === 'record' && route.name === 'bot' }"
+          :aria-current="route.name === item.name || item.name === 'record' && route.name === 'bot' ? 'page' : undefined">
+          <Icon :name="item.icon" /><span>{{ item.label }}</span>
+        </RouterLink>
+      </template>
+      <RouterLink :to="{ name: 'workshop' }" :replace="sheetOpen" class="bot-link" :aria-label="guest.status === 'choose' ? t.pick : session.name || 'Bot'" :class="{ on: compact && route.name === 'workshop' }">
         <span v-if="guest.status === 'choose'" class="pick">{{ t.pick }}</span>
         <template v-else><Portrait :look="session.look" /><bdi>{{ session.name || 'Bot' }}</bdi></template>
       </RouterLink>
@@ -141,6 +191,7 @@ watch(pageKey, async (_, previous) => {
         @mousedown="menu && $event.preventDefault()" @click="toggleMenu"><Icon name="menu" /></button>
     </div>
     <div v-else class="tools">
+      <SoundControls :lang :chassis="session.flightLook.chassis" @open="mixerOpen = $event" />
       <div class="languages wide" role="group" :aria-label="t.language">
         <button v-for="locale in (['en', 'fr'] as const)" :key="locale" :lang="locale"
           :aria-label="locale === 'en' ? 'English' : 'Français'" :aria-pressed="lang === locale"
@@ -162,12 +213,12 @@ watch(pageKey, async (_, previous) => {
     </div>
   </header>
   <!-- The flight says this under its own slider, and the Workshop beside its own button. -->
-  <SoundNote v-if="compact && !['training', 'workshop'].includes(String(route.name))" :lang />
+  <SoundNote v-if="!['training', 'workshop'].includes(String(route.name))" :lang />
   <main id="content" ref="main" :class="{ shell: !['training', 'learn'].includes(pageKey) }" tabindex="-1" :inert="menu">
     <RouterView v-slot="{ Component }">
       <KeepAlive :key="session.libraryKey">
         <component :is="Component" :key="pageKey" :lang :reduced :large
-          v-bind="route.name === 'training' ? { use2d, health, autoSwitch, displayOpen: displayOpen || menu, onRenderer: showTraining } : pageKey === 'hub' ? { use2d, onRenderer: showHub } : {}" />
+          v-bind="route.name === 'training' ? { use2d, health, autoSwitch, displayOpen: displayOpen || menu || mixerOpen, onRenderer: showTraining } : pageKey === 'hub' ? { use2d, onRenderer: showHub } : {}" />
       </KeepAlive>
     </RouterView>
   </main>
@@ -181,6 +232,7 @@ watch(pageKey, async (_, previous) => {
           <small v-if="guest.status !== 'choose'"><bdi>{{ session.name || 'Bot' }}</bdi> · {{ session.memory.selected ? session.memory.selected.total + ' ' + lifetimeWords(session.memory.selected.total, lang, true) : t.fresh }}</small>
           <small :class="{ warn: saved.alert }">{{ saved.text }}</small></span>
       </RouterLink>
+      <RouterLink v-for="item in destinationsMenu" :key="item.name" replace :to="item.name === 'learn' ? '/learn' : { name: item.name }" class="door"><Icon :name="item.icon" /><strong>{{ item.label }}</strong></RouterLink>
       <RouterLink replace :to="{ name: 'profile' }" class="door"><Icon name="profile" /><span><strong>{{ t.profile }}</strong></span></RouterLink>
       <h3>{{ t.settings }}</h3>
       <div class="languages narrow" role="group" :aria-label="t.language">
@@ -195,4 +247,5 @@ watch(pageKey, async (_, previous) => {
   </Sheet>
   <ReleaseBot :lang @released="nameNewBot" />
   <Notices v-if="pageKey !== 'training'" ref="notices" :lang :inert="menu" />
+  </template>
 </template>

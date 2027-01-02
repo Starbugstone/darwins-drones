@@ -21,7 +21,7 @@ framework:
         handler_id: App\Http\SessionFiles
         # AccountGuard checks it too, because PHP deletes an old session only now and then, and a host can
         # overrule this. Site.php says where sessions and the counts of the limits are kept.
-        gc_maxlifetime: '%app.session_lifetime%'
+        gc_maxlifetime: 2592000 # The longest possible session. Cleanup removes shorter ones.
         gc_probability: 1
         gc_divisor: 100
         cookie_path: /

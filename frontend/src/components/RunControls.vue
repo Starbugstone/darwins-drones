@@ -26,6 +26,7 @@ const props = defineProps<{
   /** One thing at a time, for small screens. The details are in the sheets that the last row opens. */
   compact?: boolean
   simple?: boolean
+  prepared?: boolean
   tested?: boolean
   pendingSetup?: 'seed' | 'budget'
 }>()
@@ -275,7 +276,7 @@ watch(() => session.phase, async phase => {
       <div v-else class="pod">
         <div class="report">
           <div class="title">
-            <h1 ref="heading" tabindex="-1" :class="{ unseen: (compact || simple) && (first || session.active) || tested, told: comparing }" :aria-live="session.phase === 'ready' ? 'off' : 'polite'" aria-atomic="true">
+            <h1 ref="heading" tabindex="-1" :class="{ unseen: (compact || simple) && (first || session.active) || tested || prepared && first, told: comparing }" :aria-live="session.phase === 'ready' ? 'off' : 'polite'" aria-atomic="true">
               <template v-if="session.phase === 'ready' && nameless">{{ t.nameless }}</template>
               <template v-else-if="session.phase === 'ready'">
                 {{ session.memory.selected ? t.returning : t.ready }} <bdi>{{ session.name }}</bdi>
@@ -301,7 +302,7 @@ watch(() => session.phase, async phase => {
           </p>
           <p v-else-if="session.phase !== 'ready' && !compact && !tested">{{ completed }}/{{ total }} {{ t.complete }} · <span data-testid="run-seed" :data-seed="session.seed">{{ t.seed }} {{ session.seed }} ({{ t.training }})</span></p>
           <!-- Nothing is known about the bot until the saves have been read. -->
-          <p v-else-if="!simple && first && session.memory.status !== 'loading'"><bdi>{{ session.name || t.unnamed }}</bdi>{{ t.fresh }}<span class="hint">{{ ' ' + introduction }}</span></p>
+          <p v-else-if="!simple && !prepared && first && session.memory.status !== 'loading'"><bdi>{{ session.name || t.unnamed }}</bdi>{{ t.fresh }}<span class="hint">{{ ' ' + introduction }}</span></p>
           <!-- A phone keeps it under Results. One more line here would shrink the cave when training ends. -->
           <p v-if="!compact && !tested && session.phase === 'done' && exam?.finishes !== undefined" data-testid="exam-result">{{ t.exam + colon + t.passed(exam.finishes, exam.caves) }}</p>
           <slot name="after" />
@@ -321,7 +322,7 @@ watch(() => session.phase, async phase => {
             :data-state="session.memory.status" :aria-describedby="nextLevel && !quiet ? noticeId : undefined" :aria-haspopup="asks ? 'dialog' : undefined"
             :disabled="!session.active && waiting" @click="run">
             <Icon :name="action === 'pause' ? 'pause' : action === 'again' || action === 'retry' ? 'restart' : 'play'" />
-            <span v-if="(compact || simple) && action === 'start' && !nameless">{{ t.ready }} <bdi>{{ session.name }}</bdi> {{ t.suffix }}</span><template v-else-if="simple && asks">{{ lang === 'fr' ? 'Modifier le plan' : 'Change plan' }}</template><template v-else>{{ t[action] }}</template>
+            <span v-if="(compact || simple || prepared) && action === 'start' && !nameless">{{ t.ready }} <bdi>{{ session.name }}</bdi> {{ t.suffix }}</span><template v-else-if="simple && asks">{{ lang === 'fr' ? 'Modifier le plan' : 'Change plan' }}</template><template v-else>{{ t[action] }}</template>
           </button>
         </div>
       </div>
@@ -535,4 +536,11 @@ button:disabled { opacity: .55; box-shadow: none; }
   .simple.compact .pod { gap: .35rem; }
   .simple.compact .doors { padding-bottom: .4rem; }
 }
+.run-controls:not(.compact) .dock:has(.openers:empty) { grid-template-columns: minmax(0,1fr); border-top: 1px solid var(--edge); }
+.openers:empty { display: none; }
+.openers:empty + .pod { padding: .9rem 1rem; display: grid; grid-template-columns: minmax(0,1fr); gap: .65rem; }
+.openers:empty + .pod::before { content: none; }
+.openers:empty + .pod .actions button { flex: 1 1 auto; padding-inline: .5em; overflow-wrap: anywhere; }
+.openers:empty + .pod .report h1 { font-size: 1.08rem; }
+.openers:empty + .pod .report p { font-size: .8rem; }
 </style>

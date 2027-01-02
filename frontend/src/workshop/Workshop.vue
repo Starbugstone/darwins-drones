@@ -7,16 +7,20 @@ import { useAccess } from './entitlements'
 import RewardShelf from './RewardShelf.vue'
 import Turntable from './Turntable.vue'
 import { useWardrobe } from './wardrobe'
+import { sameAppearance } from '../bot-ui/look'
 import { bodyOf, robots, type Chassis } from '../bot-ui/chassis'
 import './workshop.css'
 
 const props = defineProps<Preferences & {
   /** The selected bot. A preview never follows the player to another one. */
   bot?: string
+  current?: Look
+  privateSlot?: boolean
+  editable?: boolean
   chassis?: Chassis
   use2d?: boolean
 }>()
-const emit = defineEmits<{ saved: []; live: [on?: boolean] }>()
+const emit = defineEmits<{ saved: []; dress: [look: Look]; live: [on?: boolean] }>()
 const access = useAccess()
 const { outfit, trying, tryOn, celebrate, hooks } = useWardrobe(access)
 defineExpose({ celebrate })
@@ -64,12 +68,20 @@ function onlyMeant(event: MouseEvent) {
 
 const visibleLook = hooks.shownLook
 const context: WorkshopContext = Object.assign(hooks, {
+  editable: () => !!props.editable,
+  current: props.current && (() => props.current!),
+  dress: (look: Look) => { if (props.editable) emit('dress', look) },
   defaultName: () => robots[bodyOf(props.chassis)].name,
   shownLook: (look: Look) => visibleLook(props.chassis ? { ...look, chassis: props.chassis } : look),
   lang: props.lang, large: props.large, reduced: props.reduced,
   // The bot page offers the accepted look at once, so it needs to hear about a save.
   store: Object.assign(Object.create(profile) as typeof profile, {
+    read() {
+      if (props.privateSlot) return { look: props.current, alias: '', persistent: false }
+      return profile.read()
+    },
     saveLook(look: Look) {
+      if (props.privateSlot) return { ok: false }
       const result = profile.saveLook(look)
       tryOn()
       emit('saved')
@@ -85,7 +97,7 @@ onMounted(() => {
   mounted.places.save.addEventListener('click', event => { pressed = { time: event.timeStamp, place: placeOf(event) } })
   mounted.places.wear.addEventListener('click', onlyMeant, true)
 })
-onActivated(() => mounted?.refresh())
+onActivated(() => mounted?.refresh(true))
 onDeactivated(() => tryOn())
 onBeforeUnmount(() => mounted?.destroy())
 watch(() => [props.lang, props.large, props.reduced], () => {
@@ -93,8 +105,17 @@ watch(() => [props.lang, props.large, props.reduced], () => {
   mounted?.refresh()
 })
 watch(access, () => mounted?.refresh(), { deep: true })
-watch(() => props.bot, () => tryOn())
-watch(() => props.chassis, () => mounted?.refresh())
+watch(() => props.bot, () => { tryOn(); mounted?.refresh(true) }, { flush: 'post' })
+watch([() => props.current, () => props.chassis], ([look, body], [before, oldBody]) => {
+  // The editor already painted a local pick. Reopening it would cancel Pip's reaction.
+  if (look && outfit.value && body === oldBody && look.name === before?.name &&
+      sameAppearance(look, { ...outfit.value, name: look.name })) return
+  mounted?.refresh()
+}, { flush: 'post' })
+watch([places, () => props.editable], () => {
+  if (!places.value || !props.current) return
+  for (const input of places.value.view.querySelectorAll<HTMLInputElement>('.dw-option input, [data-action=undo-look]')) input.disabled = !props.editable
+}, { flush: 'post' })
 watch(live, on => { if (!on) tryOn() })
 watch([places, live, coming, trying], () => {
   const list = places.value?.view.classList
@@ -118,7 +139,7 @@ function stage(on?: boolean) {
 </script>
 
 <template>
-  <div class="dw-studio">
+  <div class="dw-studio" :class="{ private: privateSlot }">
     <!-- The page's way back to training. It comes first here, and workshop.css places it. -->
     <slot />
     <div ref="root" />
@@ -140,3 +161,7 @@ function stage(on?: boolean) {
     </template>
   </div>
 </template>
+
+<style scoped>
+.private :deep(.dw-profile-copy), .private :deep([data-action="save-look"]), .private :deep(.dw-feedback) { display: none; }
+</style>

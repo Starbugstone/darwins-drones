@@ -63,7 +63,8 @@ final class AccountGuard
         if ($request->hasPreviousSession()) {
             $session = $request->getSession();
             $session->start();
-            if (time() - $session->getMetadataBag()->getLastUsed() > $this->sessionLifetime) {
+            $expires = $session->get('rememberUntil') ?? $session->getMetadataBag()->getLastUsed() + $this->sessionLifetime;
+            if (time() >= $expires) {
                 $session->invalidate();
             }
         }

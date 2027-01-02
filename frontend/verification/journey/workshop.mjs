@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { resize } from './deck.mjs'
+import { inspect, resize } from './deck.mjs'
 import { fingerprint } from './guest.mjs'
 
 // The previous guest was erased through the confirmation dialog. A fresh
@@ -260,9 +260,9 @@ export async function workshopLayout(page, run, shot) {
   if (!fallback) {
     await page.getByTestId('view-front').waitFor()
     const first = await stageOpens(page)
-    await page.locator('.hub nav a[href="#/bot/record"]').press('Enter')
+    await inspect(page)
     await page.waitForFunction(() => !document.querySelector('.dw-canvas'))
-    await page.locator('.hub nav a[href="#/workshop"]').press('Enter')
+    await page.locator('.masthead .bot-link').press('Enter')
     const again = await stageOpens(page)
     run.pipStageUse = { first, again }
     // Each stage needs a context of its own.

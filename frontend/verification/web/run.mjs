@@ -165,7 +165,7 @@ async function brain(page) {
 }
 
 async function workshop(page) {
-  await page.getByRole('link', { name: 'Workshop', exact: true }).click()
+  await page.getByRole('link', { name: 'Garage', exact: true }).click()
   await page.locator('.dw-scene').waitFor()
   await artwork(page)
 }
@@ -177,7 +177,7 @@ async function profile(page) {
 }
 
 async function training(page) {
-  await page.getByRole('link', { name: 'Training', exact: true }).click()
+  await page.getByRole('link', { name: 'Train', exact: true }).click()
   await page.getByTestId('training-action').waitFor()
 }
 

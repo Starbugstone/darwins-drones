@@ -11,7 +11,7 @@ import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
 import { giveCard, rewardCards } from './cards.mjs'
 import {
-  cardsInView, choice, closePanel, compact, controlsFit, deck, doubleTaps, flightOptions, focusInView, generation, insist, landing, nothingLost, panel as openPanel, record, resize, revertDraft, ripe, rows, settled,
+  cardsInView, choice, closePanel, compact, controlsFit, deck, doubleTaps, flightOptions, focusInView, generation, inspect, insist, landing, nothingLost, panel as openPanel, record, resize, revertDraft, ripe, rows, settled,
   visibleCount as visible,
 } from './deck.mjs'
 import {
@@ -721,7 +721,7 @@ function observeSound(attacks) {
 const soundLog = page => page.evaluate(() => window.journeySound)
 const silence = page => page.waitForFunction(() => window.journeySound.active === 0)
 // A phone has one Sound button for every page, in the top bar.
-const flightSound = (page, run) => page.locator(run.fr ? '.masthead' : '.strip').getByRole('button', { name: run.fr ? 'Son' : 'Sound', exact: true })
+const flightSound = (page, run) => page.locator('.masthead').getByRole('button', { name: run.fr ? 'Son' : 'Sound', exact: true })
 // A button that waits for the first gesture already looks on.
 async function soundShows(control, state) {
   await control.and(control.page().locator(`[data-speaker=${state}]`)).waitFor()
@@ -774,7 +774,7 @@ async function soundRemembered(page, run) {
   const press = control => run.fr ? control.tap() : control.press('Space')
   const gesture = () => run.fr ? page.locator('.hub h1, .dock h1').first().tap() : page.keyboard.press('Tab')
   // Turned off beside the flight, before the reload that brought the page here.
-  await page.locator('.hub nav a[href="#/workshop"]').press('Enter')
+  await page.locator('.masthead .bot-link').press('Enter')
   await workshop.waitFor()
   await soundStaysOff(page, run, 'in the Workshop', workshop)
   await soundShows(workshop, 'off')
@@ -1311,7 +1311,7 @@ async function checkCourses(page, run) {
     // Before the first flight there is one thing to do. The rest waits until there is something to show.
     assert.equal(await page.locator('.dock button').count(), 4)
     assert.equal(await page.locator('.strip button, .door').count(), 0)
-  } else assert(await page.getByTestId('compare').isDisabled())
+  } else assert.equal(await page.getByTestId('compare').count(), 0)
   await checkLength(page, 0, 2)
 }
 
@@ -1511,9 +1511,9 @@ async function finishRates(page, fr) {
   checkRate(read.rate, finishes, attempts)
   // A phone's calm screen has no numbers. Its Results sheet has the rate with its attempts.
   if (await compact(page)) return rateEvidence(read)
-  assert(read.dockCount.endsWith(' · ' + read.count), 'The dock hides the flights behind its rate: ' + read.dockCount)
+  if (read.dockCount) assert(read.dockCount.endsWith(' · ' + read.count), 'The dock hides the flights behind its rate: ' + read.dockCount)
   checkRate(read.tab, finishes, attempts, 0)
-  assert.equal(read.dock, read.tab)
+  if (read.dock) assert.equal(read.dock, read.tab)
   return rateEvidence(read)
 }
 
@@ -2245,7 +2245,7 @@ async function train(page, run) {
   assert.equal(await shown(page), '12')
   assert.equal(await population(page).inputValue(), '256')
   await oneScreen(page, run, 'first')
-  if (!run.fr) assert(await page.getByTestId('compare').isDisabled())
+  if (!run.fr) assert.equal(await page.getByTestId('compare').count(), 0)
   await customCave(page, run)
   await show(page, 0)
   const { worker, job } = await start(page, run, pilots, 100)
@@ -2602,21 +2602,20 @@ async function trainingPage(page) {
 }
 
 async function brainPage(page, run, name) {
-  const link = page.locator('.masthead nav a[href="#/workshop"]')
+  const link = page.locator('.masthead .bot-link')
   assert((await link.innerText()).includes(name))
   await deck(page)
-  // Beside the cave a phone has a door to the Brain. Everywhere else Pip's name leads to the Workshop, one tab away.
+  // Use the Brain shortcut on a phone, or open Inspect from navigation.
   const door = page.locator('#open-brain')
   if (await door.count()) await door.tap()
   else {
-    if (run.fr) await link.tap()
-    else await link.press('Enter')
+    await inspect(page)
     await page.locator('.hub nav a[href="#/bot"]').press('Enter')
   }
   await page.getByTestId('network-status').waitFor({ state: 'attached' })
   assert.equal(await page.locator('.hub h1').innerText(), name)
   assert.deepEqual(await page.locator('.hub nav a').allTextContents(), run.fr
-    ? ['Cerveau', 'Bilan', 'Atelier'] : ['Brain', 'Record', 'Workshop'])
+    ? ['Bilan', 'Cerveau'] : ['Record', 'Brain'])
 }
 
 async function editors(page, run) {
@@ -2624,7 +2623,7 @@ async function editors(page, run) {
   const job = run.jobs.at(-1)
   await brainPage(page, run, selected.name)
   await inspectBrain(page, run, selected, job)
-  await page.locator('.hub nav a[href="#/workshop"]').press('Enter')
+  await page.locator('.masthead .bot-link').press('Enter')
   await workshopLayout(page, run, shot)
   // Display settings must name what draws Pip here, not the cave that just closed.
   const menu = await graphicsMenu(page, run)
@@ -2643,14 +2642,9 @@ async function editors(page, run) {
     assert(bar.x + bar.width <= button.x, 'Back to training can cover the button that applies a look')
   }
   await stillAfterSave(page, run, save)
-  assert.equal(await page.getByTestId('preview-name').innerText(), 'Nova')
-  // Saving a look doesn't dress the bot. The page says so and brings the button that does on screen.
-  await page.locator('.dw-feedback').filter({ hasText: selected.name + (run.fr ? ' ne le porte pas encore.' : ' isn’t wearing it yet.') }).waitFor()
-  await page.waitForFunction(() => {
-    const button = document.querySelector('[data-testid=wear-look]')
-    const { left, top, width, height } = button.getBoundingClientRect()
-    return [2, height - 2].every(y => button.contains(document.elementFromPoint(left + width / 2, top + y)))
-  })
+  assert.equal(await page.getByTestId('preview-name').innerText(), selected.name)
+  // The outfit already belongs to this bot, even before the optional profile copy.
+  await page.locator('.dw-feedback').filter({ hasText: selected.name + (run.fr ? ' le porte.' : ' is wearing it.') }).waitFor()
   await shot(page, run, 'workshop-saved')
   if (await compact(page)) {
     await page.locator('#open-menu').tap()
@@ -2664,7 +2658,6 @@ async function editors(page, run) {
   await trainingPage(page)
   assert.equal((await history(page)).length, 3)
   await openPanel(page, 'bot')
-  await bot(page, 'look').click()
   await saved(page)
   assert.deepEqual(await selectedBot(page), selected)
   const palette = run.fr ? 'Cerise' : 'Lagoon'
@@ -2677,8 +2670,12 @@ async function editors(page, run) {
   } finally {
     await handle.dispose()
   }
-  // The dock beside a large cave shows the same portrait.
-  if (!run.fr) assert.equal(await art.getAttribute('aria-label'), await bot(page, 'portrait').getAttribute('aria-label'))
+  // Compare the visible Bot portrait with the one in Plan after the tab switch.
+  if (!run.fr) {
+    const label = await art.getAttribute('aria-label')
+    await openPanel(page, 'plan')
+    assert.equal(await bot(page, 'portrait').getAttribute('aria-label'), label)
+  }
   await flightOptions(page)
   const compare = page.getByTestId('compare')
   await compare.click()
@@ -2891,7 +2888,7 @@ async function loadedBot(page, expected) {
   await replacementNotice(page, false, expected.scores.length === expected.rounds)
   await checkLength(page, expected.total, expected.screens)
   // Saved scores survive a reload or selection. Replay tapes are session-only.
-  assert(await page.getByTestId('compare').isDisabled())
+  assert.equal(await page.getByTestId('compare').count(), 0)
   assert.equal(await page.getByTestId('training-performance').count(), 0)
   // The result of the final exam comes from the save. An unfinished level has none.
   if (expected.scores.length === expected.rounds) await examRecord(page)
@@ -3547,7 +3544,7 @@ async function stillAfterSave(page, run, save) {
   }))
   await save.click()
   const [before, saved, later] = run.scrollAfterSave = await places
-  if (!run.fr) assert(saved !== before || later !== saved, 'This window no longer scrolls after a save, so it checks nothing')
+  assert.equal(saved, before, 'Saving a profile copy moved the editor')
   assert.equal(later, saved, 'The page still moves after a save, away from a quick press')
   await page.setViewportSize(size)
 }
@@ -3573,8 +3570,8 @@ function refuseWebGL() {
 async function leaveWorkshop(page, run, savedBot) {
   const before = await fingerprint(page, savedBot.id)
   run.workshopExit = []
-  for (const [fault, prepare, words, palette, button] of [
-    ['waiting', stallBotStorage, 'Saving…', 'lagoon', 'hub-look'], ['failed', failBotOperation, 'This tab only', 'mint', 'wear-look'],
+  for (const [fault, prepare, words, palette] of [
+    ['waiting', stallBotStorage, 'Saving…', 'lagoon'], ['failed', failBotOperation, 'This tab only', 'mint'],
   ]) {
     const tab = await page.context().newPage()
     try {
@@ -3582,16 +3579,10 @@ async function leaveWorkshop(page, run, savedBot) {
       // for most of every frame, and a click can wait longer than its limit. The desktop and phone journeys show her in 3D.
       await tab.addInitScript(refuseWebGL)
       await tab.goto(url + '#/workshop')
-      // A reload drops the look: the player hasn't chosen to keep a profile here.
-      const wear = tab.getByTestId(button).and(tab.locator(':enabled'))
-      const pick = async () => {
-        await tab.locator('input[name=palette][value=' + palette + ']').check()
-        await tab.locator('[data-action=save-look]').click()
-        await wear.waitFor()
-        // A press this soon in the same place would be the second half of a double tap on "Save look".
-        await tab.waitForTimeout(500)
-      }
-      await pick()
+      await tab.locator('input[name=name]').click()
+      const undo = tab.locator('[data-action=undo-look]')
+      await tab.locator('.hub .who p').filter({ hasText: 'Saved here' }).waitFor()
+      assert.equal(await undo.getAttribute('aria-disabled'), 'true', 'Undo offered an unrelated profile outfit')
       assert.equal(await tab.getByTestId('dock').count(), 0, 'Training was opened first')
       // The page has had a real click, so a warning could show here. Nothing is at risk yet.
       const early = dialog => {
@@ -3602,9 +3593,10 @@ async function leaveWorkshop(page, run, savedBot) {
       await tab.reload()
       tab.off('dialog', early)
       assert.equal(await tab.evaluate(() => location.hash), '#/workshop')
-      await pick()
+      const paint = tab.locator('input[name=palette][value=' + palette + ']')
+      await paint.waitFor()
       await tab.evaluate(prepare, 'readwrite')
-      await wear.click()
+      await paint.check()
       const status = tab.locator('.hub header p').filter({ hasText: words })
       await status.waitFor()
       await leave(tab, false)

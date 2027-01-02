@@ -41,6 +41,7 @@ export const useSession = defineStore('session', () => {
   const libraryKey = ref(0)
   // Profile remounts when changing bots. Keep the opt-in until this tab reloads.
   const accountsRequested = ref(false)
+  const welcome = ref(import.meta.env.MODE === 'accounts')
   const accountSlot = ref<number>()
   const switching = ref(false)
   const canSwitch = computed(() => !active.value && !memory.value.saving && !memory.value.unsaved?.length &&
@@ -208,12 +209,25 @@ export const useSession = defineStore('session', () => {
     library.write({ ...bot, name: next, look: namedLook(next, look.value) })
   }
 
+  const editingOutfit = ref(false)
+  let outfitTimer: ReturnType<typeof setTimeout> | undefined
+  function finishOutfit() {
+    clearTimeout(outfitTimer)
+    editingOutfit.value = false
+  }
+
   function applyLook(accepted: Look) {
     const next = namedLook(name.value, { ...accepted, chassis: look.value.chassis })
     if (!available.value || sameAppearance(look.value, next)) return
     const bot = library.current()
-    if (bot) library.write({ ...bot, look: next })
-    else draftLook.value = next
+    if (bot) {
+      if (accountSlot.value && !active.value) {
+        clearTimeout(outfitTimer)
+        editingOutfit.value = true
+        outfitTimer = setTimeout(finishOutfit, 650)
+      }
+      library.write({ ...bot, look: next })
+    } else draftLook.value = next
   }
 
   function chooseChassis(id: Chassis) {
@@ -385,13 +399,13 @@ export const useSession = defineStore('session', () => {
   }
 
   return {
-    libraryKey, accountsRequested, accountSlot, switching, canSwitch, switchLibrary,
+    libraryKey, welcome, accountsRequested, accountSlot, switching, canSwitch, switchLibrary,
     phase, active, snapshot, history, sample, replayGeneration, error, plan, seed,
     config, visible, memory, memorySlots, earlier, maxScreens, chooseBot, draftKey, draftName, formerName, renameBot, name,
     guestSlot, resetGuestBot, retryList, playInTab,
     retrySave: () => { if (!incompatibleSave.value) return library.retrySave() },
     available, canStart, incompatibleSave, origin, checkpointMissed,
     brainCheckpoint: brain.checkpoint, inspectChampion: brain.inspect, measureChanges: brain.measureChanges,
-    start, pace, setPace, setVisible, pause, resume, cancel, look, flightLook, applyLook, bodyLocked, chooseChassis,
+    start, pace, setPace, setVisible, pause, resume, cancel, look, flightLook, applyLook, editingOutfit, finishOutfit, bodyLocked, chooseChassis,
   }
 })

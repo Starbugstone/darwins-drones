@@ -90,6 +90,14 @@ export async function nothingLost(page, run, when) {
   all.parts += seen
 }
 
+export async function inspect(page) {
+  if (await page.locator('#open-menu').isVisible()) {
+    await page.locator('#open-menu').click()
+    await settled(page)
+  }
+  await page.locator('.masthead nav a[href="#/bot/record"], .menu a[href="#/bot/record"]').press('Enter')
+}
+
 /** Closes every sheet over the cave. Escape works from the first moment. */
 export async function deck(page) {
   for (let i = 0; i < 2 && await sheet(page).count(); i++) {
@@ -131,7 +139,7 @@ export async function flightOptions(page) {
 /** The number of visible pilots. On a phone it's in the flight options, and in the plan until there is a flight. */
 export async function visibleCount(page) {
   const count = page.locator('#visible-count')
-  if (!await count.isVisible() && (await compact(page) || !await count.count())) {
+  if (!await count.isVisible()) {
     if (await page.locator('#open-flight').isVisible()) await flightOptions(page)
     else await panel(page, 'plan')
   }
@@ -159,6 +167,8 @@ export async function panel(page, name) {
   }
   await tab.and(page.locator('[aria-selected=true]')).waitFor()
   await body.and(page.locator('[role=tabpanel]')).waitFor()
+  const tuning = body.locator('.tuning[aria-expanded=false]')
+  if (name === 'plan' && await tuning.isVisible()) await tuning.press('Enter')
 }
 
 /** The sliders stand in groups that open one by one. The ones that a card or the player moved are open already. */
@@ -210,8 +220,13 @@ export async function landing(page) {
     assert(box.left >= -0.5 && box.right <= width + 0.5 && box.left < box.right, 'Clipped deck')
     assert(box.top >= -0.5 && box.bottom <= height + 0.5 && box.top < box.bottom, 'Deck requires scrolling')
   }
-  assert(cave.right - cave.left >= width - 1, 'Initial cave is not full width')
-  assert(cave.bottom <= dock.top + 0.5, 'Dock covers the cave')
+  if (await compact(page)) {
+    assert(cave.right - cave.left >= width - 1, 'Initial cave is not full width')
+    assert(cave.bottom <= dock.top + 0.5, 'Dock covers the cave')
+  } else {
+    assert(cave.right <= dock.left + .5 && cave.right >= width * .55, 'Rail covers the cave')
+    assert(cave.bottom >= height - 1, 'Cave should fill the window')
+  }
   return bounds
 }
 
@@ -269,7 +284,7 @@ async function crowded() {
   }
   const strip = find('.strip', '.plain > b, .plain > button, .switcher button, .timeline > *, .visible-bots > *, .tools > button, .sound button, .facts > span, .newest > span, .facts button, .sound-note')
   const dock = find('.dock', '.opener, .simplify, .report, .pace-control, .actions button, .beside, .door')
-  const top = find('.masthead', '.brand, .bot-link, button')
+  const top = find('.masthead', '.brand, nav a, button')
   const pinned = !matchMedia('(min-width: 60.01rem) and (min-height: 33.01rem)').matches
   // innerWidth also counts a scrollbar, which could hide an overflow as wide as itself.
   const { clientWidth, scrollWidth, clientHeight, scrollHeight } = document.documentElement
@@ -277,7 +292,7 @@ async function crowded() {
   const small = document.querySelector('.masthead').matches('.compact'), column = document.querySelector('.run-controls')
   const screen = { left: 0, top: 0, right: clientWidth, bottom: innerHeight }
   return {
-    strip: strip.controls.length, dock: dock.controls.length, small,
+    strip: strip.controls.length + document.querySelectorAll('.masthead .sound button').length, dock: dock.controls.length, small,
     problems: [
       ...strip.problems, ...dock.problems, ...top.problems,
       ...dock.controls.filter(({ button, box }) => pinned && button && !inside(box, screen)).map(({ name }) => name + ' is off screen'),
@@ -659,7 +674,7 @@ export async function controlsFit(page, run, state, largeText) {
       await resize(page, viewport)
       // A phone has no button that opens the panel, so only the English journey does this.
       const beside = { 'paused group': besidePanel, comparison: besideComparison }[state]
-      if (beside && await openers(page).count()) {
+      if (beside && !await compact(page)) {
         const open = await page.locator('#deck-panel').isVisible()
         if (!open) await panel(page, 'results')
         for (const size of beside) {

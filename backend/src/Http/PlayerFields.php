@@ -91,10 +91,10 @@ final class PlayerFields
         // The deploy controller sends a new value each time, so that no cache answers instead.
         'api_health' => ['check' => '[a-f0-9]{1,64}'],
         'api_session' => [],
-        'api_sign_in' => self::CREDENTIALS,
+        'api_sign_in' => self::CREDENTIALS + ['remember' => Fields::BOOLEAN],
         'api_sign_out' => [],
         'api_sign_up' => self::CREDENTIALS + ['lang' => self::LANG],
-        'api_confirm' => ['token' => self::LINK, 'password' => self::TEXT],
+        'api_confirm' => ['token' => self::LINK, 'password' => self::TEXT, 'remember' => Fields::BOOLEAN],
         'api_ask_new_password' => ['email' => self::TEXT, 'lang' => self::LANG],
         'api_new_password' => ['token' => self::LINK, 'password' => self::TEXT, 'lang' => self::LANG],
         'api_change_password' => ['currentPassword' => self::TEXT, 'newPassword' => self::TEXT, 'lang' => self::LANG],

@@ -85,6 +85,7 @@ async function profile(name, check) {
   })
   context.on('requestfailed', request => errors.push('Failed to load ' + request.url()))
   context.on('response', response => {
+    if (root && response.url() === base + '/api/session' && response.status() === 503) return
     if (!response.ok()) errors.push(response.status() + ' ' + response.url())
   })
   await context.routeWebSocket('**/*', socket => {
@@ -94,6 +95,11 @@ async function profile(name, check) {
   await context.route('**/*', route => {
     const request = route.request()
     const { origin, pathname, search } = new URL(request.url())
+    // The static release rehearsal has no running account service. Exercise the closed-host
+    // response locally. The account journey checks automatic sign-in against Symfony.
+    if (root && request.url() === base + '/api/session' && request.method() === 'GET') {
+      return route.fulfill({ status: 503, json: { error: { code: 'accounts_disabled' } } })
+    }
     const asset = /^\/assets\/[\w.-]+$/.test(pathname)
     if (origin !== base || request.method() !== 'GET' || search || !(pathname === '/' || asset)) {
       errors.push('Unexpected request: ' + request.url())
@@ -253,7 +259,7 @@ async function smoke(page, { train, inspect }) {
     await page.getByRole('link', { name: 'Open test accounts', exact: true }).waitFor()
     assert.match(await page.getByTestId('account-benefits').innerText(), /Accounts aren’t open yet/)
     assert.equal(await page.locator('input[type=email], input[type=password], [data-testid=account-submit]').count(), 0)
-    await page.getByRole('link', { name: 'Training', exact: true }).click()
+    await page.getByRole('link', { name: /^Train(?:ing)?$/ }).click()
     await page.getByTestId('training-action').waitFor()
   }
   await page.reload()
@@ -395,7 +401,7 @@ async function visit(page, name) {
   await page.goto(base + '/#/' + name)
 }
 async function training(page) {
-  await page.getByRole('link', { name: 'Training', exact: true }).click()
+  await page.getByRole('link', { name: /^Train(?:ing)?$/ }).click()
   await page.getByTestId('training-action').waitFor()
 }
 function savedProfile(page) {
@@ -415,7 +421,7 @@ function tile(page, [group, value]) {
   return page.locator(`.dw-console .dw-option:has(input[name=${group}][value=${value}])`)
 }
 async function worn(page) {
-  await page.getByTestId('hub-look').and(page.locator('[aria-disabled=true]')).waitFor()
+  await page.locator('.dw-wearing').filter({ hasText: ' is wearing it.' }).waitFor()
 }
 
 // Two bots in the first playable game, then one bot and a saved look in `from`. The game on preprod
@@ -469,7 +475,10 @@ async function upgrade(page, { train, launch }, from) {
       assert(await choice(page, option).isChecked(), 'Not chosen: ' + option)
     }
     await page.locator('[data-action=save-look]').click()
-    await page.getByTestId('hub-look').click()
+    // Earlier releases kept an outfit in the profile until the player applied it.
+    if (!await page.getByRole('button', { name: 'Copy to profile', exact: true }).count()) {
+      await page.getByTestId('hub-look').click()
+    }
     await worn(page)
     await training(page)
     await page.locator('[data-testid=bot-status][data-state=saved]').waitFor({ state: 'attached' })

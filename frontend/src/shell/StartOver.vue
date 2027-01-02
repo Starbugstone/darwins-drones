@@ -4,7 +4,7 @@ import type { Lang } from '../guest'
 import { useSession } from '../session'
 import { asking, useFreshStart } from './freshStart'
 
-const props = defineProps<{ lang: Lang; place: 'panel' | 'brain' | 'dock' }>()
+const props = defineProps<{ lang: Lang; place: 'panel' | 'brain' | 'dock' | 'garage' }>()
 const session = useSession()
 const { broken, current, why } = useFreshStart(() => props.lang)
 // Beside Next level there is no room for a reason, so the dialog gives it there.

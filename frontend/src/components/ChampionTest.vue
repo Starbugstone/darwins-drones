@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { results } from '../activity/measurements'
+import { formats, results } from '../activity/measurements'
 import type { Comparison, Lang } from '../types'
 
 const props = defineProps<{
-  lang: Lang; pair: Pick<Comparison, 'earlyStats' | 'latestStats'>; generation: number; inherited: boolean; earlier: boolean
+  lang: Lang; rates?: boolean; pair: Pick<Comparison, 'earlyStats' | 'latestStats'>; generation: number; inherited: boolean; earlier: boolean
 }>()
 const rows = computed(() => {
   const first = results(props.pair.earlyStats), last = results(props.pair.latestStats)
@@ -39,10 +39,10 @@ const headline = computed(() => {
     <div class="summary"><strong>{{ headline }}<span v-if="same" class="single"> · {{ rows[0].stats.finished }} / {{ rows[0].stats.trials }}</span></strong>
       <div class="note">{{ t.caves(rows[0].stats.trials) }}</div>
     </div>
-    <div class="bars">
-      <div v-for="{ label, stats } in rows" :key="label" class="result">
+    <div class="bars" :class="{ versus: rates }">
+      <div v-for="({ label, stats }, index) in rows" :key="label" class="result" :class="index ? 'latest' : 'early'">
         <span>{{ label }}</span><div aria-hidden="true"><i :style="{ width: stats.completion * 100 + '%' }" /></div>
-        <b>{{ stats.finished }} / {{ stats.trials }}</b>
+        <b><span>{{ stats.finished }} / {{ stats.trials }}</span><strong v-if="rates">{{ formats(lang).share(stats.completion) }}</strong></b>
       </div>
     </div>
   </div>
@@ -56,11 +56,12 @@ strong { font: italic 900 1.35rem/1.15 var(--display); }
 .bars { display: grid; grid-template-columns: minmax(0, 1fr) minmax(1.5rem, 1fr) auto; gap: .4rem .6rem; }
 .result { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; color: var(--cyan); font-size: .85rem; font-weight: 800; }
 .result:first-child { color: var(--amber); }
-.result span::before { content: ''; display: inline-block; vertical-align: middle; margin-right: .4em; width: 1.4em; border-top: 3px solid; }
-.result:first-child span::before { border-top-style: dashed; }
+.result > span::before { content: ''; display: inline-block; vertical-align: middle; margin-right: .4em; width: 1.4em; border-top: 3px solid; }
+.result:first-child > span::before { border-top-style: dashed; }
 .result div { overflow: hidden; height: 1rem; border-radius: .3rem; background: var(--edge); }
 i { display: block; height: 100%; background: currentColor; }
 b { font: italic 900 1.4rem/1.1 var(--display); white-space: nowrap; }
+b strong { display: block; font: 700 .8rem/1.4 var(--body); text-align: right; color: var(--muted); }
 .single { display: none; }
 @media (max-width: 33.99rem) {
   .same .single { display: inline; }

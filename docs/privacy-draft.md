@@ -36,6 +36,8 @@ Each gap has the same name in both languages. The game publishes these values wh
 
 #### If you play without an account
 
+When accounts are enabled, the game checks for an existing session on entry. Even as a guest you receive the cookie described below. The server keeps a session record and counts requests using a scrambled network address.
+
 Your bot, its training and your settings stay in your browser. So does the profile with your nickname, if you save one. We never get any of it, but anyone who uses the same browser can see it. To delete it, clear this site's data in your browser.
 
 #### If you have an account
@@ -52,14 +54,14 @@ You need an email address and a password for an account. You can also play witho
 | A random number for your account, when it began, whether you play or manage the game, and when that last changed | To run the account | Until you delete your account |
 | A sign-up that isn't confirmed yet: the email address, the scrambled password and the time | So that the link in our email works | At most 25 hours |
 | An email that hasn't left yet: your address, the language and what it's about | To send it | Usually a minute, at most 25 hours |
-| A note that you opened a page for accounts, and whether you're signed in. If you are, it also holds your account's number, times and role. | So that you don't have to type your password on every page, and to protect you as the cookie below does | At most 14 hours after your last visit |
+| A note that you opened a page for accounts, and whether you're signed in. If you are, it also holds your account's number, times and role. | So that you don't have to type your password on every page, and to protect you as the cookie below does | Up to 14 hours after your last visit, or up to 30 days and 14 hours after a remembered sign-in |
 | Counts of attempts, such as wrong passwords. Your email address, your account and your network address are scrambled in them. | So that nobody can guess passwords or flood a mailbox | At most 50 hours after the last attempt |
 
 These times are for our server. Our host's backups can hold the same data for longer, as described below.
 
 We keep the counts to protect the game and its players, and the rest because you asked us for an account, or opened a page for one.
 
-**One cookie.** You get it when you open the test account panel in Profile or follow an account email link, even before you sign in. It keeps you signed in, and helps us refuse what another site sends in your name. It stops working 12 hours after your last visit, and most browsers delete it when you close them. The game has no ads, no visitor statistics and nothing from other companies.
+**One cookie.** You get it when you open the game with test accounts enabled, even before you sign in. It keeps you signed in, and helps us refuse what another site sends in your name. With Remember me checked, it lasts up to 30 days from sign-in. Clear the box on a shared device. Otherwise it expires after 12 hours without use and most browsers delete it when you close them. The game has no ads, no visitor statistics and nothing from other companies.
 
 **Our emails.** We only write to you about your account: to confirm your address, to tell you that you already have an account, to let you choose a new password, or to say that your password has changed.
 
@@ -106,6 +108,8 @@ Last changed on **[DATE]**.
 
 #### Si vous jouez sans compte
 
+Lorsque les comptes sont activés, le jeu vérifie votre connexion au démarrage. Même en invité, vous recevez le cookie décrit ci-dessous. Le serveur conserve une note de session et compte les demandes à l’aide de votre adresse réseau brouillée.
+
 Votre bot, son entraînement et vos réglages restent dans votre navigateur. Le profil avec votre pseudo aussi, si vous l'enregistrez. Nous ne recevons rien de tout cela, mais toute personne qui utilise le même navigateur peut le voir. Pour tout supprimer, effacez les données de ce site dans votre navigateur.
 
 #### Si vous avez un compte
@@ -122,14 +126,14 @@ Pour créer un compte, il faut une adresse e-mail et un mot de passe. Vous pouve
 | Un numéro aléatoire pour votre compte, la date et l'heure de sa création, si vous jouez ou gérez le jeu, et quand cela a changé pour la dernière fois | Pour faire fonctionner le compte | Jusqu'à la suppression de votre compte |
 | Une inscription qui n'est pas encore confirmée : l'adresse e-mail, le mot de passe brouillé et l'heure | Pour que le lien dans notre e-mail fonctionne | Au plus 25 heures |
 | Un e-mail qui n'est pas encore parti : votre adresse, la langue et son sujet | Pour l'envoyer | En général une minute, au plus 25 heures |
-| Une note qui indique que vous avez ouvert une page de compte, et si votre connexion est ouverte. Dans ce cas, elle contient aussi le numéro, les dates et le rôle de votre compte. | Pour ne pas vous demander votre mot de passe à chaque page, et pour vous protéger comme le cookie ci-dessous | Au plus 14 heures après votre dernière visite |
+| Une note qui indique que vous avez ouvert une page de compte, et si votre connexion est ouverte. Dans ce cas, elle contient aussi le numéro, les dates et le rôle de votre compte. | Pour ne pas vous demander votre mot de passe à chaque page, et pour vous protéger comme le cookie ci-dessous | Au plus 14 heures après votre dernière visite, ou 30 jours et 14 heures après une connexion mémorisée |
 | Le nombre de tentatives, par exemple avec un mauvais mot de passe. Votre adresse e-mail, votre compte et votre adresse réseau y sont brouillés. | Pour que personne ne puisse deviner un mot de passe ni inonder une boîte de réception | Au plus 50 heures après la dernière tentative |
 
 Ces délais valent pour notre serveur. Les sauvegardes de notre hébergeur peuvent contenir les mêmes données plus longtemps, comme indiqué ci-dessous.
 
 Nous gardons le nombre de tentatives pour protéger le jeu et ses joueurs, et le reste parce que vous nous avez demandé un compte, ou ouvert une page de compte.
 
-**Un seul cookie.** Vous le recevez en ouvrant les comptes de test dans Profil ou en suivant un lien de compte reçu par e-mail, même avant de vous connecter. Il garde votre connexion ouverte et nous aide à refuser ce qu'un autre site enverrait en votre nom. Il ne fonctionne plus 12 heures après votre dernière visite, et la plupart des navigateurs le suppriment quand vous les fermez. Le jeu ne contient ni publicité, ni statistiques de visite, ni rien qui vienne d'autres entreprises.
+**Un seul cookie.** Vous le recevez en ouvrant le jeu avec les comptes de test activés, même avant de vous connecter. Il garde votre connexion ouverte et nous aide à refuser ce qu'un autre site enverrait en votre nom. Si vous mémorisez votre connexion, il reste valable pendant 30 jours au maximum. Décochez cette option sur un appareil partagé. Sinon, il expire après 12 heures sans activité et la plupart des navigateurs le suppriment à la fermeture. Le jeu ne contient ni publicité, ni statistiques de visite, ni rien qui vienne d'autres entreprises.
 
 **Nos e-mails.** Nous vous écrivons uniquement au sujet de votre compte : pour confirmer votre adresse, pour vous dire que vous avez déjà un compte, pour vous laisser choisir un nouveau mot de passe, ou pour vous dire que votre mot de passe a changé.
 
@@ -199,11 +203,11 @@ The CNIL lists [what such a text has to say](https://www.cnil.fr/fr/conformite-r
 
 | Statement | Why it's true | What would make it false |
 | --- | --- | --- |
-| Without an account, we get nothing | [The guest game makes no request](deployment.md#what-reaches-the-host) after it has loaded. **Remember me in this browser** saves [the profile](../profile-preview/README.md) there, and nowhere else. | The account build requests a session when the player opens Profile. It never uploads guest saves. |
+| Guest saves stay local | [The guest game makes no request](deployment.md#what-reaches-the-host) after it has loaded. **Remember me in this browser** saves [the profile](../profile-preview/README.md) there, and nowhere else. | Uploading a guest save or guest profile. |
 | What we keep, and for how long | [The server's own list](../backend/README.md#a-players-own-data). A test fails if a new table or column is missing from the export or the deletion. | A new table, column, log or setting. Also a job that has stopped, a wrong setting, or `control server off`: what is too old then stays until the job works again. |
-| One cookie, from the first page for accounts on | [The settings of the session](../backend/config/packages/framework.yaml). Each of these pages will first have to ask for `GET /api/session`, which starts one. The rest of the game sets none. | A second cookie, or a game that asks for the session before the player opens such a page |
+| One cookie, from the first page for accounts on | [The settings of the session](../backend/config/packages/framework.yaml). The account build calls `GET /api/session` on entry. The guest build sets none. | A second cookie or a session request in the standalone guest game |
 | No statistics, and nothing from other companies | The game brings its own fonts and artwork. | Ads, or sign-in through another company. Also statistics that cPanel makes from the host's notes. The message to the host asks about them. |
 | Read, change and delete on the account page | The server can do all three. The account build offers all three. | Accounts that are open without this page, or closed again. Nobody can then do it alone, so the owner has to answer at the contact address. [A command](opening-accounts.md#answer-someone-who-cant-do-it-alone) reads and deletes the data for them. |
 | No place besides those that the text names | The server's own error log has no address or password. After a fault, it can hold the name of a session, which leads to nobody once that session is over. | Another log, or more in this one |
-| At most 14, 25 and 50 hours | A session ends after 12 hours, a sign-up and the email about a changed password after 24, a request for a new password after one, and a count at most 48 after the last attempt. The job then deletes sign-ups and emails within minutes, and the other two about once an hour. The text leaves some room above that. | Other periods in the code, a job that has stopped, a wrong setting, or `control server off` |
+| Session, registration and rate-limit retention | A session ends after 12 hours of inactivity or 30 days from a remembered login, a sign-up and the email about a changed password after 24, a request for a new password after one, and a count at most 48 after the last attempt. The job then deletes sign-ups and emails within minutes, and the other two about once an hour. The text leaves some room above that. | Other periods in the code, a job that has stopped, a wrong setting, or `control server off` |
 | Four kinds of emails | [Letters.php](../backend/src/Email/Letters.php) has no other. | A new email |

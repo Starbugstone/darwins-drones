@@ -163,8 +163,8 @@ After deployment, visit [the test panel](https://preprod.darwins-drones.starbugs
 
 1. In cPanel File Manager edit `apps/darwins-drones-preprod/shared/.env.local`. Enable **Show Hidden Files** if needed. Set `ACCOUNT_TEST_EMAIL='tester@example.test'` with your own working address instead of the example. Add the line if missing. In the same edit set `ACCOUNTS_ENABLED=1` and leave `CHALLENGE_ENABLED=0`. Keep just one line for each setting. Save once.
 2. Run `control server check` after the [Terminal setup](#prepare-preprod). If it does not end with `Ready.`, restore `ACCOUNTS_ENABLED=0` first. The mail settings and the job must work for confirmation links to arrive.
-3. Reload the test panel. Create an account with the exact address you configured and confirm it from the email. Other addresses see the same reply but cannot register. This restriction also covers direct sign-up requests. Existing accounts keep their access.
-4. Choose **New bot**, train two generations with 16 pilots, wait for **Saved in garage**, then sign in on a second device and open the same bot. Verify its Brain and download the data. Test a full save including 513 KiB requests before public use.
+3. Reload the game. Check that you can sign in or play as a guest. Create an account with the exact address you configured and confirm it from the email. Other addresses see the same reply but cannot register. This restriction also covers direct sign-up requests. Existing accounts keep their access.
+4. Train the first bot for two generations with 16 pilots. Wait for **Saved in garage**, then sign in on a second device. The most recently saved bot should open automatically. Verify its Brain and download the data. Test a full save including 513 KiB requests before public use.
 5. To end the trial, restore `ACCOUNTS_ENABLED=0`. This preserves saved bots. Keep the mailbox restriction in place until the public opening checks pass.
 
 ### Public registration

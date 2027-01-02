@@ -24,7 +24,6 @@ import GroupControls from './components/GroupControls.vue'
 import Stage from './components/Stage.vue'
 import FlightPortrait from './components/FlightPortrait.vue'
 import ReplayTimeline from './components/ReplayTimeline.vue'
-import SoundControls from './components/SoundControls.vue'
 import SoundNote from './components/SoundNote.vue'
 import SaveNotice from './components/SaveNotice.vue'
 import ChoiceSheet from './components/ChoiceSheet.vue'
@@ -94,7 +93,7 @@ watch(() => config.value.population, population => {
   if (visible.value > population) session.setVisible(population)
 })
 
-const savedLook = ref(profile.read().look)
+const savedLook = ref(session.accountSlot ? null : profile.read().look)
 const { look, flightLook, matchesWorkshop, applyWorkshop } = useTrainingLook(session, savedLook, useAccess())
 const portraitAlt = computed(() => portraitLabel(look.value, props.lang))
 const showRays = ref(false)
@@ -111,7 +110,7 @@ refreshVisibility()
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshVisibility))
 onActivated(() => {
   open.value = true
-  savedLook.value = profile.read().look
+  savedLook.value = session.accountSlot ? null : profile.read().look
   refreshVisibility()
 })
 onDeactivated(() => {
@@ -139,7 +138,6 @@ useReplay().link({
 const leadTime = computed(() => Math.min(timeMs.value, timeline.value?.end ?? 0))
 const lead = computed(() => timeline.value?.at(leadTime.value, camera.value.effects && !props.reduced, endingAge.value))
 const sound = useFlightSound(() => bodyOf(flightLook.value.chassis))
-const mixerOpen = ref(false)
 const scene = ref<HTMLElement>()
 const inView = ref(false)
 const foreground = ref(false)
@@ -169,7 +167,7 @@ watch(scene, (element, _, cleanup) => {
 })
 watchFlightAudio(sound, () => {
   if (!sound.enabled.value || !onScreen.value || !inView.value || !foreground.value ||
-    props.displayOpen || mixerOpen.value || held.value || !lead.value) return
+    props.displayOpen || held.value || !lead.value) return
   return { track: timeline.value!.track, frame: lead.value, speed: speed.value, follow: camera.value.follow,
     comparison: comparing.value }
 })
@@ -197,7 +195,29 @@ const tags = computed(() => replayTags({
 const guest = useGuestView()
 const choosing = computed(() => guest.status === 'choose' || guest.status === 'blocked')
 const unopened = computed(() => choosing.value && !session.memory.selected)
-const shownPanel = computed<Panel | undefined>(() => panels.find(name => name === panel.value) ?? (choosing.value && !compact.value ? 'bot' : undefined))
+const collapsed = ref(false)
+const tuning = ref(false)
+async function chooseCourse() {
+  tuning.value = true
+  await nextTick()
+  panelRoot.value?.querySelector<HTMLButtonElement>('.tuning')?.focus()
+}
+const shownPanel = computed<Panel | undefined>(() => {
+  const explicit = panels.find(name => name === panel.value)
+  if (compact.value) return explicit
+  if (choosing.value) return explicit ?? 'bot'
+  if (collapsed.value && !explicit) return
+  return explicit ?? (session.active || session.snapshot ? 'results' : 'plan')
+})
+watch(panel, name => {
+  if (name) collapsed.value = false
+}, { immediate: true })
+watch(() => session.active, active => {
+  if (active && !compact.value && panel.value === 'plan') void show('results')
+})
+watch(() => session.phase, phase => {
+  if (phase === 'done' && !compact.value && !tuning.value && !held.value && !comparing.value && session.snapshot?.comparison) comparing.value = true
+})
 // Once a bot is chosen or read, the panel that asked for it closes. Continue on the main button.
 watch(() => guest.status, async (status, before) => {
   if (status !== 'occupied' || (before !== 'choose' && (before !== 'blocked' || panel.value))) return
@@ -208,11 +228,7 @@ watch(() => guest.status, async (status, before) => {
 })
 // The news and the way on are on the calm screen.
 clearFor(() => session.phase === 'failed')
-// The full plan also exposes the detailed desktop controls. Simple view is always one click away.
-const detailed = ref(false)
-const flightTools = ref(false)
-watch(panel, name => { if (!compact.value && name === 'plan') detailed.value = true }, { immediate: true })
-const simple = computed(() => compact.value || !detailed.value)
+const simple = computed(() => compact.value)
 // In a short landscape column the extra row would push the controls below the cave.
 const shortColumn = useMedia('(min-width: 34rem) and (max-height: 26rem)')
 const mix = computed(() => session.active && !session.snapshot?.exam ? {
@@ -220,10 +236,8 @@ const mix = computed(() => session.active && !session.snapshot?.exam ? {
 } : undefined)
 const tested = computed(() => {
   const pair = activitySnapshot.value?.comparison
-  return simple.value && session.phase === 'done' && !!pair?.earlyStats.trials && pair.earlyStats.trials === pair.latestStats.trials
+  return session.phase === 'done' && !!pair?.earlyStats.trials && pair.earlyStats.trials === pair.latestStats.trials
 })
-const wide = useMedia('(min-width: 78rem) and (min-height: 33.01rem)')
-const paceInDock = computed(() => wide.value && !simple.value)
 const panelRoot = ref<HTMLElement>()
 const panelBody = ref<HTMLElement>()
 const botPanel = ref<InstanceType<typeof BotMemory>>()
@@ -258,15 +272,10 @@ const openCards = () => over.value === 'cards' ? hide() : show('cards')
 async function openRewards() {
   if (panel.value === 'about' || page.value && about.value) await hide()
   if (over.value === 'plan' || !compact.value) await hide()
+  tuning.value = true
   if (panel.value !== 'plan') await show('plan')
   await nextTick()
   setup.value?.showRewards()
-}
-async function simplify() {
-  if (shownPanel.value) await closePanel()
-  detailed.value = flightTools.value = false
-  await nextTick()
-  controls.value?.focus()
 }
 async function fullPlan() {
   if (compact.value) return show('plan')
@@ -300,9 +309,10 @@ watch(() => naming.value && open.value, asked => { if (asked) void nameBot() }, 
 async function closePanel() {
   if (compact.value) return hide()
   const closed = shownPanel.value
+  collapsed.value = true
   await hide()
   await nextTick()
-  document.getElementById('open-' + closed)?.focus()
+  document.getElementById(shownPanel.value ? 'tab-' + shownPanel.value : 'open-' + closed)?.focus()
 }
 async function moveTab(step: number) {
   const next = panels[(panels.indexOf(shownPanel.value!) + step + panels.length) % panels.length]!
@@ -325,6 +335,7 @@ async function fix(kind: 'setup' | 'rewards') {
     return
   }
   if (page.value && !compact.value) await clear()
+  tuning.value = true
   await show('plan')
   await nextTick()
   setup.value?.focusPendingSetup()
@@ -425,7 +436,7 @@ const t = computed(() => props.lang === 'fr' ? {
     <RoomBuilder v-if="building && !session.active" :initial="building" :waypoints="config.waypoints" :limit="session.maxScreens" :earlier="session.earlier" :lang
       @apply="applyRooms" @close="building = undefined" />
     <section class="cave flight" :class="{ 'dark-view': !showStage }" :aria-label="t.cave" :inert="covered">
-      <RouterLink v-if="canChooseBody && (!simple || session.phase !== 'ready')" to="/workshop" class="first-body" data-testid="preview-body">
+      <RouterLink v-if="canChooseBody && (compact ? session.phase !== 'ready' : shownPanel !== 'plan')" to="/workshop" class="first-body" data-testid="preview-body">
         <b>{{ t.chooseBody }} <span aria-hidden="true">→</span></b>
         <small>{{ t.bodyLock }}</small>
       </RouterLink>
@@ -455,7 +466,8 @@ const t = computed(() => props.lang === 'fr' ? {
           </div>
           <div v-if="comparison" class="example">{{ lang === 'fr' ? 'Exemple hors test' : 'Example outside the test' }}</div>
         </div>
-        <div v-else-if="!lead" class="scene-label preview"><Icon name="cave" />{{ t.preview }}</div>
+        <div v-else-if="!lead" class="scene-label preview"><Icon name="cave" />{{ t.preview }}<template v-if="!compact"> · {{ planText.course }}</template></div>
+        <div v-if="!session.plan && !compact" class="challenge"><Icon name="lock" />{{ lang === 'fr' ? 'Défi mensuel · Fermé pour le moment' : 'Monthly challenge · Currently closed' }}</div>
       </div>
       <template v-else>
         <Icon v-if="!canChooseBody" name="hidden" />
@@ -485,16 +497,7 @@ const t = computed(() => props.lang === 'fr' ? {
       </div>
     </section>
     <section v-else ref="stripRoot" class="strip" :aria-label="t.strip" :inert="covered">
-      <div v-if="simple && !flightTools && (duration || session.active || session.plan || !visible)" class="row plain">
-        <b v-if="sample && !comparison">{{ t.sample }} · {{ t.generation }} {{ sample.generation }} · {{ shown }} {{ t.show }} {{ measuredPopulation }}</b>
-        <ReplayTimeline v-if="duration" v-model:speed="speed" compact :time="timeMs" :duration :playing="timelinePlaying" :changing-pilot :frozen :lang :look="flightLook" :format="formatTime"
-          :events="(comparison?.latest.tape ?? groupFlight)?.leadEvents" @toggle="toggle" @seek="seek" />
-        <span v-else-if="session.active && visible">{{ visible > 1 ? t.waitingGroup : t.awaiting }}</span>
-        <button type="button" class="options-button" @click="flightTools = true"><Icon name="settings" />{{ t.options }}</button>
-        <SoundControls :lang :chassis="flightLook.chassis" @open="mixerOpen = $event" />
-      </div>
-      <SoundControls v-else-if="simple && !flightTools" class="initial-sound" :lang :chassis="flightLook.chassis" @open="mixerOpen = $event" />
-      <div v-if="!simple || flightTools" class="row controls">
+      <div v-if="duration || session.active || session.plan" class="row controls">
         <div class="switcher" role="group" :aria-label="t.views">
           <button :aria-pressed="!comparing" @click="comparing = false">{{ t.group }}</button>
           <button ref="compareButton" :aria-pressed="comparing" :disabled="!session.snapshot?.comparison" data-testid="compare"
@@ -510,7 +513,6 @@ const t = computed(() => props.lang === 'fr' ? {
             <button class="toggle" :title="t.trails" :aria-pressed="showTrail" @click="showTrail = !showTrail"><Icon name="trail" />{{ t.trails }}</button>
             <button class="toggle" :title="t.range" :aria-pressed="showRays" @click="showRays = !showRays"><Icon name="rays" />{{ t.rays }}</button>
           </template>
-          <SoundControls :lang :chassis="flightLook.chassis" @open="mixerOpen = $event" />
         </div>
       </div>
       <SoundNote :lang />
@@ -520,17 +522,18 @@ const t = computed(() => props.lang === 'fr' ? {
         <LatestReplay :lang :generation="pendingReplayGeneration" :last="lastGeneration" @load="loadLatestComparison" />
         <span v-if="!visible && session.active" class="deferred">{{ t.deferred }}</span>
       </div>
-      <div v-else-if="(!simple || flightTools) && sample" class="row facts">
+      <div v-else-if="sample" class="row facts">
         <span data-testid="group-count">{{ shown }} {{ t.show }} {{ measuredPopulation }} · {{ measuredPopulation - shown }} {{ t.hidden }}</span>
         <span v-if="origins" class="origins" data-testid="group-origins" :data-generation="sample.generation">{{ origins }}</span>
         <LatestReplay group :lang :generation="pending ? session.sample?.generation : undefined" :last="lastGeneration" @load="latest">
           <span v-if="note" :class="{ hint: shown < visible }">{{ note }}</span>
         </LatestReplay>
       </div>
-      <div v-else-if="(!simple || flightTools) && session.active" class="row facts"><span class="waiting">{{ session.plan?.route && visible > 1 ? t.waitingGroup : t.awaiting }}</span></div>
+      <div v-else-if="session.active" class="row facts"><span class="waiting">{{ session.plan?.route && visible > 1 ? t.waitingGroup : t.awaiting }}</span></div>
     </section>
 
     <div v-if="compact && shownPanel" class="sheet-shade" aria-hidden="true" @mousedown.prevent @click="settled($event) && hide()" />
+    <div class="rail">
     <aside v-show="shownPanel" id="deck-panel" :inert="!!page || asking" ref="panelRoot" :class="compact ? 'sheet' : 'panel'" :role="compact ? 'dialog' : undefined" :tabindex="compact ? -1 : undefined"
       :aria-label="compact ? undefined : t.panel" :aria-labelledby="compact ? 'panel-title' : undefined" v-bind="guard" @keydown.esc="idleEscape($event) && closePanel()">
       <div v-if="compact" class="sheet-head">
@@ -542,7 +545,7 @@ const t = computed(() => props.lang === 'fr' ? {
         <div class="tabs" role="tablist" :aria-label="t.panel" @keydown.right.prevent="moveTab(1)" @keydown.left.prevent="moveTab(-1)">
           <button v-for="name in panels" :id="'tab-' + name" :key="name" type="button" role="tab" :aria-selected="shownPanel === name"
             :aria-controls="'panel-' + name" :tabindex="shownPanel === name ? 0 : -1" @click="show(name)">
-            <span>{{ t.tabs[name] }}<em v-if="!simple && name === 'results' && lastFinishes">{{ percent(lastFinishes.rate) }}</em></span>
+            <span>{{ name === 'results' && session.active ? lang === 'fr' ? 'En direct' : 'Live' : t.tabs[name] }}<em v-if="!simple && name === 'results' && lastFinishes">{{ percent(lastFinishes.rate) }}</em></span>
           </button>
         </div>
         <button v-if="panel || !choosing" type="button" class="close" :aria-label="t.closePanel" :title="t.closePanel" @click="closePanel"><Icon name="close" /></button>
@@ -552,26 +555,59 @@ const t = computed(() => props.lang === 'fr' ? {
       <div ref="panelBody" :class="compact ? 'sheet-body' : 'panel-body'">
         <!-- Hidden, never unmounted: these own drafts and start blockers. -->
         <div v-show="shownPanel === 'plan'" id="panel-plan" :role="compact ? undefined : 'tabpanel'" :aria-labelledby="compact ? undefined : 'tab-plan'">
+          <div v-if="!compact && !session.active && shownPanel === 'plan'" class="preparation">
+            <div class="step"><b>1</b> {{ lang === 'fr' ? 'Votre bot' : 'Your bot' }} <RouterLink to="/workshop">Garage →</RouterLink></div>
+            <div class="pilot-card">
+              <Portrait :look :label="portraitAlt" data-testid="bot-portrait" />
+              <div><strong><bdi>{{ session.name || t.tabs.bot }}</bdi></strong>
+                <small :class="{ warn: saved.alert }">{{ saved.text }}</small>
+                <RouterLink v-if="canChooseBody" to="/workshop" data-testid="preview-body">{{ t.chooseBody }} · {{ t.bodyLock }}</RouterLink>
+              </div>
+            </div>
+            <template v-if="!tuning">
+              <div class="step"><b>2</b> {{ lang === 'fr' ? 'Où voler' : 'Where to fly' }}
+                <button type="button" aria-haspopup="dialog" :disabled="!setup || !!setup.pendingSetup || controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)" @click="setup?.build()">{{ lang === 'fr' ? 'Construire' : 'Build a cave' }} →</button>
+              </div>
+              <button id="choose-course" type="button" class="first-plan" @click="chooseCourse">
+                <img v-if="planText.picture" :src="planText.picture" alt=""><Icon v-else name="cave" />
+                <span>{{ planText.course }}<small>{{ labels[lang].styles[courseOf(planned)].hint }}</small></span><Icon name="next" />
+              </button>
+              <div class="step"><b>3</b> {{ lang === 'fr' ? 'Ce qui rapporte des points' : 'What earns points' }}</div>
+              <CardSlots id="quick-cards" summary :config="planned" :lang :look @open="openCards" />
+            </template>
+            <button type="button" class="tuning" :aria-expanded="tuning" aria-controls="advanced-plan" @click="tuning = !tuning">
+              <span>{{ lang === 'fr' ? 'Réglages avancés' : 'Advanced tuning' }}<small>{{ planText.rules }}</small></span>
+              <span>{{ tuning ? '−' : '+' }}</span>
+            </button>
+          </div>
+          <div v-show="compact || tuning || session.active" id="advanced-plan">
           <p v-if="session.active" class="locked">{{ t.locked }}</p>
           <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey" ref="setup"
             v-model="config" :lang :look :name="session.name" :max-screens="session.maxScreens" @cards="openCards" @build="building = $event"
             :disabled="controls?.starting || choosing || session.active || ['loading', 'failed'].includes(session.memory.status)">
             <TrainingMemories :lang :config="planned" />
           </Setup>
-          <PaceControl v-if="!paceInDock" class="pace-row" :lang :pace="session.pace" @change="session.setPace" />
+          <PaceControl v-if="!session.active || compact" class="pace-row" :lang :pace="session.pace" @change="session.setPace" />
           <!-- The flight options hold this, but a small screen has no button for them before the first flight. -->
-          <VisibleBots v-if="compact && !duration && !session.active && !session.plan && panel !== 'flight'" class="pace-row" :model-value="visible"
+          <VisibleBots v-if="!duration && !session.active && !session.plan && panel !== 'flight'" class="pace-row" :model-value="visible"
             :population="config.population" :lang @update:model-value="session.setVisible" />
           <button v-if="session.available && session.guestSlot" type="button" class="news replay-guide" @click="replayGuide">
             {{ lang === 'fr' ? 'Revoir le guide' : 'Replay first training guide' }}
           </button>
+          </div>
           <details class="guide"><summary>{{ t.how }}</summary><p>{{ t.gates }}</p><p>{{ t.reactions }}</p><p>{{ t.guide }}</p><p><RouterLink to="/learn">{{ t.learn }}</RouterLink></p></details>
         </div>
         <div v-show="shownPanel === 'results'" id="panel-results" :role="compact ? undefined : 'tabpanel'" :aria-labelledby="compact ? undefined : 'tab-results'">
+          <PaceControl v-if="session.active && !compact" :lang :pace="session.pace" @change="session.setPace" />
+          <RouterLink v-if="!compact && session.memory.selected" to="/bot" class="inspect-link"><Icon name="brain" /> {{ t.brain }} →</RouterLink>
           <ResultsPanel :snapshot="activitySnapshot" :history="session.history" :lang :inherited="session.origin > 0"
             :earlier-replay :replay-generation="replayGeneration">
+            <template v-if="!compact && tested && activitySnapshot?.comparison" #summary>
+              <ChampionTest :lang :pair="activitySnapshot.comparison" rates
+                :generation="replayGeneration" :inherited="session.origin > 0" :earlier="earlierReplay" />
+            </template>
             <GenerationMix v-if="mix && (!simple || shortColumn)" v-bind="mix" :lang />
-            <button v-if="compared" id="results-changed" type="button" class="news" aria-haspopup="dialog" @click="show('changed')">{{ cardWords[lang].result }}<Icon name="next" /></button>
+            <button v-if="compared" :id="compact ? 'results-changed' : 'open-changed'" type="button" class="news" aria-haspopup="dialog" @click="show('changed')">{{ cardWords[lang].result }}<Icon name="next" /></button>
             <Results v-if="comparison" :comparison :generation="replayGeneration" :inherited="session.origin > 0"
               :earlier-replay :pinned="!!pendingReplayGeneration" :lang />
             <template #next><AccountInvite place="results" :lang /></template>
@@ -633,7 +669,7 @@ const t = computed(() => props.lang === 'fr' ? {
       :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @close="hide" @deal="setup.dealCards" @ask="show('about', $event)" @plan="openRewards" @cards="openCards"
       @train="train" @open-bot="openBot" @fix-name="nameBot" @fix-setup="fix('setup')" @fix-rewards="fix('rewards')" />
 
-    <RunControls ref="controls" :simple :tested :config="plan" :lang :comparing :compact :inert="covered" @compare="openComparison" @choose="show('choose')" @recover="recover"
+    <RunControls ref="controls" :simple :tested="compact && tested" :prepared="!compact && !tuning" :config="plan" :lang :comparing :compact :inert="covered" @compare="openComparison" @choose="show('choose')" @recover="recover"
       @fix-name="nameBot" :pending-setup="setup?.pendingSetup" @fix-setup="fix('setup')"
       :invalid-rewards="setup?.invalidRewards" @fix-rewards="fix('rewards')" :bot-open="!compact && shownPanel === 'bot'" @open-bot="openBot">
       <template #guide>
@@ -641,6 +677,7 @@ const t = computed(() => props.lang === 'fr' ? {
           :compared :comparison="comparison ?? session.snapshot?.comparison" :generation="replayGeneration" :changed="page === 'changed'"
           @cards="openCards" @test="show('changed')" @close="controls?.focus()" />
       </template>
+      <template v-if="!shownPanel">
       <button id="open-bot" type="button" class="opener badge" :aria-expanded="shownPanel === 'bot'" aria-controls="deck-panel" @click="openPanel('bot')">
         <span v-if="unopened"><strong>{{ guest.status === 'choose' ? t.pick : t.unread }}</strong></span>
         <template v-else>
@@ -660,7 +697,7 @@ const t = computed(() => props.lang === 'fr' ? {
         <span v-if="!simple && lastFinishes" class="rate"><b>{{ percent(lastFinishes.rate) }}</b>
           <svg v-if="finishes.length > 1" viewBox="0 0 60 24" aria-hidden="true"><path d="M0 22H60" /><polyline :points="spark" /></svg></span>
       </button>
-      <button v-if="!simple || flightTools" class="simplify" type="button" @click="simplify">{{ lang === 'fr' ? 'Vue simple' : 'Simple view' }}</button>
+      </template>
       <template #body>
         <RouterLink v-if="canChooseBody" to="/workshop" class="body-choice" data-testid="preview-body">{{ t.bodyLock }}. <b>{{ t.chooseBody }} ›</b></RouterLink>
       </template>
@@ -683,16 +720,16 @@ const t = computed(() => props.lang === 'fr' ? {
         <RouterLink id="open-brain" class="door" :to="{ name: 'bot' }"><Icon name="brain" />{{ t.brain }}</RouterLink>
       </template>
       <template #news>
-        <button v-if="compared && ['done', 'cancelled'].includes(session.phase)" id="open-changed" type="button" class="news" aria-haspopup="dialog" @click="show('changed')">{{ cardWords[lang].result }}<Icon name="next" /></button>
+        <button v-if="compact && compared && ['done', 'cancelled'].includes(session.phase)" id="open-changed" type="button" class="news" aria-haspopup="dialog" @click="show('changed')">{{ cardWords[lang].result }}<Icon name="next" /></button>
       </template>
       <template #after>
         <GenerationMix v-if="simple && !shortColumn && mix" v-bind="mix" :lang />
-        <ChampionTest v-if="tested && activitySnapshot?.comparison" :lang :pair="activitySnapshot.comparison"
+        <ChampionTest v-if="compact && tested && activitySnapshot?.comparison" :lang :pair="activitySnapshot.comparison"
           :generation="replayGeneration" :inherited="session.origin > 0" :earlier="earlierReplay" />
         <AccountInvite v-if="!simple && shownPanel !== 'results' && session.phase === 'done'" place="dock" :lang />
       </template>
-      <template #pace><PaceControl v-if="paceInDock" compact :lang :pace="session.pace" @change="session.setPace" /></template>
     </RunControls>
+    </div>
   </div>
 </template>
 
@@ -701,7 +738,7 @@ const t = computed(() => props.lang === 'fr' ? {
   position: relative;
   display: grid;
   /* The cave's least height is in pixels. With Larger text it would otherwise push the main button below a laptop's screen. */
-  grid-template: 'cave panel' minmax(256px, 1fr) 'strip panel' auto 'notice notice' auto 'dock dock' auto / minmax(0, 1fr) auto;
+  grid-template: 'cave rail' minmax(0, 1fr) 'strip rail' auto / minmax(0, 1fr) clamp(23rem, 29vw, 27rem);
   height: calc(100dvh - var(--mast)); min-height: 30rem;
 }
 .cave { position: relative; grid-area: cave; container: flight / inline-size; min-width: 0; min-height: 0; background: #071027; }
@@ -793,7 +830,7 @@ const t = computed(() => props.lang === 'fr' ? {
 .tools :deep(.sound button) { min-height: 2.5rem; min-width: 2.5rem; background: none; border-color: var(--edge); }
 
 .panel {
-  grid-area: panel; display: grid; grid-template-rows: auto minmax(0, 1fr); width: clamp(23rem, 31vw, 27rem); min-height: 0;
+  grid-area: panel; display: grid; grid-template-rows: auto minmax(0, 1fr); width: 100%; min-height: 0;
   background: var(--deck); container: panel / inline-size;
 }
 .panel-head { display: flex; align-items: stretch; padding: .55rem .6rem 0 1.25rem; border-bottom: 1px solid var(--edge); }
@@ -1024,5 +1061,34 @@ const t = computed(() => props.lang === 'fr' ? {
   .quick { gap: .25rem; }
   .quick .first-plan { min-height: 2.75rem; }
   .quick .intent { font-size: .8rem; }
+}
+.compact .rail { display: contents; }
+.flightdeck:not(.compact) .rail { grid-area: rail; display: grid; grid-template: 'panel' minmax(11rem,1fr) 'notice' auto 'dock' auto / minmax(0,1fr); min-height: 0; background: var(--deck); border-left: 1px solid var(--edge); }
+.flightdeck:not(.compact):not([data-panel]) { grid-template: 'cave' minmax(16rem,1fr) 'strip' auto 'rail' auto / minmax(0,1fr); }
+.flightdeck:not(.compact):not([data-panel]) .rail { border-left: none; grid-template: 'notice' auto 'dock' auto / minmax(0,1fr); }
+.challenge { display: flex; align-items: center; gap: .6rem; position: absolute; bottom: 1.1rem; left: 1.1rem; padding: .6rem 1rem; color: var(--gold); background: #051329e6; border-radius: .6rem; font-size: .85rem; font-weight: 800; }
+.preparation { display: grid; gap: .7rem; }
+.step { display: flex; align-items: center; gap: .5rem; color: #b6cee6; font-size: .9rem; font-weight: 800; }
+.step:not(:first-child) { margin-top: .55rem; }
+.step b { background: #18395b; border-radius: 50%; width: 1.45rem; line-height: 1.45rem; text-align: center; color: var(--cyan); }
+.step button, .step a { min-height: 2.75rem; display: inline-flex; align-items: center; }
+.step button, .step a, .inspect-link { margin-left: auto; font-size: .83rem; color: var(--cyan); border: 0; background: none; text-decoration: none; font-weight: 800; }
+.inspect-link { display: inline-flex; gap: .5rem; align-items: center; margin: .8rem 0; }
+.pilot-card, .tuning { display: flex; gap: .85rem; align-items: center; padding: .85rem; border-radius: .7rem; background: #132849; border: 1px solid #335072; overflow-wrap: anywhere; }
+.pilot-card { --portrait: 3.75rem; }
+.pilot-card small, .tuning small { display: block; color: var(--muted); font-weight: 600; }
+.pilot-card a { color: var(--gold); font-size: .8rem; }
+.tuning { text-align: left; justify-content: space-between; font-weight: 800; margin: .55rem 0; }
+.tuning:hover, .first-plan:hover { border-color: var(--cyan); }
+.panel :deep(.tests) { background: #103341; border: 1px solid #28606a; padding: .9rem; border-radius: .65rem; }
+.panel :deep(.tests .summary strong) { color: #72f6cf; }
+.panel-body { padding: 1rem; }
+.rail :deep(.first-training .goal) { display: none; }
+@media (min-width: 60.01rem) and (min-height: 33.01rem) {
+  .rail :deep(.notices) { max-height: 24vh; overflow: auto; }
+  .rail :deep(.first-training p) { font: 700 .88rem/1.35 var(--body); text-align: left; }
+  .rail :deep(.first-training .inside) { padding-inline: 1rem; }
+  .rail :deep(.first-training .steps button) { min-height: 2rem; }
+  .rail :deep(.first-training .skip-guide) { min-height: 2rem; }
 }
 </style>
