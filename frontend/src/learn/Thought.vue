@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { blocks, dimensions } from '../brain-data/shape'
-import { gateRay, lookAngle, lookCount, lookRange, travelRay } from '../sensors'
+import { gateRay, lookAngle, lookCount, lookRange, sensorActivity, sensorColor, travelRay } from '../sensors'
+import { radius as bodyRadius } from '../stage/hitbox'
 import { useCanvas } from '../inspector/useCanvas'
 import type { Lang } from '../types'
 import { powers, type Thought } from './brain'
@@ -78,15 +79,20 @@ useCanvas(flight, () => 250, () => [thought.value, look.value, props.lang], (con
   const vx = speed(inputs[22]!), vy = speed(inputs[23]!)
   const travel = Math.hypot(vx, vy) > .001 ? Math.atan2(vy, vx) : 0
   const gate = Math.atan2(inputs[25]! * 22, inputs[24]! * 60)
+  const beams: { angle: number; reach: number; heat: number; closest: boolean }[] = []
   for (let i = 0; i < lookCount; i++) {
     // A clipped marker offset cannot reconstruct a true direction. Never
     // draw a guessed line across rock in this input-only lesson.
     if (i === gateRay && (Math.abs(inputs[24]!) >= 1 || Math.abs(inputs[25]!) >= 1)) continue
+    const range = lookRange(i)!
     const angle = i === travelRay ? travel : i === gateRay ? gate : lookAngle(i)! * Math.PI / 180
-    const reach = lookRange(i)! * thought.value.inputs[i]!
-    const gold = i === nearest.value
-    context.strokeStyle = gold ? ink.gold : i < 16 ? '#6de8ff90' : '#a9f2ff48'
-    context.lineWidth = gold ? 3 : 1.3
+    const reading = thought.value.inputs[i]!
+    beams.push({ angle, reach: range * reading, heat: sensorActivity(reading, range, bodyRadius), closest: i === nearest.value })
+  }
+  beams.sort((a, b) => a.heat - b.heat || (a.closest ? 1 : 0) - (b.closest ? 1 : 0))
+  for (const { angle, reach, heat, closest } of beams) {
+    context.strokeStyle = sensorColor(heat, closest ? 1 : .42 + .52 * heat)
+    context.lineWidth = closest ? 3 : 1.1 + 1.2 * heat
     context.beginPath()
     context.moveTo(X(x), Y(y))
     context.lineTo(X(x + Math.cos(angle) * reach), Y(y + Math.sin(angle) * reach))
