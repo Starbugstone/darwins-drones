@@ -89,7 +89,7 @@ At 20 lifetime generations the player adds a hairpin up, a hard passage and a ha
 
 The game stores each save in a short worker named `save`. [workers.mjs](workers.mjs) keeps those apart, so every worker count here means training and **Brain**. Where a journey breaks the page’s storage, that worker fails too, and the page has to report the error itself. Each visual journey must start at least one save worker per level.
 
-Training, recovery, release and selection go through the UI. A passive observer reads plan and course metadata from the game’s own worker without collecting save bytes. It checks each recorded group and both champions for 64 units and nine seconds per screen, one checkpoint between sections, the finish and hazard placement.
+Training, recovery, release and selection go through the UI. A passive observer reads plan and course metadata from the game’s own worker without collecting save bytes. It checks each recorded group and both champions for 64 units and 15 seconds per screen, one checkpoint between sections, the finish and hazard placement.
 
 Compare `chamber-full`, `chamber-scroll`, `chamber-follow` and `chamber-restored` at the same replay time. Only `*-full` marks a fixed **Whole cave** capture. It requires the pressed button, matching stage description and a wall canvas redrawn to fit the stage. The scrolling view shows one section at a time. Compare `*-comparison` with `*-farthest` for the latest champion’s peak progress. A pilot that never advances has no later peak. The reported `offsetScreens` includes wall strip refills. Check `travelScreens` before claiming the camera moved. Review the pictures for composition and body clearance.
 

@@ -159,7 +159,7 @@ function drop(i: number) {
         <div class="row counts" data-testid="room-counts" aria-live="polite">
           <strong>{{ roomSummary(route.plan, lang) }}</strong>
           <b><Icon name="results" />{{ t.finish }}</b>
-          <span v-if="level">{{ level.timeLimitMs / 1000 }} s</span>
+          <span v-if="level">{{ level.timeLimitMs / 1000 }} s max</span>
         </div>
         <div class="map">
           <RoomMap v-if="level" :level :index :zoom :lang :example />
@@ -172,6 +172,8 @@ function drop(i: number) {
           <button type="button" :aria-pressed="zoom" @click="zoom = !zoom">{{ zoom ? t.whole : t.zoom }}</button>
         </div>
         <p>{{ t.fresh }}</p>
+        <p v-if="level?.gateLimitsMs">{{ lang === 'fr' ? 'Temps par porte, arrivée comprise' : 'Time per gate, including the finish' }}
+          · {{ level.gateLimitsMs.map(ms => ms / 1000 + ' s').join(' → ') }}</p>
         <label v-if="hasCavern(route.plan)" class="waypoints">
           <input v-model="waypoints" type="checkbox" data-testid="room-waypoints" />
           <span><strong>{{ t.waypoints }}</strong>{{ t.guidance }}</span>

@@ -34,15 +34,15 @@ export const extraPoints: Record<Extra, Points> = {
   dance: { points: 100, per: 'hop', limit: 600 },
 }
 
-/** Seconds that a flight may take. The 11 s estimate covers the vertical preset. Custom room cards use a range. */
+/** Reference seconds for scaling habit rewards. The 11 s estimate covers the vertical preset. Custom room cards use a range. */
 const seconds = { usual: 18, single: 10, screen: 9, room: 11 }
 
 type Course = { screens?: number, rooms?: number }
 
-/** The longest flight in seconds. For a cave made of rooms, say "about". */
-export const flightSeconds = (route?: Course) =>
+/** Reward rates stay independent of the practice gate clocks. */
+const referenceSeconds = (route?: Course) =>
   route?.rooms ? seconds.room * route.rooms : route?.screens ? seconds.screen * route.screens : seconds.single
 
 /** Longer flights spread the points per second, change or hop, so a whole flight weighs the same.
  * For a cave made of rooms, say "about". */
-export const spread = (route?: Course) => seconds.usual / flightSeconds(route)
+export const spread = (route?: Course) => seconds.usual / referenceSeconds(route)

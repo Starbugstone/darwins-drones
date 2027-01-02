@@ -9,8 +9,7 @@ use super::geometry::{between, length, offset, sub, to_segment};
 use super::plan::{Difficulty, HazardKind, Kind, MoverKind};
 use super::{
     Gate, Grid, Hazard, Level, Mover, Point, RoomSpan, RoutePoint, Wall, DOOR, MAX_GATES,
-    MAX_MOVER_STEP, MAX_RINGS, MAX_ROOMS, MAX_ROOM_ROUTE, MAX_SIZE, MAX_TICKS, MAX_WALLS,
-    OFFICIAL_ROOMS,
+    MAX_MOVER_STEP, MAX_RINGS, MAX_ROOMS, MAX_ROOM_ROUTE, MAX_SIZE, MAX_WALLS, OFFICIAL_ROOMS,
 };
 use crate::game::cave::RADIUS;
 use serde::Deserialize;
@@ -21,7 +20,8 @@ use serde::Serialize;
 mod tests;
 
 const VERSION: u8 = 1;
-/// Longer than any practice cave, and in every other limit by the same factor.
+/// The file format has its own time bound, independent of training.
+const MAX_OFFICIAL_TICKS: u32 = 216 * crate::game::TICKS_PER_SECOND;
 const LONGER: usize = OFFICIAL_ROOMS / MAX_ROOMS;
 /// Two walls this close touch, and a wall this short has no direction.
 const TOUCH: f32 = 0.001;
@@ -133,7 +133,7 @@ impl CaveFile {
             "too many obstacles or spikes",
         )?;
         ensure(
-            within(self.ticks as usize, LONGER * MAX_TICKS as usize),
+            within(self.ticks as usize, MAX_OFFICIAL_TICKS as usize),
             "too much time, or none",
         )?;
 
@@ -317,7 +317,9 @@ impl Level {
                 })
                 .to_vec(),
             rooms: file.rooms,
+            gate_ticks: Vec::new(),
             time_ticks: file.ticks,
+            pace_ticks: file.ticks,
         };
         ensure(!touches(&level), "walls that cross or touch")?;
         let stray = |ring: &std::ops::Range<usize>| {
@@ -354,7 +356,12 @@ impl Level {
                 }
             })
             .collect();
-        Self::join(&rooms, seed)
+        Self {
+            gate_ticks: Vec::new(),
+            time_ticks: MAX_OFFICIAL_TICKS,
+            pace_ticks: MAX_OFFICIAL_TICKS,
+            ..Self::join(&rooms, seed)
+        }
     }
 
     /// For tests, until something on the host makes the caves.

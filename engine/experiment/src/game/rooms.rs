@@ -47,7 +47,7 @@ pub(crate) const MAX_RINGS: usize = 1 + 3 * MAX_ROOMS;
 pub(crate) const MAX_GATES: usize = 3 * MAX_ROOMS;
 pub(crate) const MAX_ROUTE_POINTS: usize = 100;
 pub(crate) const MAX_ROOM_ROUTE: f32 = 180.0;
-pub(crate) const MAX_TICKS: u32 = 108 * super::TICKS_PER_SECOND;
+pub(crate) const MAX_TICKS: u32 = 36 * MAX_ROOMS as u32 * super::TICKS_PER_SECOND;
 pub(crate) const MAX_SIZE: Point = [768.0, 560.0];
 /// No surface moves further than this in one tick. Added to Pip's own
 /// longest step it stays below the radius.
@@ -151,5 +151,9 @@ pub(crate) struct Level {
     pub gates: Vec<Gate>,
     pub route: Vec<RoutePoint>,
     pub rooms: Vec<RoomSpan>,
+    /// Empty for official files, whose single clock is set by the host.
+    pub gate_ticks: Vec<u32>,
     pub time_ticks: u32,
+    /// Distance-based reference for habit rewards, independent of the clocks.
+    pub pace_ticks: u32,
 }

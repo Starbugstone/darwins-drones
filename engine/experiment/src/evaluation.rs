@@ -56,6 +56,8 @@ struct Run<'a> {
     progress: f32,
     hp: u8,
     ms: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deadline_ms: Option<u32>,
     tape: Tape<'a>,
 }
 
@@ -94,6 +96,7 @@ impl Assessment {
             progress: trial.progress,
             hp: trial.hp,
             ms: trial.ms,
+            deadline_ms: trial.deadline_ms(),
             tape: if latest && !self.lead_events.is_empty() {
                 Tape::Annotated {
                     tape,

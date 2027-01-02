@@ -17,6 +17,7 @@ import { usePlayback } from './playback'
 import { replayLabels, stillFlying } from './replayLabels'
 import { useFlightSound } from './sound'
 import { bodyOf } from './bot-ui/chassis'
+import { gateClock } from './stage/flightTimeline'
 import { watchFlightAudio } from './stage/flightAudio'
 import type { StageRenderer } from './stage/stage'
 import Setup from './components/Setup.vue'
@@ -136,6 +137,7 @@ useReplay().link({
 // Keep reactions on the displayed group or the pinned champion. Draft
 // edits and later worker messages belong to different flights.
 const leadTime = computed(() => Math.min(timeMs.value, timeline.value?.end ?? 0))
+const gateTimer = computed(() => gateClock(comparison.value?.latest.tape ?? groupFlight.value ?? undefined, leadTime.value))
 const lead = computed(() => timeline.value?.at(leadTime.value, camera.value.effects && !props.reduced, endingAge.value))
 const sound = useFlightSound(() => bodyOf(flightLook.value.chassis))
 const scene = ref<HTMLElement>()
@@ -446,7 +448,7 @@ const t = computed(() => props.lang === 'fr' ? {
           :time-ms :secondary-time-ms :lang :reduced :show-rays :show-trail :look="flightLook" :performance="lead" :inherited="session.origin > 0"
           :earlier-replay :replay-generation="replayGeneration" :pinned="!!pendingReplayGeneration" />
         <div v-if="lead && onScreen" class="flight-hud">
-          <FlightPortrait :frame="lead" :pilot :lang :look="flightLook" :comparing :health>
+          <FlightPortrait :frame="lead" :clock="gateTimer" :pilot :lang :look="flightLook" :comparing :health>
             <span v-if="comparison" class="scene-label">{{ t.test }}</span>
             <span v-else-if="sample" class="scene-label">{{ t.sample }} · {{ t.generation }} {{ sample.generation }}</span>
           </FlightPortrait>

@@ -19,8 +19,14 @@ export interface Replay {
 }
 
 function group(sample: Sample | undefined, generation: number) {
-  return sample?.generation === generation && validGeometry(sample) && !!sample.tracks?.length &&
-    sample.tracks.every(track => track.length > 0 && track.every(pose => pose.every(Number.isFinite)))
+  if (sample?.generation !== generation || !validGeometry(sample) || !sample.tracks?.length) return false
+  const deadlines = sample.trackDeadlinesMs
+  if (deadlines !== undefined) {
+    const max = ('level' in sample ? sample.level : sample).timeLimitMs
+    if (!max || !Array.isArray(deadlines) || deadlines.length !== sample.tracks.length ||
+        !deadlines.every((ms, i) => Number.isInteger(ms) && ms > 0 && ms <= max && ms >= (sample.tracks[i]?.at(-1)?.[0] ?? Infinity))) return false
+  }
+  return sample.tracks.every(track => track.length > 0 && track.every(pose => pose.every(Number.isFinite)))
 }
 
 export function parseReplay(json: string, champion: Champion): Replay | undefined {

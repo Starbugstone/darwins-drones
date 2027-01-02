@@ -34,7 +34,7 @@ Rust advances the game at 120 ticks per game second. The [neural network](neural
 
 ## How a plan becomes a cave
 
-New [training courses](levels.md) use generator 4, except [courses made of rooms](#caves-made-of-rooms). Each screen adds 64 game units to one continuous cave, 44 units high. The engine places a checkpoint at each join and the finish five units before the end. A two-screen cave has one checkpoint at 64, a finish at 123 and an 18-second limit. Each extra screen adds nine game seconds.
+New [training courses](levels.md) use generator 4, except [courses made of rooms](#caves-made-of-rooms). Each screen adds 64 game units to one continuous cave, 44 units high. The engine places a checkpoint at each join and the finish five units before the end. A two-screen cave has one checkpoint at 64, a finish at 123 and a 15-second countdown for each. Only the next valid crossing resets it. Total elapsed time keeps running.
 
 Pip uses motion v7 in every cave. [Miso, Zip and Luma](../../engine/experiment/README.md#flight-bodies) use motion v8. The engine reads the body from the level plan for training and replays. The Workshop locks the body when training starts. The engine rejects any new plan that changes the saved body. Single rooms keep an older corner rule: rounding can stop a slide when Pip touches the [same slope twice](results.md#why-native-rust-counted-one-more-finish). In scrolling caves, a corner stop requires two faces whose contact normals point against each other, with a negative dot product. Pip stops only if the second correction would push her back into the first face. The correction costs no extra HP.
 
@@ -63,7 +63,7 @@ The rooms use [closed outlines](../../engine/experiment/README.md#caves-made-of-
 | Size | 64 by 44 units each | As wide and as tall as the room needs |
 | Checkpoints | One at each join, crossed to the right | One at each door, and two inside a U-turn or a zigzag. Each has its own direction. |
 | Progress | Along x | Along the way through the cave, so flying up a shaft or back to the left counts |
-| Time | Nine seconds per screen | Nine seconds per room, and more for long rooms |
+| Time | 15 seconds per gate | [8 to 33 seconds per gate](levels.md#time-per-gate) |
 | In a recording | `roof`, `floor`, and `checkpoints` | `level`, with `rings`, `rooms`, and `gates` |
 
 Motion, damage, sensors, scoring, and [the 29 inputs](neural-network.md#game-inputs-and-outputs-version-5) are the same, so a bot can move between the two. A recording leaves the way through the cave out.
@@ -116,7 +116,7 @@ In [four runs from the same save](results.md#does-drawing-fewer-pilots-change-tr
 
 **Compare** remains available at zero once the game has a recording. The final generation always includes a comparison.
 
-The worker sends one cave outline per group. Each track holds time, position, lean, HP and the power of the four jets, including the last pose even after an early crash. On scrolling courses, poses are at most 200 ms apart, with up to 271 per track. Single rooms keep up to 100. Comparison recordings keep 15 frames per game second plus the final pose and include sensor rays, network memory, Pip's four answers and the power each jet gave.
+The worker sends one cave outline per group. Each track holds time, position, lean, HP and the power of the four jets, including the last pose even after an early crash. On scrolling courses, poses are at most 200 ms apart, with up to 451 per track on screens or 1,081 in rooms. Single rooms keep up to 100. Comparison recordings keep 15 frames per game second plus the final pose and include sensor rays, network memory, Pip's two signed choices and the power each jet gave.
 
 The worker requests tick events for each recorded group pilot and, on scrolling courses, the latest champion. It checks every game tick for progress, checkpoints, lost HP, and the ending. An event can therefore fall between two recorded poses. Each impact carries the HP left at that tick, plus Pip's position and angle after contact. The portrait never shows an earlier HP value, and the replay draws her against the wall when she hits it. These events drive [Pip's portrait and sound](pip-reactions.md). They carry no points, and checkpoints omit them.
 

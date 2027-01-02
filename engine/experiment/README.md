@@ -89,11 +89,17 @@ or consuming pilot draws. A fixed route still gets three fresh training
 layouts per generation. To reproduce a cave, keep the style, sections, route,
 and layout seed together.
 
-Each screen adds 64 illustration units and nine seconds to one continuous
-flight. HP, motion, and memory carry across joins. Each join is a checkpoint.
+Each screen spans 64 illustration units with 15 seconds to its exit. HP, motion, and memory carry across joins. Each join is a checkpoint.
 The finish sits five units before the end. The example has a checkpoint at
-x = 64, a finish at x = 123, and an 18-second limit. Only a test walks the
+x = 64, a finish at x = 123, and two separate countdowns. Only a test walks the
 centreline of a 24-screen cave. Practice rejects that length.
+
+Practice resets the countdown only at the next valid gate. The deadline tick
+itself is too late. In replays, `gateLimitsMs` lists allowances through the finish,
+`timeLimitMs` is their sum, and `deadlineMs` or `trackDeadlinesMs` gives the
+actual final deadline on the continuous timeline. The clock is per pilot.
+The rules apply to training, tests and replays regenerated from existing
+weights. They change neither the save format nor the official file clock.
 
 ## Caves made of rooms v5
 
@@ -394,7 +400,8 @@ all 0 is the same as a plan without them: the same scores, updates and saves.
 
 Amounts per second, change or hop are those of a two-screen course. A longer
 course multiplies them by `2 / screens`, because its flights last longer. In
-general that is 18 seconds divided by the time limit of the cave. The limit
+general that is 18 seconds divided by a distance-based reference duration,
+independent of [gate clocks](../../docs/training/levels.md#time-per-gate). The limit
 applies to each cave, before the mean over the three caves.
 
 On **First flight**, checkpoints and the finish are as high as the cave. Nobody
@@ -410,7 +417,7 @@ Caves made of rooms count all twelve as well:
   she sees neither end, the middle of the room decides. In a shaft, this pays
   for its upper part.
 - **A detour** compares her way with the route through the rooms.
-- **A room takes about 11 seconds**, so the factor is about `18 / (11 × rooms)`.
+- **A room uses about 11 reference seconds**, so the factor is about `18 / (11 × rooms)`.
 
 The points live in [`score.rs`](src/score.rs). The page repeats them in
 `frontend/src/setup/extras.ts`, and a frontend test compares the two.
@@ -470,8 +477,8 @@ from 0 to 100.
 | Plan | Slots for `n` visible pilots | Sample arrives | Maximum poses per track |
 | --- | --- | --- | ---: |
 | Single room, one or more | First `n` slots | In the batch containing slot `n − 1` | 100 |
-| Scrolling, one visible | Slot 0 | In the first batch | 271 |
-| Scrolling, two or more | `floor(i × (population − 1) / (n − 1))` for zero-based index `i` | In the generation's final reply | 271 |
+| Scrolling, one visible | Slot 0 | In the first batch | 451 on screens, 1,081 in rooms |
+| Scrolling, two or more | `floor(i × (population − 1) / (n − 1))` for zero-based index `i` | In the generation's final reply | 451 on screens, 1,081 in rooms |
 
 Scrolling samples pair `sample.pilots[i]` with `sample.tracks[i]` in ascending
 slot order. For example, `{"slot":23,"origin":"mutated"}` describes a copy

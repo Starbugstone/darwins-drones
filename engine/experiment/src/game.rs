@@ -48,6 +48,7 @@ use cave::{Cave, HEIGHT, RADIUS};
 use dd_neural::{Network, State, INPUTS, OUTPUTS};
 pub(crate) use events::FlightEvent;
 pub(crate) use habits::Habits;
+use habits::Layout;
 pub(crate) use motion::Chassis;
 pub(crate) use room_trial::{play_level, Navigation};
 pub use room_trial::{OfficialCave, OfficialFlight};
@@ -104,6 +105,8 @@ pub(crate) struct Trial {
     pub(crate) progress: f32,
     pub(crate) hp: u8,
     pub(crate) ms: u32,
+    /// Exclusive tick for the active target. The race stopwatch never resets.
+    pub(crate) deadline: Option<u32>,
     /// Only for scrolling caves. A single room has just the `checkpoint` flag.
     pub(crate) gates: Option<Gates>,
     pub(crate) habits: Habits,
@@ -111,12 +114,20 @@ pub(crate) struct Trial {
 }
 
 impl Trial {
+    pub(crate) fn deadline_ms(&self) -> Option<u32> {
+        self.gates.and(self.deadline).map(Self::milliseconds)
+    }
+
+    fn milliseconds(tick: u32) -> u32 {
+        (tick * 1000 + TICKS_PER_SECOND / 2) / TICKS_PER_SECOND
+    }
+
     // Every cave scores the completed tick. A fatal hit or the last tick still
     // counts its time, but can't credit a crossing.
     fn alive_before_timeout(&mut self, tick: u32, pip: &Pip, timeout: u32) -> bool {
-        self.ms = (tick * 1000 + TICKS_PER_SECOND / 2) / TICKS_PER_SECOND;
+        self.ms = Self::milliseconds(tick);
         self.hp = pip.hp;
-        self.hp > 0 && tick < timeout
+        tick < *self.deadline.get_or_insert(timeout) && self.hp > 0
     }
 
     // Single-room fixtures use the original one-bit checkpoint cursor.
@@ -134,7 +145,7 @@ impl Trial {
         pip: &Pip,
         passed: &mut usize,
     ) {
-        if !self.alive_before_timeout(tick, pip, cave.timeout_ticks()) {
+        if !self.alive_before_timeout(tick, pip, cave.deadline(0, *passed)) {
             return;
         }
         let crossed = |x, window: Option<[f32; 2]>| {
@@ -160,6 +171,7 @@ impl Trial {
                 return;
             }
             *passed += 1;
+            self.deadline = Some(cave.deadline(tick, *passed));
             self.checkpoint = *passed == cave.gate_count();
             let fraction = (target - cave.start) / (cave.finish - cave.start);
             self.progress = self.progress.max(fraction);
@@ -365,6 +377,9 @@ impl Cave {
                 .scroll
                 .as_ref()
                 .map(|s| s.timeout_ticks() * 1000 / TICKS_PER_SECOND),
+            gate_limits_ms: self.scroll.as_ref().map(|_| {
+                vec![route::SCREEN_TICKS * 1000 / TICKS_PER_SECOND; self.gate_count() + 1]
+            }),
             checkpoints: self.scroll.as_ref().map(|_| {
                 (0..self.gate_count())
                     .map(|i| {
@@ -450,12 +465,11 @@ fn play(craft: Craft<'_>, cave: Cave, record: Recording<'_>) -> Trial {
         Recording::None => simulate(craft, &cave, ignore_tick, |_, _, _, _, _| {}),
         Recording::Inputs(seen) => {
             seen.push(Pip::new(&cave).inputs(&cave, 0usize, [0.0; OUTPUTS]));
-            let last = cave.timeout_ticks();
             simulate(
                 craft,
                 &cave,
                 |tick, pip, choices, trial, passed| {
-                    let ended = trial.finished || pip.hp == 0 || tick == last;
+                    let ended = trial.finished || pip.hp == 0 || trial.deadline == Some(tick);
                     if tick % DECISION_TICKS == 0 && !ended {
                         seen.push(pip.inputs(&cave, passed, choices));
                     }
@@ -466,9 +480,11 @@ fn play(craft: Craft<'_>, cave: Cave, record: Recording<'_>) -> Trial {
         Recording::Live(sampling) => {
             let (poses, events) = sampling.begin(|| cave.course());
             poses.reserve_exact(capacity);
-            record_flight(craft, &cave, events, |pip, trial, _, _, _| {
+            let trial = record_flight(craft, &cave, events, |pip, trial, _, _, _| {
                 poses.push(pip.pose(trial));
-            })
+            });
+            sampling.deadlines.extend(trial.deadline_ms());
+            trial
         }
         Recording::Comparison | Recording::LeadComparison(_) => {
             let events = match record {
@@ -530,7 +546,7 @@ fn simulate<'n>(
     let mut watch = habits::Watch::default();
     let timeout = cave.timeout_ticks();
     for tick in 0..=timeout {
-        let done = result.finished || pip.hp == 0 || tick == timeout;
+        let done = result.finished || pip.hp == 0 || result.deadline == Some(tick);
         if tick % FRAME_TICKS == 0 || done {
             // Report the choices that produced this pose, still zero at tick 0.
             capture(&pip, &result, &state, choices, passed);

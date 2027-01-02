@@ -135,8 +135,10 @@ export interface Course {
   height: number
   /** One screen spans 64 units on a scrolling course. */
   screenWidth?: number
-  /** Total flight budget, 9,000 ms times the number of screens. */
+  /** Upper bound on elapsed time across all legs. */
   timeLimitMs?: number
+  /** Per-target allowances in flight order, including the finish. */
+  gateLimitsMs?: number[]
   /** One gate per screen boundary, excluding the finish. The first also sets gate and gateWindow. */
   checkpoints?: Array<{ x: number, window?: [lowY: number, highY: number] }>
   gate: number
@@ -158,6 +160,7 @@ export interface LevelView {
   size: Point
   start: Point
   timeLimitMs: number
+  gateLimitsMs?: number[]
   /** Outer boundary followed by solid islands. Rings omit the repeated closing point. */
   rings: Point[][]
   rooms: Array<{
@@ -197,6 +200,8 @@ export type Sample = Geometry & {
    * recordings end at hp. */
   generation: number
   tracks: number[][][]
+  /** Absolute deadline at the final pose of each pilot. */
+  trackDeadlinesMs?: number[]
   /** Tick events for tracks[0], followed by a list for each remaining pilot. */
   leadEvents?: FlightEvent[]
   otherEvents?: FlightEvent[][]
@@ -215,6 +220,7 @@ export type Tape = Geometry & {
 }
 
 export interface Run {
+  deadlineMs?: number
   finished: boolean
   /** All intermediate gates passed in order, even if the finish was missed. */
   checkpoint: boolean

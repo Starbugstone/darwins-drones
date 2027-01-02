@@ -1,9 +1,9 @@
-import type { LevelView, Point, RoomCard } from './types'
+import type { LevelView, Point, RoomCard, RoomPlan } from './types'
 
 type Kind = LevelView['rooms'][number]['kind']
 export const roomKinds: readonly Kind[] =
   ['passage', 'hall', 'shaft-up', 'shaft-down', 'hook-up', 'hook-down', 'zigzag', 'cavern']
-const difficulties = ['easy', 'medium', 'hard']
+const difficulties = ['easy', 'medium', 'hard'] as const
 const hazards = ['none', 'ice', 'magma', 'thorns']
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -30,6 +30,25 @@ export function turnCheckpoints(kind: Kind) {
   return kind === 'hook-up' || kind === 'hook-down' || kind === 'zigzag' ? 2 : 0
 }
 
+// The reward card needs an upper bound before the engine draws a cave.
+// Replays and the builder use the allowances sent by the engine.
+function gateSeconds(kind: Kind, difficulty: RoomCard['difficulty']) {
+  const rank = difficulties.indexOf(difficulty)
+  if (turnCheckpoints(kind)) return 8 + 2 * rank
+  if (kind === 'cavern') return 27 + 3 * rank
+  if (kind === 'shaft-up' || kind === 'shaft-down') return 18 + 3 * rank
+  return 12 + 3 * rank
+}
+
+export function maximumRoomSeconds(route: RoomPlan) {
+  // Vertical caves always use the last N easy rooms in the engine's ladder.
+  if (!route.plan) return [24, 12, 18, 24, 18, 12].slice(-route.rooms).reduce((sum, s) => sum + s, 0)
+  return route.plan.reduce((sum, { kind, difficulty }) => {
+    const total = (k: Kind) => gateSeconds(k, difficulty) * (1 + turnCheckpoints(k))
+    return sum + (kind === 'random' ? Math.max(...roomKinds.map(total)) : total(kind))
+  }, 0)
+}
+
 /** Only the kind can vary from flight to flight. Never accept invisible moving obstacles. */
 export function validRoomCard(value: unknown): value is RoomCard {
   return record(value) && Object.keys(value).every(key => ['kind', 'difficulty', 'hazard', 'mover', 'stamp'].includes(key)) &&
@@ -41,15 +60,19 @@ export function validRoomCard(value: unknown): value is RoomCard {
  * generates the cave and decides whether it can be flown. */
 export function validLevelView(value: unknown): value is LevelView {
   if (!record(value) || value.layout !== 5) return false
-  const { size, start, timeLimitMs, rings, rooms, gates, hazards: dangers, movers = [] } = value
+  const { size, start, timeLimitMs, gateLimitsMs, rings, rooms, gates, hazards: dangers, movers = [] } = value
   if (!point(size) || size[0] <= 0 || size[0] > 768 || size[1] <= 0 || size[1] > 560 ||
       !Array.isArray(rooms) || !integer(rooms.length, 2, 6) ||
-      !integer(timeLimitMs, 9000 * rooms.length, 18000 * rooms.length) ||
+      !integer(timeLimitMs, 9000 * rooms.length, (gateLimitsMs === undefined ? 18000 : 36000) * rooms.length) ||
       !Array.isArray(rings) || !integer(rings.length, 1, 19) ||
       !Array.isArray(gates) || !integer(gates.length, rooms.length, 3 * rooms.length) ||
       !Array.isArray(dangers) || dangers.length > rooms.length ||
       // The stage can't draw a moving obstacle yet. Never show a cave without it.
       !Array.isArray(movers) || movers.length > 0) return false
+
+  if (gateLimitsMs !== undefined && (!Array.isArray(gateLimitsMs) || gateLimitsMs.length !== gates.length ||
+      !gateLimitsMs.every(ms => integer(ms, 8000, 33000) && ms % 1000 === 0) ||
+      gateLimitsMs.reduce((sum, ms) => sum + ms, 0) !== timeLimitMs)) return false
 
   const inside = (p: unknown) => point(p) && p[0] >= 0 && p[0] <= size[0] && p[1] >= 0 && p[1] <= size[1]
   const extent = (low: unknown, high: unknown, max: number) =>
@@ -70,6 +93,7 @@ export function validLevelView(value: unknown): value is LevelView {
     const end = next + 1 + turnCheckpoints(room.kind)
     if (room.gates[1] !== end || end > gates.length) return false
     for (; next < end; next++) {
+      if (gateLimitsMs && gateLimitsMs[next] !== gateSeconds(room.kind, room.difficulty) * 1000) return false
       const gate: unknown = gates[next]
       if (!record(gate) || gate.room !== i || gate.turn !== (next < end - 1) ||
           !inside(gate.a) || !inside(gate.b) || !axis(gate.dir) ||

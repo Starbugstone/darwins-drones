@@ -43,7 +43,9 @@ fn corridor(block: bool) -> Level {
 /// Stop after 8 seconds. Otherwise, bots that only hover take most of the time of these tests.
 fn brief(level: Level) -> Level {
     Level {
+        gate_ticks: Vec::new(),
         time_ticks: 960,
+        pace_ticks: 960,
         ..level
     }
 }

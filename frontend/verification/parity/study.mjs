@@ -68,6 +68,10 @@ function checkSeed(seed, domain, label) {
 // A replay has a pose every eighth 120 Hz tick and one at its exact end.
 // It ends in a finish, a crash or a timeout, and the last pose must agree.
 function checkEnding(run, routes, limitMs, label) {
+  if (run.deadlineMs !== undefined) {
+    assert(run.deadlineMs > 0 && run.deadlineMs <= limitMs)
+    limitMs = run.deadlineMs
+  }
   const { tape, finished, checkpoint, progress, hp, ms } = run
   const { frames, gate, finish } = tape
   const msAt = tick => Math.round(tick * 1000 / 120)

@@ -114,11 +114,11 @@ describe('values copied from the engine', () => {
     expect(shown, `Give the points from ${score}, or the page promises other ones.`).toEqual(expected)
   })
 
-  it('frontend/src/setup/extras.ts spreads the points over the flight time of the engine', () => {
+  it('frontend/src/setup/extras.ts spreads the points over the reward reference duration of the engine', () => {
     const game = 'engine/experiment/src/game'
     const usual = engine(`${game}/habits.rs`, /\bconst USUAL_SECONDS: f32 = (\d+)\.0;/g)
     const single = engine(`${game}.rs`, /\bconst TIMEOUT_TICKS: u32 = (\d+) \* TICKS_PER_SECOND;/g)
-    const screen = engine(`${game}/route.rs`, /\bconst SECONDS_PER_SCREEN: u32 = (\d+);/g)
+    const screen = engine(`${game}/habits.rs`, /\bconst REFERENCE_SCREEN_SECONDS: u32 = (\d+);/g)
     // An engine test compares this one with the caves it draws.
     const room = engine(`${game}/room_trial/tests/habits.rs`, /\bconst SECONDS_PER_ROOM: f32 = (\d+)\.0;/g)
     expect([undefined, { screens: 2 }, { screens: 6 }, { rooms: 2 }, { rooms: 6 }].map(spread),

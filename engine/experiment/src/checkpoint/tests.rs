@@ -381,6 +381,7 @@ fn scrolling_pilots_share_three_fresh_layouts_with_or_without_live_tracks() {
         let mut course = json!(sample.finish(1).unwrap());
         let fields = course.as_object_mut().unwrap();
         fields.remove("tracks");
+        fields.remove("trackDeadlinesMs");
         fields.remove("generation");
         course
     };
@@ -844,14 +845,14 @@ fn six_screen_custom_checkpoint_stays_bounded_through_validation() {
     let timeout = |net: &Network, seed, style: &str, record| {
         let mut trial = play(net, seed, style, record);
         if seed >> 28 == 1 {
-            trial.ms = 54_000;
+            trial.ms = 90_000;
         }
         trial
     };
     let result = resumed.advance_with(16, timeout);
     assert_eq!(result, full.advance_with(16, timeout));
     let update: Value = serde_json::from_str(&result).unwrap();
-    assert_eq!(update["summary"]["simulatedMs"], 16 * 3 * 54_000);
+    assert_eq!(update["summary"]["simulatedMs"], 16 * 3 * 90_000);
     assert_eq!(
         update["validation"]["seeds"],
         json!(full.caves.validation[0])

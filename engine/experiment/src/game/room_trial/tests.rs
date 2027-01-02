@@ -235,11 +235,11 @@ fn every_kind_of_recording_observes_the_same_flight() {
         assert_eq!(group["leadEvents"], json!(events));
         assert!(events.len() <= 128);
         let track = group["tracks"][0].as_array().unwrap();
-        assert!(track.len() <= 541);
+        assert!(track.len() <= 1081);
         assert_eq!(track.last().unwrap()[0], f64::from(hidden.ms));
         assert_eq!(track.last().unwrap()[4], f64::from(hidden.hp));
         let frames = tape["frames"].as_array().unwrap();
-        assert!(frames.len() <= 1621);
+        assert!(frames.len() <= 3241);
         assert_eq!(frames.last().unwrap()["t"], hidden.ms);
         assert_eq!(frames.last().unwrap()["hp"], hidden.hp);
         let mut inputs = Vec::new();
@@ -368,4 +368,48 @@ fn visible_count_and_reusing_the_level_across_calls_leave_identical_saves() {
     assert!(live.levels.contains_key(&live.caves.replay));
     assert!(seeds.iter().all(|seed| !live.levels.contains_key(seed)));
     assert!(live.checkpoint().unwrap() == hidden.checkpoint().unwrap());
+}
+
+#[test]
+fn each_pilot_earns_a_fresh_clock_only_at_the_next_live_crossing() {
+    let mut plan = custom(&["shaft-down", "cavern", "passage"]);
+    for i in [0, 2] {
+        plan["plan"][i]["difficulty"] = json!("easy");
+    }
+    let level = Level::build("custom", &PlanRoute::read_rooms(plan).unwrap(), PRACTICE);
+    let cross = |leg: &mut Leg, trial: &mut Trial, gate: usize, tick, hp| {
+        let target = &level.gates[gate];
+        let mut pip = Pip::at(side(target, 0.25));
+        pip.hp = hp;
+        leg.advance(&level, trial, tick, side(target, -0.25), &pip, false);
+    };
+    for first in [5, 18 * 120 - 1] {
+        let mut leg = Leg::at(&level, 0);
+        let mut trial = Trial::default();
+        cross(&mut leg, &mut trial, 1, 1, 100);
+        assert_eq!(trial.deadline, Some(18 * 120));
+        cross(&mut leg, &mut trial, 0, first, 100);
+        let cavern = first + 30 * 120;
+        cross(&mut leg, &mut trial, 0, first + 1, 100);
+        assert_eq!(leg.passed, 1);
+        assert_eq!(trial.deadline, Some(cavern));
+        cross(&mut leg, &mut trial, 1, cavern - 1, 100);
+        let finish = cavern - 1 + 12 * 120;
+        assert_eq!(trial.deadline, Some(finish));
+        cross(&mut leg, &mut trial, 2, finish - 1, 100);
+        assert!(trial.finished);
+        assert_eq!(trial.ms, Trial::milliseconds(finish - 1));
+    }
+    let mut leg = Leg::at(&level, 0);
+    let mut trial = Trial::default();
+    cross(&mut leg, &mut trial, 0, 1, 100);
+    // No banking. Missing the cavern deadline ends even a fast start.
+    cross(&mut leg, &mut trial, 1, 1 + 30 * 120, 100);
+    assert_eq!(leg.passed, 1);
+    assert!(!trial.checkpoint);
+    for (tick, hp) in [(18 * 120, 100), (18 * 120 - 1, 0)] {
+        let mut leg = Leg::at(&level, 0);
+        cross(&mut leg, &mut Trial::default(), 0, tick, hp);
+        assert_eq!(leg.passed, 0);
+    }
 }
