@@ -70,3 +70,23 @@ fn rotation_survives_reload_and_the_exam_uses_only_the_current_course() {
         Session::measure_memory(&final_save, &plans[0]).unwrap()
     );
 }
+
+#[test]
+fn backtracking_is_separate_from_cards_and_the_memory_pays_its_own_share() {
+    let here = Config::parse(&plan("gentle", 0.3)).unwrap();
+    let earlier = Config::parse(&plan("chamber", -0.1)).unwrap();
+    let flight = |total, backtracked| Trial {
+        gates: Some(Gates {
+            passed: total,
+            total,
+        }),
+        backtracked,
+        ..outcome(true)
+    };
+    let score = Score::with_memory([flight(2, 1), flight(2, 0), flight(1, 1)], &here, &earlier);
+    let value = serde_json::to_value(score).unwrap();
+    assert_eq!(value["terms"]["progress"], 100.0);
+    assert_eq!(value["terms"]["backtrack"], -0.1 / 3.0);
+    assert_eq!(value["terms"]["memory"], -50.1 / 3.0);
+    assert_eq!(value["total"], (300.0 - 0.1 - 50.1) / 3.0);
+}

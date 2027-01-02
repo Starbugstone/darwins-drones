@@ -9,7 +9,8 @@ import { maximumRoomSeconds, roomKinds } from '../../src/rooms.ts'
 import { points } from '../../src/cards/plan.ts'
 import { flightRadius } from '../../src/stage/hitbox.ts'
 import { makeCamera } from '../../src/stage/replay.ts'
-import { screenMs } from '../parity/route.mjs'
+import { words } from '../../src/cards/words.ts'
+import { returnCost, screenMs } from '../parity/route.mjs'
 import { read } from './sources.mjs'
 
 // The game uses these values. Read them from Rust so a check needs no Wasm build.
@@ -120,6 +121,9 @@ describe('values copied from the engine', () => {
   it.each(['en', 'fr'])('the %s reward text gives the checkpoint points', lang => {
     const score = 'engine/experiment/src/score.rs'
     const amount = engine(score, /\bweights\.checkpoint \* ([\d.]+) \*/g)
+    const cost = engine(score, /\bconst BACKTRACK: f64 = ([\d.]+);/g)
+    expect(returnCost).toBe(cost)
+    expect(words[lang].backtrack).toContain(cost.toLocaleString(lang))
     const share = lang === 'en' ? 'shared between all gates' : 'à partager entre toutes les portes'
     expect(points('checkpoint', 1, lang, { version: 4, screens: 3, seed: 1 })).toBe(`+${amount} ${share}`)
   })

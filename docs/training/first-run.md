@@ -86,7 +86,7 @@ Read the warning above **Train** before you select it. It says what the next lev
 
 ### Give Pip cards
 
-Watch one flight. If Pip flies straight into rock, you might care more about the hardest hit than her fastest time. Open **Pip’s cards** in **Plan**. You can pick one or two of the [19 cards](evolution.md#what-a-card-changes) for this level. Those cards score every flight on this course.
+Watch one flight. If Pip flies straight into rock, you might care more about the hardest hit than her fastest time. Open **Pip’s cards** in **Plan**. You can pick one or two of the [19 cards](evolution.md#what-a-card-changes) for this level. Those cards score every flight on this course. With any cards, [flying back past a cleared gate](levels.md) costs points once per checkpoint.
 
 **Explorer** starts in the first slot. It rewards getting further, even if Pip crashes. In **Open chamber**, **Armour** can discourage damage. **Finish Line** only helps distinguish pilots once someone reaches the flag. You choose when to swap. Each new level starts from the pilots you kept, even if you change the cave.
 

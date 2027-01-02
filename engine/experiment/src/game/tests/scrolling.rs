@@ -796,3 +796,47 @@ fn the_join_starts_a_full_screen_clock_even_one_tick_before_timeout() {
     assert!(!trial.finished);
     assert_eq!(trial.ms, 29992);
 }
+
+#[test]
+fn returning_costs_once_per_cleared_checkpoint_without_resetting_the_clock() {
+    let cave = Cave::scrolling(PIP, "gentle", None, &plan(3, false));
+    let mut trial = Trial::default();
+    let mut passed = 0;
+    let mut step = |trial: &mut Trial, i: usize, tick, dx: f32, outside: bool, hp| {
+        let (x, window) = cave.target(i);
+        let y = window.unwrap()[1] + if outside { 0.125 } else { 0.0 };
+        let mut pip = Pip::at([x + dx, y]);
+        pip.hp = hp;
+        trial.advance_route(&cave, tick, [x - dx, y], &pip, &mut passed);
+    };
+    step(&mut trial, 0, 1, -0.125, false, 100); // Missed on the way out.
+    step(&mut trial, 0, 2, 0.125, false, 100);
+    step(&mut trial, 0, 3, -0.125, false, 0); // A fatal step cannot score.
+    step(&mut trial, 1, 4, 0.125, false, 100);
+    assert_eq!(trial.backtracked, 0);
+    let deadline = trial.deadline.unwrap();
+    let progress = trial.progress;
+    step(&mut trial, 1, 5, -0.125, false, 100);
+    assert_eq!(trial.backtracked, 2);
+    step(&mut trial, 1, 6, 0.125, false, 100);
+    step(&mut trial, 1, 7, -0.125, false, 100);
+    assert_eq!(trial.backtracked, 2);
+    // Crossing beside the lit band still takes her back a section.
+    step(&mut trial, 0, 8, -0.125, true, 100);
+    assert_eq!(trial.backtracked, 3);
+    assert_eq!(trial.progress, progress);
+    assert_eq!(trial.deadline, Some(deadline));
+    assert!(trial.checkpoint);
+    assert_eq!(passed, 2);
+    trial.gates = cave.gates(passed);
+    let score = Score::for_trials(
+        &[trial],
+        Terms::from_values([0., 0., 1., 0., 0., 0., 0., 0.]),
+        None,
+    );
+    assert_eq!(score.total, 199.8);
+    assert_eq!(
+        serde_json::to_value(score).unwrap()["terms"]["checkpoint"],
+        200.
+    );
+}

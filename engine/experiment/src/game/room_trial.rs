@@ -231,6 +231,10 @@ impl Leg {
             return;
         }
         let point = [pip.x, pip.y];
+        // Official caves have no practice clocks or training penalties.
+        if !level.gate_ticks.is_empty() {
+            trial.record_return(level, self.passed, from, point);
+        }
         let gate = &level.gates[self.passed];
         let total = level.gates.last().unwrap().s;
         if gate.crossed(from, point) {

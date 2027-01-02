@@ -109,11 +109,22 @@ pub(crate) struct Trial {
     pub(crate) deadline: Option<u32>,
     /// Only for scrolling caves. A single room has just the `checkpoint` flag.
     pub(crate) gates: Option<Gates>,
+    /// One bit per cleared practice checkpoint crossed back through this flight.
+    pub(crate) backtracked: u32,
     pub(crate) habits: Habits,
     pub(crate) tape: Option<Value>,
 }
 
 impl Trial {
+    // Reverse the tick and test each cleared doorway, including a retreat
+    // beside the lit scoring band. A missed gate is never in this range.
+    fn record_return(&mut self, layout: &impl Layout, passed: usize, from: [f32; 2], to: [f32; 2]) {
+        const { assert!(rooms::MAX_GATES <= u32::BITS as usize) };
+        if let Some(i) = (0..passed).find(|&i| layout.crosses(i, to, from)) {
+            self.backtracked |= 1 << i;
+        }
+    }
+
     pub(crate) fn deadline_ms(&self) -> Option<u32> {
         self.gates.and(self.deadline).map(Self::milliseconds)
     }
@@ -147,6 +158,9 @@ impl Trial {
     ) {
         if !self.alive_before_timeout(tick, pip, cave.deadline(0, *passed)) {
             return;
+        }
+        if cave.scroll.is_some() && pip.x < from[0] {
+            self.record_return(cave, *passed, from, [pip.x, pip.y]);
         }
         let crossed = |x, window: Option<[f32; 2]>| {
             if !(from[0] < x && x <= pip.x) {

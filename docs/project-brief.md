@@ -218,7 +218,7 @@ Whether the player rolls a cave or builds one, draw a fresh batch of layouts eac
 
 ### Reward editor
 
-Offer one or two different [reward cards](training/first-run.md#give-pip-cards) per level. Start every score term at zero. Each card controls a single term. Let players flip either card and adjust their balance. Keep advanced weight editing off. Only card-trained bots belong in Normal. The Advanced leaderboard is separate.
+Offer one or two different [reward cards](training/first-run.md#give-pip-cards) per level. Start every card multiplier at zero. Each card controls a single term. Flying back past a cleared checkpoint carries a [small training penalty](training/levels.md) with any cards. Let players flip either card and adjust their balance. Keep advanced weight editing off. Only card-trained bots belong in Normal. The Advanced leaderboard is separate.
 
 Show each reward's contribution to the total. In local training, divide the [200 base points](training/evolution.md#how-a-cave-contributes-to-the-score) equally among intermediate checkpoints. Credit each once, on its first valid passage in order. Keep that credit if the flight later fails. Reward only new maximum progress. Check for pilots that farm points by hovering, oscillating around a checkpoint, or sliding along a wall. Save the reward configuration with each run.
 

@@ -83,8 +83,8 @@ test('ordered gate counts bound progress and only the complete sequence permits 
 })
 
 test('every attainable partial score uses integer passes across three routes', () => {
-  const check = (gates, checkpoint, finishes = 0, weight = 1) => {
-    const terms = { checkpoint, progress: 450, finish: 1000 * (finishes / 3) }
+  const check = (gates, checkpoint, finishes = 0, weight = 1, backtrack = 0) => {
+    const terms = { checkpoint, backtrack, progress: 450, finish: 1000 * (finishes / 3) }
     const plan = { population: 16, route: { screens: gates + 1 }, weights: { checkpoint: weight } }
     checkTraining({ completion: finishes / 48, progress: 0.25, meanHp: 75, terms }, plan, 'summary')
   }
@@ -110,6 +110,12 @@ test('every attainable partial score uses integer passes across three routes', (
   check(5, 80)
   assert.throws(() => check(5, 80.00000000000001), /checkpoint normalization/)
   assert.throws(() => check(5, -80.00000000000001, 0, -1), /checkpoint normalization/)
+  check(2, 100, 0, 1, -0.1 * 3 / 3)
+  check(2, 0, 0, 0, -0.1 / 3)
+  assert.throws(() => check(2, 100, 0, 1, -0.1 * 4 / 3), /return without a cleared/)
+  for (const cost of [-0.1 * 7 / 3, -0.01, 1, NaN]) {
+    assert.throws(() => check(2, 0, 0, 0, cost), /backtrack normalization/)
+  }
   check(5, 0, 1, 0)
   assert.throws(() => check(5, 1, 0, 0), /disabled checkpoint/)
   assert.throws(() => check(1, 200 / 15), /checkpoint normalization/)

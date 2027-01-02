@@ -413,3 +413,67 @@ fn each_pilot_earns_a_fresh_clock_only_at_the_next_live_crossing() {
         assert_eq!(leg.passed, 0);
     }
 }
+
+#[test]
+fn only_live_returns_through_cleared_room_gates_count_in_each_direction() {
+    let level = draw(&["hook-up", "hook-down", "shaft-up"]);
+    for (i, gate) in level.gates.iter().enumerate().take(level.gates.len() - 1) {
+        let from = side(gate, -0.125);
+        let mut leg = Leg::at(&level, i);
+        let mut trial = Trial::default();
+        leg.advance(&level, &mut trial, 1, from, &Pip::at(gate.centre()), false);
+        assert_eq!(leg.passed, i + 1);
+        let deadline = trial.deadline.unwrap();
+        for (tick, hp) in [(2, 0), (deadline, 100), (2, 100)] {
+            let mut back = Pip::at(from);
+            back.hp = hp;
+            let mut flight = Trial {
+                deadline: Some(deadline),
+                ..Trial::default()
+            };
+            leg.advance(&level, &mut flight, tick, gate.centre(), &back, false);
+            let live = tick < deadline && hp > 0;
+            assert_eq!(flight.backtracked, if live { 1 << i } else { 0 });
+            assert_eq!(leg.passed, i + 1);
+            assert_eq!(flight.deadline, Some(deadline));
+        }
+    }
+}
+
+#[test]
+fn each_reverse_crossing_has_the_same_cost_across_mystery_layouts() {
+    let flight = |total, backtracked| Trial {
+        gates: Some(Gates {
+            passed: total,
+            total,
+        }),
+        backtracked,
+        ..Trial::default()
+    };
+    for trials in [
+        [flight(1, 1), flight(3, 0), flight(3, 0)],
+        [flight(1, 0), flight(3, 4), flight(3, 0)],
+    ] {
+        let score = json!(Score::new(&trials, Terms::from_values([0.; 8]), None));
+        assert_eq!(score["terms"]["backtrack"], -0.1 / 3.0);
+        assert_eq!(score["total"], -0.1 / 3.0);
+    }
+}
+
+#[test]
+fn going_back_beside_the_lit_band_counts_only_inside_the_same_doorway() {
+    let level = draw(&["hall", "passage"]);
+    let gate = &level.gates[0];
+    let mut leg = Leg::at(&level, 1);
+    let mut trial = Trial::default();
+    let top = gate.span[0][1].max(gate.span[1][1]);
+    let band = gate.a[1].max(gate.b[1]);
+    assert!(top > band);
+    for (tick, y) in [(1, top + 1.), (2, (top + band) * 0.5)] {
+        let from = [gate.a[0] + 0.125, y];
+        let back = Pip::at([gate.a[0] - 0.125, y]);
+        leg.advance(&level, &mut trial, tick, from, &back, false);
+        assert_eq!(trial.backtracked, tick - 1);
+        assert_eq!(leg.passed, 1);
+    }
+}

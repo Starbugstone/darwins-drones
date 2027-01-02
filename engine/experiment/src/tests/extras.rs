@@ -58,7 +58,7 @@ fn each_extra_reward_pays_for_its_own_habit_and_no_other() {
     check("miss", 1.0, |h| h.beyond = 90.0, -150.0);
     check("centre", 1.0, |h| h.centred = 0.5, 75.0);
     check("near", 1.0, |h| h.near = 2.0, -16.0);
-    // The longest flight on a course with two screens, all of it near a wall.
+    // Eighteen seconds near a wall stays just below the cap.
     check("near", 1.0, |h| h.near = 18.0, -144.0);
     check("idle", 1.0, |h| h.idle = 3.0, -90.0);
     check("idle", -3.0, |h| h.idle = 18.0, 450.0);
