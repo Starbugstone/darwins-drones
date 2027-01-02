@@ -157,6 +157,10 @@ try {
   await page.getByTestId('training-action').waitFor()
   const cookie = (await page.context().cookies()).find(item => item.name === '__Host-dd_session')
   assert(cookie.expires > Date.now() / 1000 + 29 * 86400 && cookie.httpOnly && cookie.secure && cookie.sameSite === 'Strict')
+  // Opening a used email link while remembered must leave a route back into play.
+  page = await openLink(page, 'confirm')
+  await button(page, 'Cancel').click()
+  await page.getByTestId('training-action').waitFor()
   await page.goto(profile)
   const nickname = page.locator('[autocomplete=nickname]')
   for (const name of ['Lune', 'Voyager']) {
@@ -191,6 +195,12 @@ try {
   await page.locator('.masthead .bot-link').click()
   await page.locator('.bay-list li.current').getByText('Voyager', { exact: true }).waitFor()
   assert.equal(await page.locator('.bay-list li').count(), 5)
+  await undo.waitFor()
+  assert(!await page.locator('[data-action=save-look]').isVisible())
+  const original = await page.locator('input[name=palette]:checked').inputValue()
+  await palette(original === 'cherry' ? 'lagoon' : 'cherry').check()
+  await undo.click()
+  assert(await palette(original).isChecked())
   await page.goto(profile)
   const brain = await exported(page)
   await button(page, 'Sign out').click()

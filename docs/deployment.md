@@ -217,7 +217,7 @@ While the first switch is on, the [rehearsal of the upgrade](#rehearsing-the-upg
 
 Every pull request into `develop` and every push to it releases three games in the disposable installation: the first playable game, the game at the head of `deploy-preprod`, and the new one. The first two are the exact files that players received. The first playable game kept several bots. It is artifact `ce9803a7c6d6ed2b949c2b9d72525808a0950086`, built from `914cf3692be9328b257d3c8c479bc3e7add41040`.
 
-One browser profile first visits the new release. A second tab must refuse to start another bot and reopen the first tab’s save on retry. Profile offers no sign-in. The game requests only static assets and the page. After reload, Brain must read the same bot’s saved champion.
+One browser profile first visits the new release. A second tab must refuse to start another bot and reopen the first tab’s save on retry. The rehearsal answers the session check with the same response as a host with accounts disabled. Profile offers no sign-in. All other requests must be for the page or static assets. After reload, Brain must read the same bot’s saved champion.
 
 Two more profiles then go through the releases side by side, each in a browser of its own. Each player trains two bots in the first playable game and later chooses one. The first player chooses in the game on preprod now, and the second waits for the new release. Without the second player, a game that breaks this choice could reach preprod, and no later game could then be rehearsed.
 

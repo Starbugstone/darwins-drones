@@ -21,7 +21,7 @@ const t = computed(() => words[props.lang])
 const router = useRouter()
 const game = useSession()
 const account = useAccount()
-const link = props.slotsOnly ? undefined : readLink()
+let link = props.slotsOnly ? undefined : readLink()
 const action = ref<Action | undefined>(link?.action ?? (account.session && !account.session.user ? 'signin' : undefined))
 const email = ref('')
 const password = ref('')
@@ -36,10 +36,13 @@ const previous = computed(() => garage.value?.nickname ? label(garage.value.nick
 const free = computed(() => [1, 2, 3, 4, 5].find(n => !garage.value?.bots.some(bot => bot.slot === n)))
 const used = computed(() => garage.value?.bots.reduce((bytes, bot) => bytes + size(bot), 0) ?? 0)
 const auth = computed(() => !user.value || action.value === 'confirm' || action.value === 'new-password')
+// Guest saves never belong to the account. Even a tab-only guest can sign out.
+const canManage = computed(() => game.accountSlot ? game.canSwitch : !game.active && !game.memory.saving)
 const unsaved = computed(() => game.accountSlot && game.memory.unsaved?.length)
 watch(previous, value => { nickname.value = value }, { immediate: true })
 
 function show(mode?: Action) {
+  link = undefined
   password.value = next.value = ''
   agreed.value = false
   error.value = notice.value = undefined
@@ -72,6 +75,11 @@ async function enter(automatic = false) {
   }
 }
 
+function cancelForm() {
+  show()
+  if (props.welcome && user.value) void run(() => enter())
+}
+
 function refresh() {
   return run(async () => {
     if (props.welcome && !link) {
@@ -86,7 +94,7 @@ onMounted(() => {
     notice.value = 'deleted'
     account.deleted = false
   }
-  if (!props.slotsOnly && (!account.session || user.value && !garage.value)) void refresh()
+  if ((!props.slotsOnly && !account.session) || (user.value && !garage.value)) void refresh()
 })
 
 function playGuest() {
@@ -117,6 +125,7 @@ async function submit() {
       account.setSession(await account.request()<Session>('session'))
       show()
       notice.value = 'changed'
+      if (props.welcome && user.value) await enter()
       return
     case 'confirm':
     case 'signin':
@@ -148,7 +157,7 @@ async function submit() {
 }
 
 async function leave(deleting = false, secret = '') {
-  if (!game.canSwitch) return
+  if (!canManage.value) return
   const result = deleting
     ? await account.request()<Session>('account/deletion', 'POST', { password: secret })
     : await account.request()<Session>('session', 'DELETE')
@@ -206,7 +215,7 @@ function reload() { location.reload() }
     <fieldset v-if="account.session" :disabled="account.busy">
       <div v-if="!auth && user && !welcome" class="row">
         <h2>{{ t.garage }}</h2><bdi>{{ user.email }}</bdi>
-        <button :disabled="!game.canSwitch" @click="run(() => leave())">{{ t.logout }}</button>
+        <button :disabled="!canManage" @click="run(() => leave())">{{ t.logout }}</button>
       </div>
       <p v-if="!game.canSwitch && !account.busy">{{ unsaved ? t.lost : t.wait }}</p>
       <button v-if="unsaved && !game.active && !game.memory.saving" class="danger" @click="discard">{{ t.discard }}</button>
@@ -260,7 +269,7 @@ function reload() { location.reload() }
             </div>
           </form>
           <div class="row settings">
-            <button v-for="mode in (['change', 'export', 'remove'] as const)" :key="mode" :disabled="!game.canSwitch"
+            <button v-for="mode in (['change', 'export', 'remove'] as const)" :key="mode" :disabled="!canManage"
               :class="{ danger: mode === 'remove' }" @click="show(mode)">{{ t[mode] }}…</button>
           </div>
         </article>
@@ -289,8 +298,8 @@ function reload() { location.reload() }
             <label class="row"><input v-model="agreed" type="checkbox" required>{{ t.agree }}</label>
           </template>
           <div class="row">
-            <button type="submit" class="primary" data-testid="account-submit" :disabled="!game.canSwitch">{{ t[action] }}</button>
-            <button v-if="action !== 'signin'" type="button" @click="show()">{{ t.cancel }}</button>
+            <button type="submit" class="primary" data-testid="account-submit" :disabled="auth ? !game.canSwitch : !canManage">{{ t[action] }}</button>
+            <button v-if="action !== 'signin'" type="button" @click="cancelForm">{{ t.cancel }}</button>
           </div>
         </form>
         <div v-if="action === 'signin'" class="row settings">
@@ -300,7 +309,7 @@ function reload() { location.reload() }
         <p v-if="auth">{{ t.local }}</p>
       </article>
     </fieldset>
-    <slot v-if="!game.accountSlot && (!user || error || restoring || !game.canSwitch)" :busy="account.busy && !restoring" :playGuest="playGuest" />
+    <slot v-if="!game.accountSlot && (!user || !action || error || restoring || !game.canSwitch)" :busy="account.busy && !restoring" :playGuest="playGuest" />
     <template v-if="!slotsOnly">
       <p class="test">{{ t.privacy }}</p>
       <Privacy :lang />

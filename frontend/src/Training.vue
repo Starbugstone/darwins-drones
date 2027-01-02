@@ -196,6 +196,11 @@ const choosing = computed(() => guest.status === 'choose' || guest.status === 'b
 const unopened = computed(() => choosing.value && !session.memory.selected)
 const collapsed = ref(false)
 const tuning = ref(false)
+async function chooseCourse() {
+  tuning.value = true
+  await nextTick()
+  panelRoot.value?.querySelector<HTMLButtonElement>('.tuning')?.focus()
+}
 const shownPanel = computed<Panel | undefined>(() => {
   const explicit = panels.find(name => name === panel.value)
   if (compact.value) return explicit
@@ -550,7 +555,7 @@ const t = computed(() => props.lang === 'fr' ? {
               <div class="step"><b>2</b> {{ lang === 'fr' ? 'Où voler' : 'Where to fly' }}
                 <button type="button" aria-haspopup="dialog" :disabled="!setup || !!setup.pendingSetup || controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)" @click="setup?.build()">{{ lang === 'fr' ? 'Construire' : 'Build a cave' }} →</button>
               </div>
-              <button id="choose-course" type="button" class="first-plan" @click="tuning = true">
+              <button id="choose-course" type="button" class="first-plan" @click="chooseCourse">
                 <img v-if="planText.picture" :src="planText.picture" alt=""><Icon v-else name="cave" />
                 <span>{{ planText.course }}<small>{{ labels[lang].styles[courseOf(planned)].hint }}</small></span><Icon name="next" />
               </button>

@@ -78,6 +78,9 @@ const signedIn = useAccess()
 const access = computed(() => session.guestSlot ? noAccounts : signedIn.value)
 const wearing = computed(() => shownLook(session.look, access.value))
 const savedLook = ref(session.accountSlot ? undefined : profile.read().look)
+// A first profile copy already matches the bot. Inserting a new row above
+// the editor on that click would move the controls under the pointer.
+const hadProfileLook = ref(!!savedLook.value)
 const next = computed(() => savedLook.value && putOn(savedLook.value, session.look, access.value))
 const worn = computed(() => !!next.value && sameAppearance(shownLook(next.value, access.value), wearing.value))
 // A save that didn't open can't change its look. The header says so.
@@ -111,7 +114,11 @@ watch((): StageRenderer | 'starting' | undefined => {
   if (live.value) return 'webgl2'
   return live.value === undefined && !props.use2d ? 'starting' : '2d'
 }, mode => emit('renderer', mode), { immediate: true })
-onActivated(() => { active.value = true; savedLook.value = session.accountSlot ? undefined : profile.read().look })
+onActivated(() => {
+  active.value = true
+  savedLook.value = session.accountSlot ? undefined : profile.read().look
+  hadProfileLook.value = !!savedLook.value
+})
 watch(tab, value => { if (value !== 'workshop') session.finishOutfit() })
 onDeactivated(() => { active.value = false; session.finishOutfit() })
 </script>
@@ -153,7 +160,7 @@ onDeactivated(() => { active.value = false; session.finishOutfit() })
       </form>
       <StartOver v-if="session.guestSlot" place="garage" :lang />
     </div>
-    <div v-if="tab === 'workshop' && next && offered && !session.accountSlot" class="wear">
+    <div v-if="tab === 'workshop' && next && (hadProfileLook || offered) && !session.accountSlot" class="wear">
       <p>{{ t.draft }} <strong v-if="dressable && nameless">{{ t.unnamed }}</strong></p>
       <button v-if="dressable && nameless" type="button" class="fix" data-testid="hub-name" @click="fixName">{{ t.fixName }}</button>
       <button v-else-if="dressable" type="button" data-testid="hub-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">

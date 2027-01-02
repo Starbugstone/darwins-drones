@@ -7,6 +7,7 @@ import { useAccess } from './entitlements'
 import RewardShelf from './RewardShelf.vue'
 import Turntable from './Turntable.vue'
 import { useWardrobe } from './wardrobe'
+import { sameAppearance } from '../bot-ui/look'
 import { bodyOf, robots, type Chassis } from '../bot-ui/chassis'
 import './workshop.css'
 
@@ -105,7 +106,12 @@ watch(() => [props.lang, props.large, props.reduced], () => {
 })
 watch(access, () => mounted?.refresh(), { deep: true })
 watch(() => props.bot, () => { tryOn(); mounted?.refresh(true) }, { flush: 'post' })
-watch([() => props.current, () => props.chassis], () => mounted?.refresh(), { flush: 'post' })
+watch([() => props.current, () => props.chassis], ([look, body], [before, oldBody]) => {
+  // The editor already painted a local pick. Reopening it would cancel Pip's reaction.
+  if (look && outfit.value && body === oldBody && look.name === before?.name &&
+      sameAppearance(look, { ...outfit.value, name: look.name })) return
+  mounted?.refresh()
+}, { flush: 'post' })
 watch([places, () => props.editable], () => {
   if (!places.value || !props.current) return
   for (const input of places.value.view.querySelectorAll<HTMLInputElement>('.dw-option input, [data-action=undo-look]')) input.disabled = !props.editable
@@ -157,5 +163,5 @@ function stage(on?: boolean) {
 </template>
 
 <style scoped>
-.private :deep(.dw-profile-copy), .private :deep(.dw-actions), .private :deep(.dw-feedback) { display: none; }
+.private :deep(.dw-profile-copy), .private :deep([data-action="save-look"]), .private :deep(.dw-feedback) { display: none; }
 </style>
