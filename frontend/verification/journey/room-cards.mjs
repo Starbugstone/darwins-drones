@@ -29,7 +29,9 @@ function flown({ plan, groups, comparisons }, count, checkpoints) {
     assert.deepEqual(cave.cards, cards)
     assert.deepEqual(cave.spikes, spikes)
     assert.equal(cave.gates, checkpoints + 1)
-    assert(cave.timeLimitMs >= count * 9000)
+    const allowances = [[18], [15], [12], [8, 8, 8], [18], [8, 8, 8]].slice(0, count).flat().map(s => s * 1000)
+    assert.deepEqual(cave.gateLimitsMs, allowances)
+    assert.equal(cave.timeLimitMs, allowances.reduce((sum, ms) => sum + ms, 0))
   }
   return groups.map(group => group.course.size.join('×'))
 }
@@ -44,6 +46,7 @@ async function replay(page, small, press, picture) {
   const timeline = page.locator('.timeline input[type=range]')
   await timeline.press('End')
   await timeline.press('Home')
+  await page.locator('.gate-clock').filter({ hasText: /(?:Gate|Porte) 1 · 18 s/ }).waitFor()
   await press(page.locator('.timeline > button').first())
   await page.waitForFunction(() => document.querySelector('.timeline input').valueAsNumber > 0)
   await timeline.fill(String(Math.max(0, Number(await timeline.getAttribute('max')) - 400)))

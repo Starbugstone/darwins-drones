@@ -92,16 +92,18 @@ describe('the list', () => {
     expect(points('down', -2, 'fr', cave(3))).toBe('−133,33 par seconde à pleine puissance, 300 au plus par vol')
     expect([points('idle', -3, 'en', cave(6)), points('dance', 1, 'en', cave(4))]).toEqual(['+30 per second standing still, at most 450 per flight', '+50 per little hop, at most 600 per flight'])
     // The time costs more in a longer cave, because it's the only one that isn't spread.
-    expect([points('time', 10, 'en', short), points('time', 10, 'en', cave(6))]).toEqual(['−5 per second, at most 90 per flight', '−5 per second, at most 270 per flight'])
+    expect([points('time', 10, 'en', short), points('time', 10, 'en', cave(6))]).toEqual(['−5 per second, at most 150 per flight', '−5 per second, at most 450 per flight'])
     // Every cave of rooms has its own time limit.
     const rooms = { version: 5, seed: 1, rooms: 3 } as const
     expect(points('up', -1, 'en', rooms)).toBe('About −55 per second at full power, at most 150 per flight')
     expect(points('up', 1, 'fr', rooms)).toBe('Environ +55 par seconde à pleine puissance, 150 au plus par vol')
-    expect([points('time', 1, 'en', rooms), points('height', 1, 'en', rooms)]).toEqual(['−0.5 per second, at most about 17 per flight', '+150 at most, for flying in the upper half'])
+    expect([points('time', 1, 'en', rooms), points('height', 1, 'en', rooms)]).toEqual(['−0.5 per second, at most 27 per flight', '+150 at most, for flying in the upper half'])
     const custom = { ...rooms, plan: [roomCard('zigzag'), roomCard('random'), roomCard('hall')] }
     expect(points('up', 1, 'en', custom)).toBe('About +33–67 per second at full power, at most 150 per flight')
-    expect(points('time', 1, 'fr', custom)).toBe('−0,5 par seconde, 27 au plus par vol')
-    expect(points('time', 10, 'fr', rooms)).toBe('−5 par seconde, environ 165 au plus par vol')
+    expect(points('time', 1, 'fr', custom)).toBe('−0,5 par seconde, 31,5 au plus par vol')
+    expect(points('time', 10, 'fr', rooms)).toBe('−5 par seconde, 270 au plus par vol')
+    const practice = { ...rooms, plan: [roomCard('shaft-down'), { ...roomCard('cavern'), difficulty: 'medium' as const }, roomCard('passage')] }
+    expect(points('time', 1, 'en', practice)).toBe('−0.5 per second, at most 30 per flight')
     // What the tag says and what the points say agree.
     for (const key of rewards) for (const value of [-2, .5, 3]) expect(points(key, value, 'en', short).startsWith('+'), key + value).toBe(effect(key, value) === 'reward')
   })

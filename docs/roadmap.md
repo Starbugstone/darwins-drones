@@ -10,11 +10,11 @@ Everything below runs on [preprod](https://preprod.darwins-drones.starbugstone.c
 
 | Part | State |
 | --- | --- |
-| [Training](training/README.md) | Works. One guest bot, seven courses up to vertical caves, up to six screens or rooms, final exam, replays, comparison |
+| [Training](training/README.md) | Works. One guest bot, seven courses up to vertical caves, up to six screens or rooms, [per-gate countdowns](training/levels.md#time-per-gate), final exam, replays, comparison |
 | [First training guide](training/first-run.md#follow-the-first-training-guide) | Optional hints follow the first guest level from choosing rewards to testing two champions on the same 16 new caves. |
 | [Training memories](training/first-run.md#keep-practising-an-earlier-level) | Two optional course cards and a three-flight preview. **What changed** shows progress for each goal. Chapter 5 of the brain guide lets players try both training plans. |
 | [Pip's flight](project-brief.md#flight-and-collision-rules) | Works. Four jets, no gravity, harsh damage, 32 memory cells |
-| [Reward cards](training/first-run.md#give-pip-cards) | Two slots, [19 reversible cards](training/card-audit.md) and five balance positions. Each face shows its goal. Reversed cards have a red border. Only selected cards score. Advanced training is disabled. |
+| [Reward cards](training/first-run.md#give-pip-cards) | Two slots, [19 reversible cards](training/card-audit.md) and five balance positions. Each face shows its goal. Reversed cards have a red border. Alongside the selected cards, [returning past a cleared checkpoint](training/levels.md) costs training points once per gate. Advanced training is disabled. |
 | [How Pip learns](training/how-pip-learns.md) and the [Brain page](training/network-inspector.md) | Work |
 | Workshop | All four bodies can mix 16 starter paints and eight scarf colours with the same pins, headwear and expressions. Rewards stay locked. |
 | [Accounts](../backend/README.md#accounts) | The account build checks for a returning player, then offers sign-in or guest play when enabled. [Private testing](opening-accounts.md#test-with-one-mailbox) stays under host control. |
@@ -71,7 +71,7 @@ The challenge will be hard, and most bots won't finish it. So training has to le
 - **Longer practice and a practice challenge.** Test endurance beyond six rooms and consider a practice race that keeps the official cave secret.
 - **Check the training goals** with players. Can they pick a card from what they saw in a replay and tell whether the next pilot improved?
 - **Vertical caves with six rooms.** A test with 12 fresh bots is running. It decides whether the step becomes gentler or gets the label "very hard".
-- **Missed checkpoints.** Pip rarely turns back. A test with 24 bots will show whether a gate that also counts backwards helps. The rule changes only if the owner agrees.
+- **Missed checkpoints.** Returning to try a missed gate is free. Pip rarely turns back. A test with 24 bots will show whether a gate that also counts backwards helps. The rule changes only if the owner agrees.
 
 ## What the screens still need
 

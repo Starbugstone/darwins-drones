@@ -1,7 +1,7 @@
-import { gateRay, travelRay } from '../sensors'
+import { gateRay, lookRange, ringRange, sensorActivity, sensorColor, travelRay } from '../sensors'
 import type { Frame } from '../types'
 import type { GateCue } from './gates'
-import { flightRadius } from './hitbox'
+import { flightRadius, radius as bodyRadius } from './hitbox'
 import { amber, clamp, cyan, gateScale, type Camera, type Pose, type ReplayNames, type View } from './replay'
 
 type Context = CanvasRenderingContext2D
@@ -226,27 +226,58 @@ function label(ctx: Context, { x, y, half, text }: Tag, early: boolean) {
   ctx.restore()
 }
 
-export function rays(ctx: Context, view: View, frame: Pick<Frame, 'x' | 'y' | 'rays'>) {
+export function rays(ctx: Context, view: View, frame: Pick<Frame, 'x' | 'y' | 'rays' | 'clearance'>) {
   const x = view.x(frame.x), y = view.y(frame.y)
+  const items = frame.rays.map((p, i) => {
+    const range = lookRange(i) ?? ringRange
+    const fraction = clamp(Math.hypot(p[0]! - frame.x, p[1]! - frame.y) / range, 0, 1)
+    const clearance = frame.clearance?.[i]
+    const reading = clearance === undefined ? fraction : Math.min(fraction, clamp(clearance, 0, 1))
+    const heat = sensorActivity(reading, range, bodyRadius)
+    const special = i === travelRay ? 'travel' : i === gateRay ? 'gate' : undefined
+    return { endX: view.x(p[0]!), endY: view.y(p[1]!), heat, special }
+  })
+  // Paint cooler, farther rays first so close active sensors stay crisp on top.
+  items.sort((a, b) => a.heat - b.heat || (a.special ? 1 : 0) - (b.special ? 1 : 0))
   ctx.save()
-  for (const [start, end, color] of [[0, 16, cyan], [16, 22, amber],
-    [travelRay, travelRay + 1, '#ffa0d5'], [gateRay, gateRay + 1, '#74ffaf']] as const) {
+  for (const { endX, endY, heat, special } of items) {
+    const alpha = .48 + .52 * heat
+    const width = (special ? 2.1 : 1.2) + 1.4 * heat
     ctx.beginPath()
-    ctx.fillStyle = color
-    for (let i = start; i < Math.min(end, frame.rays.length); i++) {
-      if (color === amber && (i === travelRay || i === gateRay)) continue
-      const p = frame.rays[i]!
-      const endX = view.x(p[0]!), endY = view.y(p[1]!)
-      ctx.moveTo(x, y)
-      ctx.lineTo(endX, endY)
-      ctx.fillRect(endX - 2, endY - 2, 4, 4)
+    ctx.moveTo(x, y)
+    ctx.lineTo(endX, endY)
+    ctx.lineWidth = width + 1.8
+    ctx.strokeStyle = `rgba(3, 19, 40, ${(.45 + .35 * heat).toFixed(2)})`
+    ctx.stroke()
+    ctx.lineWidth = width
+    ctx.strokeStyle = sensorColor(heat, alpha)
+    ctx.stroke()
+    const dot = 3.4 + 2.4 * heat
+    ctx.fillStyle = sensorColor(heat, Math.min(1, alpha + .15))
+    ctx.fillRect(endX - dot / 2, endY - dot / 2, dot, dot)
+    if (special) {
+      ctx.strokeStyle = special === 'travel' ? '#ffa0d5' : '#74ffaf'
+      ctx.lineWidth = 1.8
+      if (special === 'travel') {
+        const reach = dot * .8 + 2.5
+        ctx.beginPath()
+        ctx.moveTo(endX, endY - reach)
+        ctx.lineTo(endX + reach, endY)
+        ctx.lineTo(endX, endY + reach)
+        ctx.lineTo(endX - reach, endY)
+        ctx.closePath()
+        ctx.stroke()
+      } else {
+        const half = dot * .65 + 2.2
+        ctx.beginPath()
+        ctx.moveTo(endX - half, endY - half)
+        ctx.lineTo(endX + half, endY - half)
+        ctx.lineTo(endX + half, endY + half)
+        ctx.lineTo(endX - half, endY + half)
+        ctx.closePath()
+        ctx.stroke()
+      }
     }
-    ctx.lineWidth = 3
-    ctx.strokeStyle = '#03132880'
-    ctx.stroke()
-    ctx.lineWidth = start > 16 ? 2.4 : 1.4
-    ctx.strokeStyle = color
-    ctx.stroke()
   }
   ctx.restore()
 }

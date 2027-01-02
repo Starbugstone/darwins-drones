@@ -89,11 +89,17 @@ or consuming pilot draws. A fixed route still gets three fresh training
 layouts per generation. To reproduce a cave, keep the style, sections, route,
 and layout seed together.
 
-Each screen adds 64 illustration units and nine seconds to one continuous
-flight. HP, motion, and memory carry across joins. Each join is a checkpoint.
+Each screen spans 64 illustration units with 15 seconds to its exit. HP, motion, and memory carry across joins. Each join is a checkpoint.
 The finish sits five units before the end. The example has a checkpoint at
-x = 64, a finish at x = 123, and an 18-second limit. Only a test walks the
+x = 64, a finish at x = 123, and two separate countdowns. Only a test walks the
 centreline of a 24-screen cave. Practice rejects that length.
+
+Practice resets the countdown only at the next valid gate. The deadline tick
+itself is too late. In replays, `gateLimitsMs` lists allowances through the finish,
+`timeLimitMs` is their sum, and `deadlineMs` or `trackDeadlinesMs` gives the
+actual final deadline on the continuous timeline. The clock is per pilot.
+The rules apply to training, tests and replays regenerated from existing
+weights. They change neither the save format nor the official file clock.
 
 ## Caves made of rooms v5
 
@@ -349,6 +355,13 @@ Each checkpoint counts once, on its first valid crossing in order. Pip keeps
 the credit after a reversal, timeout, or loss of all HP. Crossing the same
 checkpoint again earns nothing. Pip must still clear them all to finish.
 
+In scrolling practice and the final exam, `backtrack` costs 0.1 points per
+cleared checkpoint crossed backwards, once per gate per flight, even beside
+the lit band. Average this cost across flights independently of the card
+multipliers and the number of checkpoints in each cave.
+The breakdown omits a zero penalty. A memory flight includes its penalty in
+`memory`. No official result or single-room fixture uses this cost.
+
 For scrolling checkpoint credit, sum the integer counts across all three
 caves. Divide total passes by total available checkpoints once. Multiply
 that fraction by `weights.checkpoint × 200`. The other terms use the mean
@@ -384,7 +397,7 @@ all 0 is the same as a plan without them: the same scores, updates and saves.
 | --- | ---: |
 | `miss` | Up to −150, in full if the flight ends 30 units or more beyond a missed opening |
 | `centre` | Up to +150, for the middle of every checkpoint and the finish |
-| `near` | −8 per second within one unit of a wall. A whole flight there costs less than 150. |
+| `near` | −8 per second within one unit of a wall, −150 at most |
 | `idle` | −30 per second below 1.2 units per second, −150 at most |
 | `detour` | Up to −150, in full if her way is half as long again as the way she got ahead |
 | `up`, `down`, `left`, `right` | +100 per second at full power, +150 at most for each jet |
@@ -394,7 +407,8 @@ all 0 is the same as a plan without them: the same scores, updates and saves.
 
 Amounts per second, change or hop are those of a two-screen course. A longer
 course multiplies them by `2 / screens`, because its flights last longer. In
-general that is 18 seconds divided by the time limit of the cave. The limit
+general that is 18 seconds divided by a distance-based reference duration,
+independent of [gate clocks](../../docs/training/levels.md#time-per-gate). The limit
 applies to each cave, before the mean over the three caves.
 
 On **First flight**, checkpoints and the finish are as high as the cave. Nobody
@@ -410,7 +424,7 @@ Caves made of rooms count all twelve as well:
   she sees neither end, the middle of the room decides. In a shaft, this pays
   for its upper part.
 - **A detour** compares her way with the route through the rooms.
-- **A room takes about 11 seconds**, so the factor is about `18 / (11 × rooms)`.
+- **A room uses about 11 reference seconds**, so the factor is about `18 / (11 × rooms)`.
 
 The points live in [`score.rs`](src/score.rs). The page repeats them in
 `frontend/src/setup/extras.ts`, and a frontend test compares the two.
@@ -470,8 +484,8 @@ from 0 to 100.
 | Plan | Slots for `n` visible pilots | Sample arrives | Maximum poses per track |
 | --- | --- | --- | ---: |
 | Single room, one or more | First `n` slots | In the batch containing slot `n − 1` | 100 |
-| Scrolling, one visible | Slot 0 | In the first batch | 271 |
-| Scrolling, two or more | `floor(i × (population − 1) / (n − 1))` for zero-based index `i` | In the generation's final reply | 271 |
+| Scrolling, one visible | Slot 0 | In the first batch | 451 on screens, 1,081 in rooms |
+| Scrolling, two or more | `floor(i × (population − 1) / (n − 1))` for zero-based index `i` | In the generation's final reply | 451 on screens, 1,081 in rooms |
 
 Scrolling samples pair `sample.pilots[i]` with `sample.tracks[i]` in ascending
 slot order. For example, `{"slot":23,"origin":"mutated"}` describes a copy
@@ -556,7 +570,10 @@ caves. `latest` always uses the current winner, even after a regression.
 ### Replay fields
 
 Each run reports `finished`, `checkpoint`, `progress`, `hp`, `ms`, and `tape`.
-The game records `tape.frames` every eighth tick and on the final tick.
+Practice runs on screens and rooms also report `deadlineMs`, the absolute
+deadline for that pilot’s last target. Live groups give one per track in
+`trackDeadlinesMs`. The game records `tape.frames` every eighth tick and on
+the final tick.
 Times are in milliseconds. Each frame adds 32 `memory` values, 22 ray
 endpoints in `rays`, `choices` and `jets` to the pose. The two `choices` are the horizontal and vertical answers from −1 to +1. Inputs 26 and 27 read them back. The four `jets` are applied powers from 0 to 1 in up, down, left, right order. All start at zero. Live tracks contain only poses and powers.
 
@@ -564,7 +581,8 @@ Each tape and live sample carries one course with `length`, `height`, `gate`,
 `finish`, `roof`, `floor`, and any `hazards`. Only `starter` omits `gateWindow`
 and `finishWindow`, the inclusive `[lowY, highY]` ranges.
 
-Scrolling courses add `screenWidth`, `timeLimitMs`, and ordered `checkpoints`.
+Scrolling courses add `screenWidth`, `timeLimitMs`, `gateLimitsMs`, and ordered
+`checkpoints`. Room courses carry both timing fields inside `level`.
 Each join has an `x` and, except on `starter`, a `window`. `gate` and
 `gateWindow` describe the first join.
 

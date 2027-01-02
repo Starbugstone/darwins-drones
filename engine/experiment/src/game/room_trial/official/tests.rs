@@ -43,7 +43,9 @@ fn corridor(block: bool) -> Level {
 /// Stop after 8 seconds. Otherwise, bots that only hover take most of the time of these tests.
 fn brief(level: Level) -> Level {
     Level {
+        gate_ticks: Vec::new(),
         time_ticks: 960,
+        pace_ticks: 960,
         ..level
     }
 }
@@ -240,6 +242,8 @@ fn flying_past_a_gate_gains_nothing_and_turning_back_loses_nothing() {
     let (passed, peak) = visit(&mut leg, [gate.a[0] + 0.05, middle]);
     assert_eq!(passed, 1);
     assert!(peak >= gate.s && peak < gate.s + 1.0);
+    assert_eq!(visit(&mut leg, [gate.a[0] - 0.05, middle]).0, 1);
+    assert_eq!(trial.backtracked, 0);
 }
 
 #[test]

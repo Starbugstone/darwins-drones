@@ -209,7 +209,7 @@ function start(course, x, y, style) {
   }
 }
 
-function checkSample({ generation, tracks, pilots, ...room }, round, count, config, label, continued) {
+function checkSample({ generation, tracks, pilots, trackDeadlinesMs, ...room }, round, count, config, label, continued) {
   assert.equal(generation, round)
   assert.equal(tracks.length, count)
   if (config.route) {
@@ -217,13 +217,16 @@ function checkSample({ generation, tracks, pilots, ...room }, round, count, conf
   } else assert.equal(pilots, undefined, 'legacy sample must omit pilots')
   checkCourse(room, config, label + ' sample')
   start(room, tracks[0][0][1], tracks[0][0][2], config.style)
-  for (const track of tracks) {
+  if (room.gateLimitsMs) assert.equal(trackDeadlinesMs.length, count)
+  for (const [i, track] of tracks.entries()) {
     poses(track, room, label + ' sample')
     if (config.route) checkLiveTiming(track, label)
     else assert(track.length <= 100)
     equal(tracks[0][0], track[0], 'shared starting pose')
     const [ms, x, , , hp] = track.at(-1)
-    assert(ms === (room.timeLimitMs ?? 10000) || hp === 0 || x >= room.finish, 'missing terminal training pose')
+    const limit = trackDeadlinesMs?.[i] ?? room.timeLimitMs ?? 10000
+    assert(ms <= limit && limit <= (room.timeLimitMs ?? 10000))
+    assert(ms === limit || hp === 0 || x >= room.finish, 'missing terminal training pose')
   }
   if (count > 1) assert(tracks.some(t => !isDeepStrictEqual(t, tracks[0])), 'duplicate tracks')
 }
@@ -266,7 +269,9 @@ function replay(run, config, label) {
   const { t, x, y, a, hp } = frames[0]
   start(geometry, x, y, config.style)
   assert(frames[0].memory.every(v => v === 0))
-  const limit = geometry.timeLimitMs ?? 10000
+  const limit = run.deadlineMs ?? geometry.timeLimitMs ?? 10000
+  assert(run.ms <= limit && limit <= (geometry.timeLimitMs ?? 10000))
+  if (geometry.gateLimitsMs && !run.passedCheckpoints) assert.equal(limit, geometry.gateLimitsMs[0])
   if (config.route) checkProgress(run, label)
   else assert(!('passedCheckpoints' in run || 'checkpointCount' in run), label + ' unexpected route counts')
   if (run.finished) {
@@ -288,7 +293,7 @@ export function recordReplays(examples, { seed, style }, results) {
       result.checkpointCount = comparison.latest.checkpointCount
     }
     if (finished && hp === 100) examples.cleanFinish ??= result
-    if (!finished && ms === (tape.timeLimitMs ?? 10000) && hp > 0) examples.timeout ??= result
+    if (!finished && ms === (comparison.latest.deadlineMs ?? tape.timeLimitMs ?? 10000) && hp > 0) examples.timeout ??= result
     if (hp < 100 && !examples.hpLoss) {
       const i = tape.frames.findIndex(frame => frame.hp < 100)
       const before = tape.frames[i - 1], after = tape.frames[i]
@@ -309,7 +314,7 @@ function boundary({ generation, population, summary, comparison: c, validation }
   assert(Number.isInteger(c.seed))
   if (config.route) {
     checkTraining(summary, config, label)
-    const total = terms.reduce((sum, term) => sum + term)
+    const total = terms.reduce((sum, term) => sum + term) + (summary.terms.backtrack ?? 0)
     assert.equal(summary.best, total, label + ' summary.best differs from term sum')
   }
   equal(replay(c.early, config, label + ' early'), replay(c.latest, config, label + ' latest'), label + ' replay course')
@@ -370,7 +375,8 @@ export function inspect(trace, { seed, config, batch, visible }, { inherited, re
             const slots = sample.pilots.map(p => p.slot)
             const tracks = slots.map(s => all.tracks[s])
             const pilots = slots.map(s => all.pilots[s])
-            equal({ ...all, tracks, pilots }, sample, 'sample ' + g)
+            const deadlines = all.trackDeadlinesMs && { trackDeadlinesMs: slots.map(s => all.trackDeadlinesMs[s]) }
+            equal({ ...all, ...deadlines, tracks, pilots }, sample, 'sample ' + g)
           } else equal({ ...all, tracks: all.tracks.slice(0, count) }, sample, 'sample ' + g)
         }
       } else assert(sample === undefined, label + ' unexpected sample at slot ' + slot)

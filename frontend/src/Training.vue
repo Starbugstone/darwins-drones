@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ringRange, longRange } from './sensors'
+import { ringRange, longRange, sensorGradient } from './sensors'
 import RoomBuilder from './setup/RoomBuilder.vue'
 import type { Blueprint } from './setup/roomBuilder'
 import TrainingMemories from './setup/TrainingMemories.vue'
@@ -17,6 +17,7 @@ import { usePlayback } from './playback'
 import { replayLabels, stillFlying } from './replayLabels'
 import { useFlightSound } from './sound'
 import { bodyOf } from './bot-ui/chassis'
+import { gateClock } from './stage/flightTimeline'
 import { watchFlightAudio } from './stage/flightAudio'
 import type { StageRenderer } from './stage/stage'
 import Setup from './components/Setup.vue'
@@ -136,6 +137,7 @@ useReplay().link({
 // Keep reactions on the displayed group or the pinned champion. Draft
 // edits and later worker messages belong to different flights.
 const leadTime = computed(() => Math.min(timeMs.value, timeline.value?.end ?? 0))
+const gateTimer = computed(() => gateClock(comparison.value?.latest.tape ?? groupFlight.value ?? undefined, leadTime.value))
 const lead = computed(() => timeline.value?.at(leadTime.value, camera.value.effects && !props.reduced, endingAge.value))
 const sound = useFlightSound(() => bodyOf(flightLook.value.chassis))
 const scene = ref<HTMLElement>()
@@ -394,7 +396,7 @@ const t = computed(() => props.lang === 'fr' ? {
   compareHint: 'La comparaison reste accessible dès que deux vols sont disponibles.',
   deferred: 'Sans affichage en direct, la prochaine comparaison peut attendre la fin du niveau.',
   apply: 'Utiliser le style de l’atelier', applied: 'Style de l’atelier appliqué',
-  sample: 'Vol enregistré', trails: 'Tracés', rays: 'Capteurs', range: `Cyan · ${ringRange} unités. Or, rose et vert · ${longRange} unités. Rose · déplacement. Vert · centre de la prochaine porte.`,
+  sample: 'Vol enregistré', trails: 'Tracés', rays: 'Capteurs', range: `Du bleu au rouge à l’approche des parois (${ringRange} unités courts, ${longRange} longs). Losange rose · déplacement. Carré vert · centre de la prochaine porte.`,
   views: 'Vue du vol',
   how: 'Comment les pilotes apprennent', learn: 'Voir comment Pip apprend, pas à pas',
   gates: roomGates.value
@@ -419,7 +421,7 @@ const t = computed(() => props.lang === 'fr' ? {
   compareHint: 'You can still compare pilots once their flights are ready.',
   deferred: 'With live graphics off, the next comparison may wait until the level ends.',
   apply: 'Use workshop look', applied: 'Workshop look applied',
-  sample: 'Recorded flight', trails: 'Trails', rays: 'Sensors', range: `Cyan · ${ringRange} units. Gold, pink and green · ${longRange} units. Pink · travel. Green · next gate centre.`,
+  sample: 'Recorded flight', trails: 'Trails', rays: 'Sensors', range: `Cool to red as walls get closer (${ringRange} units short, ${longRange} long). Pink diamond · travel. Green square · next gate centre.`,
   views: 'Flight view',
   how: 'How pilots learn', learn: 'See how Pip learns, step by step',
   gates: roomGates.value
@@ -446,7 +448,7 @@ const t = computed(() => props.lang === 'fr' ? {
           :time-ms :secondary-time-ms :lang :reduced :show-rays :show-trail :look="flightLook" :performance="lead" :inherited="session.origin > 0"
           :earlier-replay :replay-generation="replayGeneration" :pinned="!!pendingReplayGeneration" />
         <div v-if="lead && onScreen" class="flight-hud">
-          <FlightPortrait :frame="lead" :pilot :lang :look="flightLook" :comparing :health>
+          <FlightPortrait :frame="lead" :clock="gateTimer" :pilot :lang :look="flightLook" :comparing :health>
             <span v-if="comparison" class="scene-label">{{ t.test }}</span>
             <span v-else-if="sample" class="scene-label">{{ t.sample }} · {{ t.generation }} {{ sample.generation }}</span>
           </FlightPortrait>
@@ -459,10 +461,9 @@ const t = computed(() => props.lang === 'fr' ? {
             </button>
           </div>
           <div v-if="showRays && !compact && (groupFlight || comparison)" class="sensor-key" :title="t.range">
-            <span>{{ ringRange }}</span>
-            <span>{{ longRange }}</span>
-            <span>{{ lang === 'fr' ? 'Vol' : 'Travel' }}</span>
-            <span>{{ lang === 'fr' ? 'Porte' : 'Gate' }}</span>
+            <span class="sensor-heat">{{ lang === 'fr' ? 'Loin' : 'Far' }}<i :style="{ background: sensorGradient }" aria-hidden="true" />{{ lang === 'fr' ? 'Proche' : 'Close' }}</span>
+            <span class="sensor-travel">{{ lang === 'fr' ? 'Vol' : 'Travel' }}</span>
+            <span class="sensor-gate">{{ lang === 'fr' ? 'Porte' : 'Gate' }}</span>
           </div>
           <div v-if="comparison" class="example">{{ lang === 'fr' ? 'Exemple hors test' : 'Example outside the test' }}</div>
         </div>
@@ -755,18 +756,19 @@ const t = computed(() => props.lang === 'fr' ? {
 .group-sensors:hover, .group-sensors[aria-pressed=true] { background: #103449; border-color: #82efff; color: #a6f6ff; }
 .group-sensors:focus-visible { outline: 2px solid #ffce75; outline-offset: 2px; }
 .sensor-key {
-  display: flex; max-width: 100%; flex-wrap: wrap; gap: .6em; padding: .3em .6em;
-  background: #06132dd9; border-radius: .5em; color: #a6f6ff; font: 800 .78rem/1.2 var(--body);
+  display: flex; max-width: 100%; flex-wrap: wrap; align-items: center; gap: .65em; padding: .3em .65em;
+  background: #06132dd9; border-radius: .5em; color: #dceafe; font: 800 .78rem/1.2 var(--body);
 }
-.sensor-key span { display: inline-flex; align-items: center; gap: .25em; }
-.sensor-key span::before { content: ''; width: .5em; height: .5em; background: currentColor; }
-.sensor-key span:nth-of-type(2) { color: #ffce75; }
-.sensor-key span:nth-of-type(3) { color: #ffa0d5; }
-.sensor-key span:nth-of-type(4) { color: #74ffaf; }
+.sensor-key span { display: inline-flex; align-items: center; gap: .3em; }
+.sensor-heat i { display: inline-block; width: 4.2em; height: .5em; border-radius: 99px; }
+.sensor-travel { color: #ffa0d5; }
+.sensor-travel::before { content: ''; width: .52em; height: .52em; border: 1.8px solid currentColor; transform: rotate(45deg); }
+.sensor-gate { color: #74ffaf; }
+.sensor-gate::before { content: ''; width: .52em; height: .52em; border: 1.8px solid currentColor; }
 @media (forced-colors: active) {
   .group-sensors, .sensor-key { background: Canvas; border: 1px solid ButtonText; }
   .group-sensors[aria-pressed=true] { outline: 2px solid Highlight; }
-  .sensor-key span::before { forced-color-adjust: none; }
+  .sensor-heat i, .sensor-travel::before, .sensor-gate::before { forced-color-adjust: none; }
 }
 @media (pointer: coarse) { .group-sensors { min-height: 2.5rem; } }
 .scene { position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden; }

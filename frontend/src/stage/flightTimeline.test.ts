@@ -5,7 +5,7 @@ import { renderToString } from 'vue/server-renderer'
 import FlightPortrait from '../components/FlightPortrait.vue'
 import { defaultConfig, type FlightEvent, type Frame, type Jets, type Run, type Sample } from '../types'
 import { watchFlightAudio } from './flightAudio'
-import { flightTimeline } from './flightTimeline'
+import { flightTimeline, gateClock } from './flightTimeline'
 import { surpriseMs } from './reaction'
 
 const weights = { finish: 1, progress: 1, checkpoint: 1, health: 1, time: 1, damage: 1, spin: 0, loss: 1 }
@@ -350,4 +350,17 @@ it('sounds one crossed event, never a seek, resume, speed edit, stale pilot or h
   sound.stop.mockClear()
   scope.stop()
   expect(sound.stop).toHaveBeenCalledOnce()
+})
+
+it('shows only the followed pilot’s current allowance, including when seeking backwards', () => {
+  const group: Sample = { ...cave, generation: 1, tracks: [], gateLimitsMs: [18000, 30000, 12000],
+    leadEvents: [{ t: 7217, kind: 'checkpoint' }, { t: 35500, kind: 'checkpoint' }, { t: 47500, kind: 'timeout' }] }
+  expect(gateClock(group, 0)).toEqual({ gate: 1, seconds: 18 })
+  expect(gateClock(group, 7217)).toEqual({ gate: 2, seconds: 30 })
+  expect(gateClock(group, 35500)).toEqual({ gate: null, seconds: 12 })
+  expect(gateClock(group, 47499)).toEqual({ gate: null, seconds: 1 })
+  expect(gateClock(group, 47500)).toEqual({ gate: null, seconds: 0 })
+  expect(gateClock(group, 7216)).toEqual({ gate: 1, seconds: 11 })
+  expect(gateClock({ ...group, leadEvents: [{ t: 5000, kind: 'loss' }] }, 7217)).toBeUndefined()
+  expect(gateClock({ ...group, leadEvents: undefined }, 7217)).toBeUndefined()
 })

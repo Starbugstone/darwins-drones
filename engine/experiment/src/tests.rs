@@ -68,12 +68,14 @@ fn take_field(update: &mut Value, key: &str) -> Value {
 
 fn outcome(finished: bool) -> Trial {
     Trial {
+        deadline: None,
         finished,
         checkpoint: finished,
         progress: if finished { 1.0 } else { 0.25 },
         hp: if finished { 80 } else { 0 },
         ms: 4000,
         gates: None,
+        backtracked: 0,
         habits: Habits::default(),
         tape: None,
     }

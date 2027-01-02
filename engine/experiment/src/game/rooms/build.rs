@@ -21,10 +21,24 @@ const START: f32 = 5.0;
 /// Rock above and below the whole cave.
 const MARGIN: f32 = 4.0;
 
-/// As long as a screen of the other courses, plus a second for every started
-/// 12 units of route past 72. A bot that brakes for each bend needs it.
-pub(super) fn room_ticks(route: f32) -> u32 {
-    (9 + ((route - 72.0).max(0.0) / 12.0).ceil() as u32) * TICKS_PER_SECOND
+/// Allow extra time for altitude changes and searching around islands.
+/// Hooks and zigzags have three short legs, each with its own clock.
+fn gate_ticks(spec: &RoomSpec) -> u32 {
+    use super::Kind::*;
+    let difficulty = match spec.difficulty {
+        Difficulty::Easy => 0,
+        Difficulty::Medium => 1,
+        Difficulty::Hard => 2,
+        Difficulty::Random => unreachable!("resolved room"),
+    };
+    let seconds = match spec.kind {
+        Passage | Hall => 12 + 3 * difficulty,
+        ShaftUp | ShaftDown => 18 + 3 * difficulty,
+        Cavern => 27 + 3 * difficulty,
+        HookUp | HookDown | Zigzag => 8 + 2 * difficulty,
+        Random => unreachable!("resolved room"),
+    };
+    seconds * TICKS_PER_SECOND
 }
 
 /// Pip's centre may use this share of the clear height in a doorway. A turn
@@ -137,7 +151,8 @@ impl Level {
         };
         let (mut movers, mut hazards, mut gates) = (Vec::new(), Vec::new(), Vec::new());
         let mut spans = Vec::with_capacity(rooms.len());
-        let mut time_ticks = 0;
+        let mut limits = Vec::new();
+        let mut pace_ticks = 0;
 
         for (room, (spec, draft)) in rooms.iter().zip(&drafts).enumerate() {
             let place = |p: &Point| offset(*p, door, 1.0);
@@ -196,7 +211,10 @@ impl Level {
 
             let distance = route.last().s - entered;
             debug_assert!(distance <= MAX_ROOM_ROUTE);
-            time_ticks += room_ticks(distance);
+            // Preserve the reward scale for each 72 units plus longer bends.
+            pace_ticks +=
+                (9 + ((distance - 72.0).max(0.0) / 12.0).ceil() as u32) * TICKS_PER_SECOND;
+            limits.resize(gates.len(), gate_ticks(spec));
             let [bottom, top] = draft.heights();
             spans.push(RoomSpan {
                 spec: *spec,
@@ -227,7 +245,9 @@ impl Level {
             gates,
             route: route.points,
             rooms: spans,
-            time_ticks,
+            time_ticks: limits.iter().sum(),
+            pace_ticks,
+            gate_ticks: limits,
         }
     }
 }

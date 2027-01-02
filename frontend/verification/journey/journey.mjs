@@ -596,7 +596,7 @@ async function forcedLock(page, run) {
 // accessible result.
 async function ending(page, run, recording, test) {
   const { event, ms, hp, impact } = recording.ending
-  const limit = (test ? recording.latest : recording.course).timeLimitMs
+  const limit = recording.deadlineMs ?? (test ? recording.latest : recording.course).timeLimitMs
   const kind = !hp ? 'loss' : ms === limit ? 'timeout' : 'finish'
   assert.deepEqual(event, { t: ms, kind })
   assert.equal(typeof impact, 'boolean')

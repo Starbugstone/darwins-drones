@@ -132,7 +132,7 @@ After breeding, those slots show one unchanged pilot, three mutated pilots
 and one fresh pilot. The engine labels each slot with the same rule it uses
 for reproduction. One-room samples keep the first slots and omit `pilots`.
 
-Each screen adds 64 units and 9,000 ms. Checkpoints sit at the screen joins,
+Each screen spans 64 units with 15,000 ms to its exit. Checkpoints sit at the screen joins,
 and the finish is five units before the end. Each scrolling replay reports
 integer `passedCheckpoints` and `checkpointCount`. The latter must match the
 recorded course. The `checkpoint` flag is true exactly when the pilot passed
@@ -150,7 +150,7 @@ how passes split across caves. A zero multiplier requires zero points.
 
 The runner checks reward terms, hazards and recorded choices. Replays
 use 15 frames per second plus the terminal pose. Live tracks take every
-first, second or third frame and keep the last tick, up to 271 poses.
+first, second or third frame and keep the last tick, up to 451 poses.
 The runner checks the 1.25-unit radius against
 the end walls and nearest wall segments at each recorded pose, allowing
 0.0001 unit for rounding. This cannot identify contact ticks between poses.
@@ -223,7 +223,8 @@ progress of each case, and the results of both exams.
 
 It also runs [official flights](../../../engine/experiment/README.md#official-flights),
 as the server will. For each case, it takes the champion's brain out of the
-save and makes a cave file from the replay. The official flight must then match
+save and makes a cave file with the same final deadline as the replay. The
+file gives one fixed clock for the whole run. The official flight must match
 that replay frame by frame, in Node and in Chromium. One more flight goes
 straight through twelve rooms to the finish. A brain or a file that can't be
 used must give the expected error. `rooms.flightsSha256` covers all of these,

@@ -85,9 +85,9 @@ function crowd(sample: Sample): Crowd {
   const limit = ('level' in sample ? sample.level.timeLimitMs : sample.timeLimitMs) ?? 10_000
   return {
     generation: sample.generation, cave: cave(sample),
-    tracks: sample.tracks.map(track => {
+    tracks: sample.tracks.map((track, i) => {
       const [ms, , , , hp] = track.at(-1)!
-      return { path: track.map(([, x, y]) => [x!, y!]), finished: hp! > 0 && ms! < limit }
+      return { path: track.map(([, x, y]) => [x!, y!]), finished: hp! > 0 && ms! < (sample.trackDeadlinesMs?.[i] ?? limit) }
     }),
   }
 }

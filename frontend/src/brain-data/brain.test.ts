@@ -371,8 +371,9 @@ it('allows a longer median finish in other room draws without extending the repl
   const result = { ...stats, completion: 1, medianMs: level.timeLimitMs + 1 }
   const flight = (ms: number) => ({ ...run(ms), tape: { level, frames: run(ms).tape.frames } })
   expect(validFlown(flight(750), result)).toBe(true)
+  expect(validFlown({ ...flight(750), deadlineMs: 749 }, result)).toBe(false)
   expect(validFlown(flight(level.timeLimitMs + 1), result)).toBe(false)
-  expect(validFlown(flight(750), { ...result, medianMs: level.rooms.length * 18000 + 1 })).toBe(false)
+  expect(validFlown(flight(750), { ...result, medianMs: level.rooms.length * 36000 + 1 })).toBe(false)
 })
 
 function hide(hidden: boolean) {

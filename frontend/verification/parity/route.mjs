@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 
 /** Flight time that the engine gives for each screen of a scrolling cave. */
-export const screenMs = 9000
+export const screenMs = 15000
+export const returnCost = 0.1
 
 const radius = 1.25
 // Allow a few Float32 rounding steps near the far end of a 384-unit course.
@@ -86,6 +87,7 @@ export function checkRoute(room, { route, style, sections }, label, time = scree
   assert.equal(route.version, 4)
   assert.equal(room.screenWidth, 64, label + ' screen width')
   assert.equal(room.timeLimitMs, time * route.screens, label + ' time limit')
+  if (room.gateLimitsMs) assert.deepEqual(room.gateLimitsMs, Array(route.screens).fill(time))
   assert.equal(length, 64 * route.screens, label + ' length')
   assert.equal(height, 44, label + ' height')
   for (const wall of [floor, roof]) {
@@ -183,6 +185,9 @@ export function checkTraining(summary, { population, route, weights }, label) {
   // exactly. Dividing each cave's count separately can break a tie.
   const gates = route.screens - 1
   const total = 3 * gates
+  const cost = terms.backtrack ?? 0
+  const returns = Math.round(-cost / returnCost * 3)
+  assert(returns >= 0 && returns <= total && cost === -returnCost * returns / 3, label + ' backtrack normalization')
   const points = (weights?.checkpoint ?? 1) * 200
   if (points === 0) {
     assert(terms.checkpoint === 0, label + ' disabled checkpoint reward')
@@ -192,17 +197,18 @@ export function checkTraining(summary, { population, route, weights }, label) {
   assert(Number.isFinite(terms.checkpoint) && passes >= 0 && passes <= total &&
     terms.checkpoint === points * (passes / total),
     `${label} checkpoint normalization failed for ${terms.checkpoint}`)
+  assert(returns <= passes, label + ' return without a cleared checkpoint')
   assert(Math.round(finishes) * gates <= passes, label + ' finish without checkpoint sequence')
 }
 
 // Each visible final pose contributes one of the three outcomes per pilot.
-export function checkBatch({ tracks, timeLimitMs }, summary, label) {
+export function checkBatch({ tracks, timeLimitMs, trackDeadlinesMs, gateLimitsMs }, summary, label) {
   let time = 0, health = 0, finishes = 0
-  for (const track of tracks) {
+  for (const [i, track] of tracks.entries()) {
     const [ms, , , , hp] = track.at(-1)
     time += ms
     health += hp
-    if (ms < timeLimitMs && hp > 0) finishes++
+    if (ms < (trackDeadlinesMs?.[i] ?? timeLimitMs) && hp > 0) finishes++
   }
   const trials = tracks.length * 3, remaining = tracks.length * 2
   const otherMs = summary.simulatedMs - time
@@ -214,7 +220,7 @@ export function checkBatch({ tracks, timeLimitMs }, summary, label) {
   assert(otherHp >= otherFinishes && otherHp <= remaining * 100, label + ' three-trial health')
   const minTimeouts = Math.max(0, Math.ceil(otherHp / 100) - otherFinishes)
   const tickMs = Math.round(1000 / 120)
-  const minMs = minTimeouts * timeLimitMs + (remaining - minTimeouts) * tickMs
+  const minMs = minTimeouts * (gateLimitsMs?.[0] ?? timeLimitMs) + (remaining - minTimeouts) * tickMs
   const maxMs = remaining * timeLimitMs - otherFinishes * tickMs
   assert(otherMs >= minMs && otherMs <= maxMs, label + ' three-trial time budget')
 }

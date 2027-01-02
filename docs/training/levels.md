@@ -6,17 +6,21 @@ On a phone, [five presets and the room builder](first-run.md#choose-a-cave-and-c
 
 ## Choose the length
 
-Open **Bot** and check **Lifetime generations**. A new bot starts with two screens. Every five completed generations unlock one more screen for the next level, up to six. The table covers screen courses. [Room courses](#build-a-cave-with-room-cards) use the same unlocks, with extra gates at turns and extra time for longer rooms.
+Open **Bot** and check **Lifetime generations**. A new bot starts with two screens. Every five completed generations unlock one more screen for the next level, up to six. The table covers screen courses. [Room courses](#build-a-cave-with-room-cards) use the same unlocks, with extra gates at turns and different allowances by room and difficulty.
 
-| Lifetime generations | Maximum screens | Checkpoints at that length | Flight time limit |
+| Lifetime generations | Maximum screens | Checkpoints at that length | Maximum total time |
 | --- | --- | --- | --- |
-| 0 to 4 | 2 | 1 | 18 seconds |
-| 5 to 9 | 3 | 2 | 27 seconds |
-| 10 to 14 | 4 | 3 | 36 seconds |
-| 15 to 19 | 5 | 4 | 45 seconds |
-| 20 or more | 6 | 5 | 54 seconds |
+| 0 to 4 | 2 | 1 | 30 seconds |
+| 5 to 9 | 3 | 2 | 45 seconds |
+| 10 to 14 | 4 | 3 | 60 seconds |
+| 15 to 19 | 5 | 4 | 75 seconds |
+| 20 or more | 6 | 5 | 90 seconds |
 
-Use **Add screen** (+) or **Remove screen** (−) beside the screen count. A trained bot's simple choice on a phone shows the five lengths as buttons, with a lock on those it hasn't reached. For a **Custom** cave it shows none, because the length is part of what you made. At default zoom, each section fills one screen. Adding a section extends the scrolling cave and adds nine seconds to the flight. HP and pilot memory carry across the joins.
+Use **Add screen** (+) or **Remove screen** (−) beside the screen count. A trained bot's simple choice on a phone shows the five lengths as buttons, with a lock on those it hasn't reached. For a **Custom** cave it shows none, because the length is part of what you made. At default zoom, each section fills one screen. Pip has **15 seconds to reach each gate**, including the finish. Crossing the next gate in order starts a fresh countdown. Unused seconds expire. Turning back through an old gate earns no more time. The table shows the sum of all allowances.
+
+Flying back past a cleared checkpoint costs 0.1 training points once per checkpoint per flight, even if Pip slips beside the lit band. Pip keeps her progress, her checkpoint credit and the time left on her current clock. Slowing down or turning back to try a missed gate is free.
+
+The countdown follows the pilot you watch. The timeline shows total elapsed time. HP, motion and memory carry across every gate. A crossing counts only with HP left and before time runs out.
 
 ## Set the training budget
 
@@ -74,7 +78,16 @@ The bends in these rooms are round. Pip can slide along them into the new direct
 
 A new bot can choose this course, but it will crash a lot. Train it on **Open chamber** and **Gentle turns** first. When its flights finish often enough, add one room.
 
-Each room gives nine seconds. If the way through it is longer than 72 units, it gives one more second for every 12 units, or part of them.
+### Time per gate
+
+| Room | Easy | Medium | Hard |
+| --- | --- | --- | --- |
+| Passage or Hall | 12 s | 15 s | 18 s |
+| Shaft up or down | 18 s | 21 s | 24 s |
+| Great cavern | 27 s | 30 s | 33 s |
+| Hairpin or Zigzag, each of three gates | 8 s | 10 s | 12 s |
+
+For example, Pip can spend 16 of her 18 seconds on an easy Shaft down. She still gets all 30 seconds in a medium Great cavern and then 12 seconds to finish an easy Passage. The two unused seconds from the shaft expire at its exit. Waypoints inside Great cavern guide learning but never reset the clock.
 
 ## Build a cave with room cards
 
@@ -83,7 +96,7 @@ Choose **Build a cave** or **Construire une grotte** beside **Custom** in Plan. 
 1. Select a numbered room, then choose its replacement from the pictures. **Insert after** adds a new room after the selected one. Pick the same shape as often as you like.
 2. Choose **Easy**, **Medium** or **Hard**. Hard gives you less space to manoeuvre. Try a hard **Passage** for a long squeeze. Add **Ice**, **Magma** or **Thorns** to give the wall a solid point. Only the impact matters.
 3. Use **Move earlier** and **Move later** to bring a tricky room up front. You can also drag rooms on a computer. **Duplicate** copies the settings, **Shuffle** changes the order and **Undo** takes back an edit.
-4. Follow the dotted line from the white dot through the blue arrows to the gold finish. **Zoom to room** shows just the selected part. **Another example** draws new walls and updates the time for this example. Training draws fresh caves of its own. Each room allows nine seconds plus [extra time for distance](#climb-through-vertical-caves), up to 18 seconds per room.
+4. Follow the dotted line from the white dot through the blue arrows to the gold finish. **Zoom to room** shows just the selected part. **Another example** draws new walls and updates the time for this example. Training draws fresh caves of its own. Read the [time per gate](#time-per-gate) in flight order. The total is an upper bound.
 5. Choose **Use this course**. The room cards set where the bot flies. Choose [reward cards](first-run.md#give-pip-cards) for what to teach and up to two [memories](first-run.md#keep-practising-an-earlier-level) for what to keep practising.
 
 **Save here** keeps one editable course in this browser, even before training. **Load saved** brings it back. The game asks before replacing that copy. **Reuse a level** copies a recent room course without changing rewards, memories or the trained brain. A longer saved course waits until the bot has unlocked enough rooms. Choose **Use the screen paths** to return to the [earlier Custom editor](#design-a-cave-section-by-section).

@@ -9,6 +9,8 @@ fn again(level: &Level) -> Level {
     // The file has only the doorway of the way through. Nothing in a flight asks for more.
     assert_eq!(read.route[1].y, level.route[1].y);
     Level {
+        gate_ticks: level.gate_ticks.clone(),
+        pace_ticks: level.pace_ticks,
         route: level.route.clone(),
         ..read
     }
@@ -32,7 +34,7 @@ fn every_cave_comes_back_to_the_last_bit() {
         assert_eq!(level.rooms.len(), 12);
         assert_eq!(level.movers.len(), 12);
         assert!(level.hazards.len() > 6);
-        assert!(level.gates.len() > MAX_GATES && level.time_ticks > MAX_TICKS);
+        assert!(level.gates.len() > MAX_GATES && level.time_ticks == MAX_OFFICIAL_TICKS);
         assert!(again(&level) == level, "twelve rooms, seed {seed}");
     }
 }
@@ -78,7 +80,7 @@ fn a_broken_file_is_refused_and_says_why() {
         }),
         ("too much time, or none", |c| c["ticks"] = json!(0)),
         ("too much time, or none", |c| {
-            c["ticks"] = json!(2 * MAX_TICKS + 1)
+            c["ticks"] = json!(MAX_OFFICIAL_TICKS + 1)
         }),
         ("too large or too small", |c| c["size"][0] = json!(1e300)),
         ("too large or too small", |c| c["size"][1] = json!(-1)),

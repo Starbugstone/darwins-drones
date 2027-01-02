@@ -72,8 +72,7 @@ impl Terms {
 const MISS: f64 = -150.0;
 /// For the middle of every opening.
 const CENTRE: f64 = 150.0;
-/// Per second near a wall. In a cave made of rooms she spends most of her flight there, and even
-/// a whole flight stays below the limit. So a second less always pays.
+/// Per second near a wall, up to the same limit as other time-based costs.
 const NEAR: f64 = -8.0;
 /// Per second without moving.
 const IDLE: f64 = -30.0;
@@ -92,6 +91,8 @@ const DANCE: f64 = 600.0;
 const LIMIT: f64 = 150.0;
 
 const TECHNIQUE: f64 = 150.0;
+/// Deduct once per cleared checkpoint per flight, regardless of the cards.
+const BACKTRACK: f64 = 0.1;
 
 fn zero(value: &f64) -> bool {
     *value == 0.0
@@ -260,6 +261,8 @@ pub(super) struct Earned {
     extras: Option<Extras>,
     #[serde(skip_serializing_if = "Option::is_none")]
     memory: Option<f64>,
+    #[serde(skip_serializing_if = "zero")]
+    backtrack: f64,
 }
 
 #[derive(Serialize)]
@@ -303,6 +306,7 @@ impl Score {
         earned.extras = earned.extras.map(|e| {
             Extras::from_values(e.values().map(here)).with_technique(e.technique().map(here))
         });
+        earned.backtrack = here(earned.backtrack);
         earned.memory = Some(old.total / 3.0);
         score
     }
@@ -317,9 +321,8 @@ impl Score {
         let completion = mean(|t| f64::from(t.finished));
         let progress = mean(|t| f64::from(t.progress));
         let hp = mean(|t| f64::from(t.hp));
-        // Every cave of a scrolling plan has the same number of gates, so
-        // their pooled share is the mean share. Add whole gates and divide
-        // once. Adding rounded shares can split exact ties by cave order.
+        // Pool integer passes to keep every checkpoint worth the same,
+        // even in mystery rooms with different numbers of gates.
         let gates = |count: fn(Gates) -> usize| -> usize {
             trials.iter().filter_map(|t| t.gates).map(count).sum()
         };
@@ -327,6 +330,10 @@ impl Score {
             0 => mean(|t| f64::from(t.checkpoint)),
             total => gates(|g| g.passed) as f64 / total as f64,
         };
+        // A fixed cost per return keeps gates equally valuable even
+        // when mystery layouts have different numbers of checkpoints.
+        let returns: u32 = trials.iter().map(|t| t.backtracked.count_ones()).sum();
+        let backtrack = -BACKTRACK * f64::from(returns) / N as f64;
         // One terminal outcome per cave. The game reports furthest valid
         // progress and first checkpoint passages, even after a reversal.
         let terms = Terms {
@@ -342,7 +349,7 @@ impl Score {
             loss: weights.loss * -60.0 * mean(|t| f64::from(t.hp == 0)),
         };
         let extras = extras.map(|weights| weights.earned(|value| mean_of(trials, value)));
-        let mut total = terms.values().iter().sum();
+        let mut total = terms.values().iter().sum::<f64>() + backtrack;
         if let Some(extras) = extras {
             total += extras.all().sum::<f64>();
         }
@@ -352,6 +359,7 @@ impl Score {
                 terms,
                 extras,
                 memory: None,
+                backtrack,
             },
             completion,
             progress,

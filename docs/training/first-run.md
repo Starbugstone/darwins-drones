@@ -86,7 +86,7 @@ Read the warning above **Train** before you select it. It says what the next lev
 
 ### Give Pip cards
 
-Watch one flight. If Pip flies straight into rock, you might care more about the hardest hit than her fastest time. Open **Pip’s cards** in **Plan**. You can pick one or two of the [19 cards](evolution.md#what-a-card-changes) for this level. Those cards score every flight on this course.
+Watch one flight. If Pip flies straight into rock, you might care more about the hardest hit than her fastest time. Open **Pip’s cards** in **Plan**. You can pick one or two of the [19 cards](evolution.md#what-a-card-changes) for this level. Those cards score every flight on this course. With any cards, [flying back past a cleared gate](levels.md) costs points once per checkpoint.
 
 **Explorer** starts in the first slot. It rewards getting further, even if Pip crashes. In **Open chamber**, **Armour** can discourage damage. **Finish Line** only helps distinguish pilots once someone reaches the flag. You choose when to swap. Each new level starts from the pilots you kept, even if you change the cave.
 
@@ -134,9 +134,9 @@ These steps are for a new bot. Open **Training**, then **Bot**. If you see **New
 
 You can show 0 to 256 pilots without changing the training budget. A larger [group](architecture.md#why-the-visible-count-can-change-during-training) may take another generation to appear. With 12 recorded and displayed from generation 2 onward, expect **1 unchanged**, **10 mutated**, and **1 fresh**.
 
-**Sensors** starts off. During a group flight, use the button under Pip’s portrait to see the pilot you’re following. The 16 cyan lines reach up to 64 units around Pip. Four gold lines look ahead at an angle. Pink follows her movement, or points right at rest. Green points towards the centre of the next required gate, then the finish. Gold, pink and green reach up to 96 units. Each ends at a wall or at its range limit. Switching pilots moves the lines to that pilot. On phones you can also use **Flight options**.
+**Sensors** starts off. During a group flight, use the button under Pip’s portrait to see the pilot you’re following. Sixteen short lines reach up to 64 units around Pip, and six long lines reach up to 96 units ahead. Every line shifts from cool blue when clear through gold and orange to bright red as a wall gets closer. A pink diamond marks the line following her movement (or pointing right at rest), and a green square marks the line pointing towards the centre of the next required gate, then the finish. Each line ends at a wall or at its range limit. Switching pilots moves the lines to that pilot. On phones you can also use **Flight options**.
 
-Group draws the lines from the displayed position against the cave outline, using the last sampled direction of travel. The green line stops at rock even when Pip knows the gate lies beyond it. Compare uses the latest champion’s recorded sensor lines. These show physical distance. In Great cavern, the brain also accounts for how quickly Pip is approaching a wall. Toggling the lines never changes how she flies.
+Group draws the lines from the displayed position against the cave outline, using the last sampled direction of travel. The gate line stops at rock even when Pip knows the gate lies beyond it. Compare uses the latest champion’s recorded sensor lines. In Great cavern, closing quickly on a wall also makes that line glow warmer, matching the speed-adjusted reading the brain receives. Toggling the lines never changes how she flies.
 
 The portrait in the corner follows [the pilot you’re watching](pip-reactions.md#which-pilot-the-portrait-follows). Sound is on, and starts with your first click, tap, or key press. Select **Sound** to turn it off. See [what each reaction means](pip-reactions.md).
 

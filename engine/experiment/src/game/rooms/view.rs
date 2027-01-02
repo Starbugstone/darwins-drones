@@ -51,6 +51,8 @@ pub(crate) struct LevelView {
     size: Wide,
     start: Wide,
     time_limit_ms: u32,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    gate_limits_ms: Vec<u32>,
     rings: Vec<Vec<Wide>>,
     rooms: Vec<RoomView>,
     gates: Vec<GateView>,
@@ -107,6 +109,11 @@ impl Level {
             layout: 5,
             size: wide(self.size),
             start: wide(self.start),
+            gate_limits_ms: self
+                .gate_ticks
+                .iter()
+                .map(|ticks| ticks * 1000 / TICKS_PER_SECOND)
+                .collect(),
             time_limit_ms: self.time_ticks * 1000 / TICKS_PER_SECOND,
             rings: self
                 .rings

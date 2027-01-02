@@ -5,6 +5,7 @@ export function cardGoal(face: Face, style: Config['style'], lang: Lang) {
   return face.gate && style === 'starter' ? words[lang].gatesOnly : inLang(face.learn, lang)
 }
 
+const returnCost = 0.1
 const plural = (n: number) => n > 1 ? 's' : ''
 
 const en = {
@@ -32,9 +33,10 @@ const en = {
   // The "?" of a card.
   counts: 'What counts', learn: 'What she could learn', cheat: 'How she could cheat', nerds: 'For nerds: the exact points', apart: 'Pulls apart from', give: 'Give it to her', known: 'Works best on a course she already knows.',
   open: 'First flight has full-height gates. This card scores zero there.',
-  length: (long: number, rooms: boolean) => `Points for a cave of ${long} ${rooms ? 'rooms' : 'screens'}. In a longer one, each second, change or hop counts for less.${rooms ? ' Each cave of rooms has its own time limit, so the points vary.' : ''}`,
+  length: (long: number, rooms: boolean) => `Points for a cave of ${long} ${rooms ? 'rooms' : 'screens'}. In a longer one, each second, change or hop counts for less.${rooms ? ' Room lengths vary, so the points vary too.' : ''}`,
   longer: (long: number, rooms: boolean) => `Points for a cave of ${long} ${rooms ? 'rooms' : 'screens'}. A longer one takes more time, so it can cost more.`,
   slider: 'Reward', usual: 'Off', withCard: 'With this card', ranking: 'Cards shape training only. The monthly ranking never sees them.',
+  backtrack: `Flying back past a cleared checkpoint costs ${returnCost} points once per gate. Turning back to retry a missed gate is free.`,
   hands: (n: number) => `This plan had ${n} reward${plural(n)} with ${n > 1 ? 'their own values' : 'its own value'}.`,
   // After a training.
   result: 'What changed', same16: 'The same 16 new caves, before and after this training.', firstOne: 'The same 16 new caves. Before: her first champion. After: her champion now.', measuring: 'She flies 16 new caves, as she was before and as she is now…',
@@ -78,9 +80,10 @@ export const words: Record<Lang, Words> = {
     flying: 'Attendez, je vous montre !', sorry: 'Hum, ça n’a pas marché.',
     counts: 'Ce qui compte', learn: 'Ce qu’elle pourrait apprendre', cheat: 'Comment elle pourrait tricher', nerds: 'Pour les curieux : les points exacts', apart: 'S’oppose à', give: 'La lui donner', known: 'Fonctionne mieux sur un parcours qu’elle connaît déjà.',
     open: 'Premier vol n’a pas de cible centrale. Cette carte ne rapporte aucun point.',
-    length: (long, rooms) => `Points pour une grotte de ${long} ${rooms ? 'salles' : 'écrans'}. Dans une plus longue, chaque seconde, changement ou saut compte moins.${rooms ? ' Chaque grotte à salles a sa propre limite de temps, donc les points varient.' : ''}`,
+    length: (long, rooms) => `Points pour une grotte de ${long} ${rooms ? 'salles' : 'écrans'}. Dans une plus longue, chaque seconde, changement ou saut compte moins.${rooms ? ' Les points varient selon la longueur des salles.' : ''}`,
     longer: (long, rooms) => `Points pour une grotte de ${long} ${rooms ? 'salles' : 'écrans'}. Une plus longue prend plus de temps et peut donc coûter plus.`,
     slider: 'Récompense', usual: 'Sans carte', withCard: 'Avec cette carte', ranking: 'Les cartes ne servent qu’à l’entraînement. Le classement du mois n’en tient jamais compte.',
+    backtrack: `Repasser une porte validée en sens inverse coûte ${returnCost.toLocaleString('fr')} point, une seule fois par porte. Revenir tenter une porte manquée ne coûte rien.`,
     hands: n => `Ce plan avait ${n} récompense${plural(n)} avec ${n > 1 ? 'leurs propres valeurs' : 'sa propre valeur'}.`,
     result: 'Ce qui a changé', same16: 'Les mêmes 16 grottes inédites, avant et après cet entraînement.', firstOne: 'Les mêmes 16 grottes inédites. Avant : sa première championne. Après : sa championne actuelle.', measuring: 'Elle traverse 16 grottes inédites, comme avant et comme maintenant…',
     failed: 'Elle n’a pas pu voler dans les grottes de cette comparaison. Son entraînement est intact.', ready: 'La comparaison est prête.', retry: 'Réessayer', once: 'Il n’y a encore rien à comparer. Elle n’a volé que pendant une génération.',
