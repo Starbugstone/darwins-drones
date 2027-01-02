@@ -1,6 +1,6 @@
 # Roadmap
 
-What is done, what is being built and what is still missing. Status: 1 January 2027.
+What is done, what is being built and what is still missing. Updated 2 January 2027.
 
 **The goal is the [monthly challenge](monthly-championship.md).** Steps that bring players closer to entering a bot come first. Whoever merges a change updates this page in the same pull request.
 
@@ -14,7 +14,7 @@ Everything below runs on [preprod](https://preprod.darwins-drones.starbugstone.c
 | [First training guide](training/first-run.md#follow-the-first-training-guide) | Optional hints follow the first guest level from choosing rewards to testing two champions on the same 16 new caves. |
 | [Training memories](training/first-run.md#keep-practising-an-earlier-level) | Two optional course cards and a three-flight preview. **What changed** shows progress for each goal. Chapter 5 of the brain guide lets players try both training plans. |
 | [Pip's flight](project-brief.md#flight-and-collision-rules) | Works. Four jets, no gravity, harsh damage, 32 memory cells |
-| [Reward cards](training/first-run.md#give-pip-cards) | Two slots, [19 reversible cards](training/card-audit.md) and five balance positions. Only selected cards score. Advanced training is disabled. |
+| [Reward cards](training/first-run.md#give-pip-cards) | Two slots, [19 reversible cards](training/card-audit.md) and five balance positions. Each face shows its goal. Reversed cards have a red border. Only selected cards score. Advanced training is disabled. |
 | [How Pip learns](training/how-pip-learns.md) and the [Brain page](training/network-inspector.md) | Work |
 | Workshop | All four bodies can mix 16 starter paints and eight scarf colours with the same pins, headwear and expressions. Rewards stay locked. |
 | [Accounts](../backend/README.md#accounts) | Guest play by default. [Private testing](opening-accounts.md#test-with-one-mailbox) is available under Profile once the owner enables it. |
@@ -26,7 +26,7 @@ The [account build](../frontend/verification/accounts/README.md) has English and
 
 ## Local training in this build
 
-[Group playback](training/pip-reactions.md#which-pilot-the-portrait-follows) lets players watch the leader or pin the current pilot. Automatic switching after stalls and crashes is on by default unless motion is reduced. These controls affect only the recorded flight.
+[Group playback](training/pip-reactions.md#which-pilot-the-portrait-follows) stays with the selected pilot by default. Players can cycle through active pilots or jump to the leader. Automatic switching after stalls and crashes is optional. These controls affect only the recorded flight.
 
 The [room builder](training/levels.md#build-a-cave-with-room-cards) is ready for review. Players can combine eight room types and mystery rooms with difficulty and static obstacles, preview fresh layouts, save a course and reuse earlier designs. Training unlocks up to six rooms. Each hairpin and zigzag adds two checkpoints beyond the joins. The finish is separate. Before releasing the editor, put the compatible save reader in the rollback build so it accepts room courses in training history.
 

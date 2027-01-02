@@ -798,7 +798,7 @@ it('previews the moving contender and hands over at three seconds on the same cl
   const { focus } = view
   tick(0)
   for (const ms of [500, 1000, 1500, 1999]) tick(ms)
-  expect(focus.offer.value).toBe(true)
+  expect(focus.canWatchLeader.value).toBe(true)
   expect(focus.highlight.value).toBeUndefined()
   tick(2000)
   expect(focus.highlight.value).toBe(2)
@@ -826,13 +826,32 @@ it('previews the moving contender and hands over at three seconds on the same cl
   expect(focus.number.value).toBe(6)
 })
 
-it('offers the visible leader only outside the top three and can switch while inspecting a frame', async () => {
+it('cycles through every active pilot at the same time, skipping ended tracks and wrapping around', async () => {
+  const { view, session, auto } = await startRace()
+  auto.value = false
+  session.sample!.tracks[1].splice(10)
+  view.seek(2200)
+  for (const pilot of [11, 16, 1]) {
+    expect(view.focus.canSwitch.value).toBe(true)
+    view.nextPilot()
+    expect(view.focus.number.value).toBe(pilot)
+    expect(view.focus.canWatchLeader.value).toBe(pilot !== 16)
+    expect(view.timeMs.value).toBe(2200)
+    expect(view.playing.value).toBe(false)
+  }
+  view.seek(view.duration.value)
+  expect(view.focus.canSwitch.value).toBe(false)
+  view.nextPilot()
+  expect(view.focus.number.value).toBe(1)
+})
+
+it('can watch the leader even within the top three while inspecting a frame', async () => {
   const { view, session } = await startRace()
   view.seek(2200)
   const { focus } = view
-  expect(focus.offer.value).toBe(true)
+  expect(focus.canWatchLeader.value).toBe(true)
   session.setVisible(3)
-  expect(focus.offer.value).toBe(false)
+  expect(focus.canWatchLeader.value).toBe(true)
   session.setVisible(4)
   view.watchLeader()
   expect(focus.number.value).toBe(16)
@@ -1003,7 +1022,7 @@ it('keeps the spectator controls out of Compare', async () => {
   await nextTick()
   for (let ms = 0; ms <= 3500; ms += 500) tick(ms)
   expect(view.focus.number.value).toBeUndefined()
-  expect(view.focus.offer.value).toBe(false)
+  expect(view.focus.canWatchLeader.value).toBe(false)
   expect(view.focus.highlight.value).toBeUndefined()
   expect(view.changingPilot.value).toBe(false)
   expect(view.timeMs.value).toBe(3500)
@@ -1027,9 +1046,10 @@ it('numbers a group without slots and highlights the original lead after a manua
 it('keeps Watch leader available when pinning is hidden', async () => {
   for (const reduced of [true, false]) for (const autoSwitch of [true, false]) {
     const html = await renderToString(h(GroupControls, {
-      pilot: 256, rank: 4, pinned: false, switched: false, offer: true, reduced, autoSwitch, lang: 'fr',
+      pilot: 256, rank: 4, pinned: false, switched: false, canWatchLeader: true, canSwitch: true, reduced, autoSwitch, lang: 'fr',
     }))
     expect(html).toContain('Suivre la tête')
+    expect(html).toContain('Suivre le pilote suivant')
     expect(html.includes('Épingler le pilote 256')).toBe(autoSwitch && !reduced)
   }
 })

@@ -30,7 +30,9 @@ describe('two independent cards', () => {
       expect(nonzero(negative)).toEqual([key])
       expect(valueOf(positive, key)).toBe(-valueOf(negative, key))
       expect(cardsOf(positive)).toEqual([id, null])
-      expect(place(cardRef(id, true))!.face.want).toBe(-place(id)!.face.want)
+      const front = place(id)!.face, back = place(cardRef(id, true))!.face
+      expect(back.want).toBe(-front.want)
+      for (const language of [0, 1]) expect(back.learn[language]).not.toBe(front.learn[language])
     }
   })
 
@@ -60,7 +62,7 @@ describe('the list', () => {
   it('has every text in both languages', () => {
     expect(new Set(all).size).toBe(all.length)
     expect(all.every(hasPicture)).toBe(true)
-    const texts = cards.flatMap(({ name, compact, after, flippedAfter, face: f }) => [name, compact, after, flippedAfter, f.short, f.say, f.pays, f.learn, f.cheat, f.you, f.trick?.what ?? name])
+    const texts = cards.flatMap(({ name, after, flippedAfter, reverse, flippedGoal, face: f }) => [name, after, flippedAfter, f.short, reverse, f.learn, flippedGoal, f.cheat, f.trick?.what ?? name])
     for (const [en, fr] of [...texts, ...Object.values(sliders).flatMap(({ per, minus }) => [per, minus ?? per])]) {
       expect(en && fr).toBeTruthy()
       // French never breaks a line before these.

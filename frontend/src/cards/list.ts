@@ -71,11 +71,8 @@ export interface Face {
   /** One signed multiplier. All other terms stay at zero. */
   moves: Partial<Record<Reward, number>>
   short: Text
-  say: Text
-  pays: Text
   learn: Text
   cheat: Text
-  you: Text
   /** What shows after a training whether she does what the card asks for, and which way that goes. */
   measure: Measure
   want: 1 | -1
@@ -92,13 +89,36 @@ export interface Card {
   /** What Pip does when she gets it. */
   react: 'cheer' | 'admire' | 'boop' | 'twirl' | 'wave' | 'stretch'
   name: Text
-  compact: Text
   /** Pip after a training that did what the card asks for. */
   after: Text
   flippedAfter: Text
   face: Face
   reverse: Text
+  flippedGoal: Text
 }
+
+// The behaviour to practise on each face, independent of how the points are calculated.
+const goals = {
+  far: [['Fly further towards the flag', 'Aller plus loin vers le drapeau'], ['Stay close to the start', 'Rester près du départ']],
+  finished: [['Reach the flag', 'Atteindre le drapeau'], ['Avoid the finish line', 'Éviter la ligne d’arrivée']],
+  time: [['Keep flights short', 'Faire des vols courts'], ['Stay in the air longer', 'Rester en vol plus longtemps']],
+  speed: [['Fly faster on average', 'Voler plus vite en moyenne'], ['Fly more slowly', 'Voler plus lentement']],
+  launch: [['Reach gate one sooner', 'Passer la porte 1 plus tôt'], ['Reach gate one later', 'Passer la porte 1 plus tard']],
+  still: [['Keep moving', 'Rester en mouvement'], ['Hover in place', 'Faire du sur-place']],
+  detour: [['Take a direct route', 'Aller au plus court'], ['Take detours', 'Faire des détours']],
+  lost: [['Take less damage', 'Subir moins de dégâts'], ['Take more damage', 'Subir plus de dégâts']],
+  destroyed: [['Keep at least one HP', 'Garder au moins un PV'], ['Lose the last HP', 'Perdre le dernier PV']],
+  near: [['Stay clear of walls', 'Rester loin des parois'], ['Fly close to walls', 'Longer les parois']],
+  impact: [['Soften the hardest hit', 'Amortir le pire choc'], ['Hit a wall harder', 'Cogner plus fort']],
+  clean: [['Clear sections unharmed', 'Finir les sections sans dégâts'], ['Take a hit in each section', 'Subir un choc par section']],
+  gates: [['Pass each gate in order', 'Passer les portes dans l’ordre'], ['Pass fewer gates', 'Passer moins de portes']],
+  middle: [['Aim for the centre of each gate', 'Viser le centre des portes'], ['Avoid the centre of each gate', 'Éviter le centre des portes']],
+  fast: [['Fly fast through gates', 'Foncer à travers les portes'], ['Slow down at gates', 'Ralentir aux portes']],
+  jumpy: [['Keep thrust steady', 'Garder une poussée stable'], ['Vary thrust often', 'Varier souvent la poussée']],
+  glide: [['Glide fast on low thrust', 'Planer vite à faible poussée'], ['Slow down when gliding', 'Ralentir en planant']],
+  turn: [['Make gentle turns', 'Tourner en douceur'], ['Make sharp turns', 'Tourner brusquement']],
+  bobs: [['Bounce up and down', 'Faire de petits bonds'], ['Avoid bouncing', 'Éviter les petits bonds']],
+} as const satisfies Record<Exclude<Measure, 'jets'>, readonly [Text, Text]>
 
 // What Pip can say after a clear change in the requested direction, front and reverse.
 const reports = {
@@ -128,11 +148,12 @@ const reports = {
 function card(id: string, key: Reward, amount: number, measure: keyof typeof reports, want: 1 | -1,
   name: Text, short: Text, reverse: Text, cheat: Text, react: Card['react'] = 'cheer'): Card {
   const group = key === 'dance' ? 'jets' : sliders[key].group
+  const [learn, flippedGoal] = goals[measure]
   return {
-    id, group, name, compact: name, react, reverse,
+    id, group, name, react, reverse, flippedGoal,
     after: reports[measure][0], flippedAfter: reports[measure][1],
     face: {
-      moves: { [key]: amount }, short, say: short, pays: short, learn: short, cheat, you: short, measure, want,
+      moves: { [key]: amount }, short, learn, cheat, measure, want,
       gate: key === 'centre' || undefined,
       trick: key === 'near' ? { signs: [['near', -1], ['lost', 1]], what: cheat } : undefined,
     },

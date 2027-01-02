@@ -287,8 +287,22 @@ export async function rewardCards(page, run, picture) {
     await press(root.locator(`[data-slot="${i}"] > button`).first())
   }
   assert.deepEqual(await slots(page), next)
-  await press(root.locator('[data-slot="1"] .face'))
+  const turn = root.locator('[data-slot="1"] .face')
+  const goal = turn.locator('.side[aria-hidden=false] small')
+  assert.equal(await goal.innerText(), fr ? 'Tourner en douceur' : 'Make gentle turns')
+  await turn.evaluate(el => {
+    el.addEventListener('transitionrun', event => {
+      if (event.propertyName === 'transform') el.dataset.turned = 'yes'
+    })
+  })
+  await press(turn)
   await press(root.getByTestId('flip'))
+  await settled(page)
+  assert.equal(await turn.getAttribute('data-turned'), fr ? null : 'yes')
+  assert.equal(await goal.innerText(), fr ? 'Tourner brusquement' : 'Make sharp turns')
+  const border = await turn.locator('.side[aria-hidden=false]').evaluate(el => getComputedStyle(el).borderTopColor)
+  const [red, green, blue] = border.match(/\d+/g).map(Number)
+  assert(red > green * 1.5 && red > blue * 1.5, 'The reversed card needs a red border')
   await root.getByRole('slider').press('ArrowLeft')
   next[1] = 'turn:flip:2'
   assert.deepEqual(await slots(page), next)

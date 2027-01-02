@@ -14,6 +14,7 @@ const props = defineProps<{ config: Config; lang: Lang; look?: Look; summary?: b
 const emit = defineEmits<{ open: [] }>()
 const t = computed(() => words[props.lang])
 const slots = computed(() => cardsOf(props.config).map(place))
+const first = computed(() => slots.value[0] ?? slots.value[1])
 const names = computed(() => placed(cardsOf(props.config)).map(one => cardName(one, props.lang)))
 </script>
 
@@ -21,15 +22,15 @@ const names = computed(() => placed(cardsOf(props.config)).map(one => cardName(o
   <div class="card-slots" :class="{ summary }">
     <button v-bind="$attrs" type="button" aria-haspopup="dialog" :aria-label="t.choose + '. ' + (names.join(', ') || t.normal)" @click="emit('open')">
       <template v-if="summary">
-        <span v-if="slots[0] || slots[1]" class="mini"><CardArt :of="(slots[0] || slots[1])!" :look /></span>
+        <span v-if="first" class="mini" :class="{ reversed: first.reversed }"><CardArt :of="first" :look /></span>
         <span class="copy">
           <small>{{ lang === 'fr' ? 'Cartes de score' : 'Scoring cards' }}</small>
-          <span v-for="one in placed(cardsOf(config))" :key="one.ref">{{ cardName(one, lang) }} · <b>{{ scoringHint(one, lang) }}</b></span>
+          <span v-for="one in placed(cardsOf(config))" :key="one.ref" :class="{ reversed: one.reversed }">{{ cardName(one, lang) }} · <b>{{ scoringHint(one, lang) }}</b></span>
           <span v-if="!names.length">{{ t.none }}</span>
         </span>
       </template>
       <template v-else v-for="(one, i) in slots" :key="i">
-        <span v-if="one" class="mini" :style="{ '--tone': groups[one.card.group].color }"><CardArt :of="one" :look /></span>
+        <span v-if="one" class="mini" :class="{ reversed: one.reversed }" :style="{ '--tone': groups[one.card.group].color }"><CardArt :of="one" :look /></span>
         <span v-else class="mini none"><svg aria-hidden="true"><use href="#card-paw" /></svg></span>
       </template>
       <Icon name="next" />
@@ -56,6 +57,8 @@ p { margin: .4rem 0 0; color: var(--muted); font-size: .84rem; line-height: 1.4;
 @media (forced-colors: active) { .none svg { fill: CanvasText; opacity: 1; } }
 .summary button { grid-template-columns: auto 1fr auto; text-align: left; gap: .65rem; padding: .4rem .7rem .4rem .4rem; border-color: #43648e; }
 .summary .mini { width: 4.25rem; align-self: center; border: 0; min-height: 0; }
+.mini.reversed { border: 2px solid #ff6575; }
+.copy .reversed b { color: #ff9aa6; }
 .copy { display: grid; align-content: center; color: white; font-size: .94rem; font-weight: 800; line-height: 1.32; overflow-wrap: anywhere; }
 .copy small { color: var(--muted); font-size: .82rem; }
 .copy b { color: var(--plus); }

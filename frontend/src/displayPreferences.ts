@@ -36,7 +36,7 @@ export function useDisplayPreferences(browserLang: Lang, systemReduced: boolean)
     large: chosen.large ?? false,
     use2d: chosen.use2d ?? false,
     health: chosen.health ?? true,
-    autoSwitch: chosen.autoSwitch ?? true,
+    autoSwitch: chosen.autoSwitch ?? false,
     reduced: systemReduced || chosen.reduced === true,
   })
 

@@ -64,7 +64,7 @@ import AccountInvite from './shell/AccountInvite.vue'
 import { useGuestView } from './shell/guestView'
 import { saveLabel } from './shell/saveLabel'
 
-const props = withDefaults(defineProps<Preferences & { use2d?: boolean; health?: boolean; autoSwitch?: boolean; displayOpen?: boolean }>(), { health: true, autoSwitch: true })
+const props = withDefaults(defineProps<Preferences & { use2d?: boolean; health?: boolean; autoSwitch?: boolean; displayOpen?: boolean }>(), { health: true, autoSwitch: false })
 const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
 const session = useSession()
 const { config, visible } = storeToRefs(session)
@@ -123,9 +123,9 @@ onDeactivated(() => {
 const more = useMoreBelow()
 const {
   comparing, comparison, sample, pending, latest, timeMs, secondaryTimeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
-  replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera, timeline, endingAge, focus, watchLeader, changingPilot,
+  replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera, timeline, endingAge, focus, watchLeader, nextPilot, changingPilot,
 } = usePlayback(session, visible, toRef(props, 'reduced'), onScreen, compact.value, toRef(props, 'autoSwitch'))
-const { focused: groupFlight, number: pilot, pinned, transition, highlight, rank, switched, offer } = focus
+const { focused: groupFlight, number: pilot, pinned, transition, highlight, rank, switched, canWatchLeader, canSwitch } = focus
 const timelinePlaying = computed(() => playing.value || (changingPilot.value && !held.value))
 const showStage = computed(() => !!comparison.value || (visible.value > 0 && (!!sample.value || session.active || !session.plan)))
 const canChooseBody = computed(() => session.available && !session.bodyLocked && !comparison.value && !sample.value)
@@ -438,8 +438,8 @@ const t = computed(() => props.lang === 'fr' ? {
             <span v-if="comparison" class="scene-label">{{ t.test }}</span>
             <span v-else-if="sample" class="scene-label">{{ t.sample }} · {{ t.generation }} {{ sample.generation }}</span>
           </FlightPortrait>
-          <GroupControls v-if="pilot && !comparison" :pilot :lang :rank :switched :offer :reduced
-            v-model:pinned="pinned" :auto-switch @watch-leader="watchLeader" />
+          <GroupControls v-if="pilot && !comparison" :pilot :lang :rank :switched :can-watch-leader :can-switch :reduced
+            v-model:pinned="pinned" :auto-switch @watch-leader="watchLeader" @next-pilot="nextPilot" />
           <div v-if="comparison" class="example">{{ lang === 'fr' ? 'Exemple hors test' : 'Example outside the test' }}</div>
         </div>
         <div v-else-if="!lead" class="scene-label preview"><Icon name="cave" />{{ t.preview }}</div>

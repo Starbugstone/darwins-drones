@@ -3,7 +3,7 @@ import type { Config, Lang } from '../types'
 import type { ActName } from '../workshop/performance'
 import { cards, inLang, type Card } from './list'
 import { balanceOf, cardName, cardRef, cardsOf, noCards, place, pullOf, type Slots } from './plan'
-import { words } from './words'
+import { cardGoal, words } from './words'
 import { courseHint } from './level'
 
 /** Where the focus goes after a step. */
@@ -62,8 +62,9 @@ export function useTable({ config, lang, deal, focus, say, react, landed }: Hand
   }
   function truth(ref: string, next: Slots) {
     const { card, face } = place(ref)!, pull = pullOf(ref, next), l = lang(), w = t.value
+    const goal = cardGoal(face, config().style, l)
     return {
-      doubt: !!pull, said: pull ? w.two : inLang(face.say, l), does: (face.gate && config().style === 'starter' ? w.gatesOnly : inLang(face.short, l)) + '.',
+      doubt: !!pull, said: pull ? w.two : goal, does: goal + '.',
       pulls: pull && w.pull(inLang(card.name, l), inLang(pull.other.card.name, l)) + ' ' + inLang(pull.why, l),
     }
   }

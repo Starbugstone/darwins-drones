@@ -25,7 +25,7 @@ it('lays a card with two taps, in either order, and takes it out with one', () =
   expect(page.now()).toEqual([null, null])
   page.tapSlot(1, false)
   expect(page.now()).toEqual([null, 'aim'])
-  expect(page.said).toEqual(['Reward centred crossings'])
+  expect(page.said).toEqual(['Aim for the centre of each gate'])
   expect(page.react).toHaveBeenLastCalledWith('admire')
   expect(page.landed).toHaveBeenLastCalledWith(1)
   // An empty slot first, then its card.
@@ -40,6 +40,16 @@ it('lays a card with two taps, in either order, and takes it out with one', () =
   expect(page.said.at(-1)).toBe('Okay, without “Bullseye”.')
   page.takeOut(0)
   expect(page.said.at(-1)).toBe(t.empty)
+})
+
+it('explains the new goal on each flip and restores the original goal on flipping back', () => {
+  const page = table(['turn:2', 'far'])
+  for (const [ref, goal] of [['turn:flip:2', 'Make sharp turns'], ['turn:2', 'Make gentle turns']]) {
+    page.flip(0)
+    expect(page.now()).toEqual([ref, 'far'])
+    expect(page.said.at(-1)).toBe(goal)
+    expect(page.news.value).toContain(goal)
+  }
 })
 
 it('lays the same card with a second tap while a slot is free', () => {

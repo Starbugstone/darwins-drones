@@ -90,7 +90,9 @@ Watch one flight. If Pip flies straight into rock, you might care more about the
 
 **Explorer** starts in the first slot. It rewards getting further, even if Pip crashes. In **Open chamber**, **Armour** can discourage damage. **Finish Line** only helps distinguish pilots once someone reaches the flag. You choose when to swap. Each new level starts from the pilots you kept, even if you change the cave.
 
-Drag a card to a slot or tap the two in either order. With the keyboard, press Enter to pick up a card, choose a slot with the arrows and press Enter again. Use **?** for its trade-offs and exact points. Select a placed card to flip its effect. **Balance** can halve one card or reduce it to one third. Clearing both slots pauses your choice until you pick a card.
+Drag a card to a slot or tap the two in either order. With the keyboard, press Enter to pick up a card, choose a slot with the arrows and press Enter again. Use **?** for its trade-offs and exact points. Read the goal under each name to see what Pip will practise.
+
+Select a placed card and choose **Flip card**. The card turns over, its border turns red and the new goal appears. For example, **Steady Flight** changes from “Make gentle turns” to “Make sharp turns”. Choose **Flip back** to restore the original goal. **Balance** can halve one card or reduce it to one third. Clearing both slots pauses your choice until you pick a card.
 
 Advanced reward settings are disabled. An older manually trained bot keeps its pilots and starts its next plan with Explorer. It stays in the Advanced division. New card-trained bots are Normal. The monthly challenge is closed.
 
