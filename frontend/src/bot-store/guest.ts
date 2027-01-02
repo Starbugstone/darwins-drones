@@ -33,10 +33,10 @@ type Marker =
   | { state: 'occupied'; id: string }
 
 // Every save starts with "PIPS" and its format. Format 3 came with Pip's four jets, format 4 with her
-// memory of 32 cells, format 5 with her first brain in later levels. The engine reads only the newest
+// memory of 32 cells, format 5 with her first brain in later levels, and format 6 with signed axes. The engine reads only the newest
 // format, so an older bot can't fly in this game. Read the bytes themselves:
 // earlier games drop any field they don't know from a bot's details.
-export const oldestThatFlies = 5
+export const oldestThatFlies = 6
 function retired(bytes: unknown) {
   return bytes instanceof Uint8Array && bytes.length > 4 &&
     String.fromCharCode(...bytes.subarray(0, 4)) === 'PIPS' && bytes[4]! < oldestThatFlies

@@ -1,7 +1,7 @@
 //! Pip's motion in illustration units per game tick. The scales used to
 //! display velocity to the pilot are independent of these game rules.
 
-use super::{Cave, Jets, Pip, RADIUS};
+use super::{Axes, Cave, Jets, Pip, RADIUS};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -58,23 +58,25 @@ const FRICTION: f32 = 0.35;
 // can't cross a facet. The spare hundredth is far more than rounding needs.
 const _: () = assert!(TOP_SPEED * 1.01 < RADIUS);
 
-/// The power that the network's four choices ask of the jets. A jet stays off
-/// until its choice passes one half and reaches full power at one. A new brain
-/// answers near one half everywhere, so without this gap all four jets would
-/// burn against each other all the time.
-pub(super) fn powers(choices: Jets) -> Jets {
-    choices.map(|choice: f32| (2.0 * choice - 1.0).max(0.0))
+/// Ignore the middle 5% of each half-axis, keeping full power at both ends.
+pub(super) fn thrust(choices: Axes) -> Axes {
+    const NEUTRAL: f32 = 0.05;
+    choices.map(|v| ((v.abs() - NEUTRAL).max(0.0) / (1.0 - NEUTRAL)).copysign(v))
 }
 
-/// How hard a wall strikes Pip: midway, as a geometric mean, between her speed
-/// into it and her whole speed. Straight on, that is simply her speed. At an
-/// angle, flying faster hurts more, and brushing along a wall stays harmless.
+fn jets([x, y]: Axes) -> Jets {
+    // An idle jet is always +0, including in the JSON replay and binary race recording.
+    let power = |value: f32| if value > 0.0 { value } else { 0.0 };
+    [power(y), power(-y), power(-x), power(x)]
+}
+
+/// Wall impacts use the geometric mean of inward and total speed. A glancing touch does less damage.
 fn blow(into: f32, slide: f32) -> f32 {
     (into * (into * into + slide * slide).sqrt()).sqrt()
 }
 
 impl Pip {
-    pub(super) fn step(&mut self, cave: &Cave, choices: Jets) {
+    pub(super) fn step(&mut self, cave: &Cave, choices: Axes) {
         self.drift(choices);
         let scrolling = cave.scroll.is_some();
         let left = RADIUS - self.x;
@@ -100,14 +102,16 @@ impl Pip {
         }
     }
 
-    pub(super) fn drift(&mut self, choices: Jets) {
-        for (jet, power) in self.jets.iter_mut().zip(powers(choices)) {
-            *jet += (power - *jet) * self.handling.response;
-        }
+    pub(super) fn drift(&mut self, choices: Axes) {
+        // Smooth signed thrust before splitting it. A reversal cannot leave
+        // the old jet burning while the other one builds up.
         let [up, down, left, right] = self.jets;
-        // Every push stays screen-relative. Equal opposite jets cancel exactly.
-        self.dx += self.handling.push * (right - left);
-        self.dy += self.handling.push * (up - down);
+        let [x, y] = thrust(choices);
+        let ease = |old: f32, target: f32| old + (target - old) * self.handling.response;
+        let applied = [ease(right - left, x), ease(up - down, y)];
+        self.jets = jets(applied);
+        self.dx += self.handling.push * applied[0];
+        self.dy += self.handling.push * applied[1];
         let speed = (self.dx * self.dx + self.dy * self.dy).sqrt();
         if speed > TOP_SPEED {
             self.dx *= TOP_SPEED / speed;
@@ -116,7 +120,7 @@ impl Pip {
         self.x += self.dx;
         self.y += self.dy;
         // Clockwise is negative, so a push to the right leans her that way.
-        self.a += (LEAN * (left - right) - self.a) * LEAN_RESPONSE;
+        self.a += (-LEAN * applied[0] - self.a) * LEAN_RESPONSE;
     }
 
     /// Take the HP for one blow and return its price. A corner strikes twice in

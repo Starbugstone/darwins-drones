@@ -70,7 +70,7 @@ function draw(track: Track, ms: number, { role = 'latest' as JetRole, moving = t
 }
 
 it('reads the applied power of both formats, blended only between close samples', () => {
-  const powers = [[0, 0, 0, 0], [100, 40, 0, 20], [50, 40, 0, 20]]
+  const powers = [[0, 0, 0, 0], [100, 0, 0, 20], [0, 100, 20, 0]]
   const out = [9, 9, 9, 9]
   for (const track of [group(powers), frames(powers)]) {
     expect(hasJets(track)).toBe(true)
@@ -79,10 +79,11 @@ it('reads the applied power of both formats, blended only between close samples'
       return [on, ...out.map(n => +n.toFixed(6))]
     }
     expect(at(0)).toEqual([false, 0, 0, 0, 0])
-    expect(at(50)).toEqual([true, .5, .2, 0, .1])
+    expect(at(50)).toEqual([true, .5, 0, 0, .1])
     expect(at(50, false)).toEqual([false, 0, 0, 0, 0])
-    expect(at(100)).toEqual([true, 1, .4, 0, .2])
-    expect(at(150)).toEqual([true, .75, .4, 0, .2])
+    expect(at(100)).toEqual([true, 1, 0, 0, .2])
+    expect(at(150)).toEqual([false, 0, 0, 0, 0])
+    expect(at(175)).toEqual([true, 0, .5, .1, 0])
     for (const ms of [-1, 200, 5000]) expect(at(ms)).toEqual([false, 0, 0, 0, 0])
   }
   const sparse = group(powers).map(([t, ...rest]) => [t! * 3, ...rest])
@@ -188,7 +189,7 @@ it('draws nothing at zero, before the flight and from its last sample', () => {
   for (const make of [group, frames]) {
     for (const moving of [true, false]) {
       expect(draw(make(steady([0, 0, 0, 0])), 500, { moving })).toHaveLength(0)
-      const full = make(steady([100, 100, 100, 100]))
+      const full = make(steady([100, 0, 100, 0]))
       expect(draw(full, 1099, { moving }).length).toBeGreaterThan(0)
       for (const ms of [-1, 1100, 1101, 9000]) expect(draw(full, ms, { moving })).toHaveLength(0)
     }
@@ -218,22 +219,22 @@ it('repeats every moment exactly, in any order', () => {
 })
 
 it('keeps a steady flame without motion, and level nozzles however she leans', () => {
-  const track = group(steady([20, 50, 0, 100])).map(p => [p[0]!, 40, ...p.slice(2)])
+  const track = group(steady([0, 50, 0, 100])).map(p => [p[0]!, 40, ...p.slice(2)])
   const still = draw(track, 300, { moving: false })
   expect(still.filter(p => p.kind === 'wisp')).toHaveLength(0)
-  expect(still.cones).toHaveLength(3)
+  expect(still.cones).toHaveLength(2)
   for (const ms of [301, 350, 399, 420, 666]) expect([...draw(track, ms, { moving: false })]).toEqual([...still])
   const upright = track.map(p => [...p.slice(0, 3), 0, ...p.slice(4)])
   expect([...draw(upright, 500)]).toEqual([...draw(track, 500)])
 })
 
 it('gives the dashed pilot its own shape and the others one plain puff for each jet', () => {
-  const track = group(steady([60, 60, 60, 60]))
+  const track = group(steady([60, 0, 60, 0]))
   const rows = (role: JetRole) => new Set(draw(track, 510, { role }).map(p => p.row))
   expect([rows('latest'), rows('early'), rows('other')]).toEqual([new Set([0]), new Set([1]), new Set([2])])
   const other = draw(track, 510, { role: 'other', opacity: .5 })
-  expect(other).toHaveLength(4)
-  expect(other.cones).toHaveLength(4)
+  expect(other).toHaveLength(2)
+  expect(other.cones).toHaveLength(2)
   for (const p of other) expect(p.alpha).toBeLessThan(.5)
 })
 
@@ -250,7 +251,7 @@ it('bounds the work of a full group and paints its one sheet of pictures once', 
   vi.stubGlobal('document', { createElement: create })
   const pictures: Picture[] = [], ctx = context(pictures)
   const effects = jetEffects(), pose = emptyPose()
-  const tracks = Array.from({ length: 64 }, () => group(steady([100, 100, 100, 100])))
+  const tracks = Array.from({ length: 64 }, () => group(steady([100, 0, 100, 0])))
   for (const ms of [500, 520, 480]) {
     pictures.length = 0
     effects.begin(ctx, view, radius, cave, ms, true)

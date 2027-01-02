@@ -99,13 +99,13 @@ function expression(event: SignedEvent | undefined, age: number, test: boolean):
 const jets = [0, 0, 0, 0]
 
 // The hum follows the power of all four jets together. The square root keeps
-// one jet audible without making all four at once any louder than full.
+// one jet audible without making two at once any louder than full.
 // Recordings from before the jets keep their sound: the two boosters in a
 // comparison, and travel speed in a group, which recorded no power at all.
 function engineLevel(track: Track, index: number, ms: number) {
   if (hasJets(track)) {
     readJets(jets, track, ms, true)
-    return Math.sqrt((jets[0]! + jets[1]! + jets[2]! + jets[3]!) / 4)
+    return Math.sqrt((jets[0]! + jets[1]! + jets[2]! + jets[3]!) / 2)
   }
   const point = track[index]!
   if (!Array.isArray(point)) {

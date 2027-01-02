@@ -43,7 +43,7 @@ impl Autopilot {
         speed
     }
 
-    fn choices(&mut self, pip: &Pip) -> Jets {
+    fn choices(&mut self, pip: &Pip) -> Axes {
         let (along, done, len) = loop {
             let (along, len) = towards(self.way[self.leg - 1], self.way[self.leg]);
             let [x, y] = self.way[self.leg - 1];
@@ -60,8 +60,7 @@ impl Autopilot {
             20.0 * (along[axis] * speed - 0.04 * off - now)
         };
         let (right, up) = (push(0, pip.dx, pip.x), push(1, pip.dy, pip.y));
-        // A jet starts past one half and reaches full power at one.
-        [up, -up, -right, right].map(|power| 0.5 + 0.5 * power.clamp(0.0, 1.0))
+        [right, up].map(|v| v.signum() * (0.05 + 0.95 * v.abs().min(1.0)))
     }
 }
 
@@ -73,7 +72,7 @@ fn guided(level: &Level) -> (Trial, f32) {
     let mut trial = Trial::default();
     let mut leg = Leg::at(level, 0);
     let mut watch = Watch::default();
-    let mut choices = Jets::default();
+    let mut choices = Axes::default();
     let mut tick = 0;
     while tick < level.time_ticks && !trial.finished && pip.hp > 0 {
         if tick % DECISION_TICKS == 0 {

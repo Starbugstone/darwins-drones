@@ -282,20 +282,20 @@ it('keeps the original impact clock when the next tick finishes in the same pain
 })
 
 it('drives the engine sound with the power of all four jets, in groups and comparisons', () => {
-  const powers = [[0, 0, 0, 0], [100, 0, 0, 0], [0, 0, 0, 100], [50, 50, 50, 50], [100, 100, 100, 100], [100, 100, 100, 100]]
+  const powers = [[0, 0, 0, 0], [100, 0, 0, 0], [0, 0, 0, 100], [50, 0, 50, 0], [100, 0, 0, 100], [100, 0, 0, 100]]
   // A pilot who never moves, so travel speed can't be what is heard.
   const points = powers.map((jets, i) => [i * 100, 40, 9, 0, 100, ...jets])
   const run = comparison()
   run.tape.frames = powers.map((jets, i): Frame => ({ t: i * 100, x: 40, y: 9, a: 0, hp: 74, memory: [], rays: [],
-    choices: [1, 1, 1, 1], jets: jets.map(n => n / 100) as Jets }))
+    choices: [1, 1], jets: jets.map(n => n / 100) as Jets }))
   for (const { at } of [flightTimeline({ ...group, tracks: [points], leadEvents: [] })!, flightTimeline(undefined, run)!]) {
     const levels = [0, 100, 200, 300, 400].map(ms => at(ms, true).thrust)
     expect(levels[0]).toBe(0)
-    expect(levels[1]).toBeCloseTo(.5)
+    expect(levels[1]).toBeCloseTo(Math.SQRT1_2)
     expect(levels[2]).toBe(levels[1])
     expect(levels[3]).toBeCloseTo(Math.SQRT1_2)
     expect(levels[4]).toBe(1)
-    expect(at(50, true).thrust).toBeCloseTo(Math.sqrt(.125))
+    expect(at(50, true).thrust).toBeCloseTo(Math.sqrt(.25))
     expect(at(500, true).thrust).toBe(0)
   }
 })

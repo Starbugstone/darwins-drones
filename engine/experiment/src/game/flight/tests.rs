@@ -18,7 +18,7 @@ fn level(kinds: &[Kind]) -> Level {
     Level::preview(&specs, 42, 0x5000_002a).unwrap()
 }
 
-const OFF: Jets = [0.0; 4];
+const OFF: Axes = [0.0; 2];
 
 /// What the shared rule leaves of Pip after a wall with this normal stops her.
 fn hp_after(dx: f32, dy: f32, normal: [f32; 2]) -> u8 {

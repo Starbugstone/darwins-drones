@@ -153,7 +153,7 @@ training. The targets have no effect on the jets, checkpoint count, memories,
 exam, comparison flights or official scoring. A group replay uses the original
 generation for the progress events.
 
-The PIPS v5 header records `rules.cavern` as 1 for false and 2 for true.
+The PIPS v6 header records `rules.cavern` as 1 for false and 2 for true.
 Omission keeps the original readings and horizontal progress for historical
 saves. Both versions use the same weights, memory, input order and seed
 schedule. Install this reader in the rollback build before enabling the
@@ -168,7 +168,7 @@ the program that makes the cave don't exist yet.
 
 | Call | Result |
 | --- | --- |
-| `Session::champion_brain(save)` | The weights of the first in rank, as 26,752 bytes of little-endian `f32`. Nothing else in the save has to leave the browser. |
+| `Session::champion_brain(save)` | The weights of the first in rank, as 26,456 bytes of little-endian `f32`. Nothing else in the save has to leave the browser. |
 | `Session::brain_kind()` | A name for the motion, the inputs and the network that a brain needs. A race takes brains of one kind only. |
 | `OfficialCave::read(file)` | A cave to fly any number of brains in, or an error. The message says what is wrong with the file, but never quotes a number from it. |
 | `cave.fly(brain)` | A [summary](#summary-of-an-official-flight) and a [recording](#recording-of-an-official-flight). The same brain in the same cave always gives the same. |
@@ -226,22 +226,22 @@ it stays on the server until then.
 The optional plan field `chassis` chooses a set of fixed rules. Omitting it
 selects Pip. The same choice drives training, tests, exams, inspection and
 local replays. Every body starts with 100 HP, uses the same four controls
-and 31 inputs, and has the same radius and speed limit.
+and 29 inputs, and has the same radius and speed limit.
 
 | Body | `chassis` | Motion | Push per jet | Response per tick | Hit multiplier |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Pip | `pip` | 7 | 0.0040 | 0.10 | 450 |
-| Miso | `scout` | 8 | 0.0032 | 0.11 | 360 |
-| Zip | `racer` | 8 | 0.0050 | 0.07 | 450 |
-| Luma | `acrobat` | 8 | 0.0038 | 0.18 | 540 |
+| Pip | `pip` | 9 | 0.0040 | 0.10 | 450 |
+| Miso | `scout` | 10 | 0.0032 | 0.11 | 360 |
+| Zip | `racer` | 10 | 0.0050 | 0.07 | 450 |
+| Luma | `acrobat` | 10 | 0.0038 | 0.18 | 540 |
 
-Use the [reference motion](#motion-v7) below for all four. Motion 8 takes
+Use the [reference motion](#motion-v9) below for all four. Motion 10 takes
 its push, response and damage coefficient from this table. At each tick a
 jet closes the given fraction of the gap to the requested power. The hit
 multiplier replaces 450 in the HP formula. Clothes and voice never enter a
 plan. The closed official runner continues to fly the reference body.
 
-## Motion v7
+## Motion v9
 
 Cave distances use illustration units with no defined SI scale.
 [Pip's motion](src/game/motion.rs) updates 120 times per game second.
@@ -262,12 +262,7 @@ keeps drifting until a jet or a wall stops her. The four jets are equally
 strong, and a jet at a given power gives the same push at any speed. Stopping
 takes an opposite push as long as the first.
 
-`powers` turns each choice into the power the jet is asked for. Every jet rests
-until its choice passes one half, then grows to full power at one:
-`max(0, 2 × choice - 1)`.
-The [tuning record](../../docs/training/evolution.md#how-the-four-jets-were-tuned)
-gives the reasons and measurements. Opposite side jets at equal power cancel
-exactly.
+`thrust` converts each signed choice to a request. From −0.05 to +0.05 the request is zero. Beyond that band, power grows linearly to full at either end. Every tick the body smooths the signed request, then splits it between the opposing jets. Positive thrust pushes right or up. Reversals never light both jets on one axis.
 
 The speed limit is only a safety net. A compile-time check proves that no tick
 can carry her centre through a wall, whatever the jets do. A change to these
@@ -313,8 +308,8 @@ its blow is harder than the first.
 
 Each pilot starts every [trial](src/game.rs) with 100 HP, zero previous
 choices, and zeroed [GRU memory](../neural/README.md). Every four ticks
-the pilot reads [31 inputs](../../docs/training/neural-network.md#game-inputs-and-outputs-version-3)
-and chooses for all four jets. Inputs 24 and 25 give the offset to the active
+the pilot reads [29 inputs](../../docs/training/neural-network.md#game-inputs-and-outputs-version-4)
+and chooses signed thrust for both axes. Inputs 24 and 25 give the offset to the active
 opening's centre.
 
 Pip's centre must cross every checkpoint in order, then the finish, moving
@@ -377,7 +372,7 @@ Seven additional multipliers measure a fraction from zero to one. Each is worth 
 | `clean` | Sections completed without damage divided by all sections |
 | `fast` | Sum of normalised speeds at passed checkpoints divided by all checkpoints |
 
-The optional `technique` array carries these multipliers as seven exact bit patterns in this order. A nonzero value requires v8. The original arrays and the PIPS v5 container stay intact.
+The optional `technique` array carries these multipliers as seven exact bit patterns in this order. A nonzero value requires v8. The original arrays and the PIPS v6 container stay intact.
 
 ### Extra rewards, v7
 
@@ -563,11 +558,7 @@ caves. `latest` always uses the current winner, even after a regression.
 Each run reports `finished`, `checkpoint`, `progress`, `hp`, `ms`, and `tape`.
 The game records `tape.frames` every eighth tick and on the final tick.
 Times are in milliseconds. Each frame adds 32 `memory` values, 22 ray
-endpoints in `rays`, `choices` and `jets` to the pose. Both hold four values
-from 0 to 1 in the order up, down, left, right, and start at zero. `choices`
-are the network's raw answers before that frame, as inputs 26 to 29 read them
-back. `jets` are the powers applied at that moment. Live tracks contain only
-poses and powers.
+endpoints in `rays`, `choices` and `jets` to the pose. The two `choices` are the horizontal and vertical answers from −1 to +1. Inputs 26 and 27 read them back. The four `jets` are applied powers from 0 to 1 in up, down, left, right order. All start at zero. Live tracks contain only poses and powers.
 
 Each tape and live sample carries one course with `length`, `height`, `gate`,
 `finish`, `roof`, `floor`, and any `hazards`. Only `starter` omits `gateWindow`
@@ -600,11 +591,11 @@ If you expand a saved population from 16 to 1,024 pilots, the game cycles
 through the 16 saved ranks to fill 51 unchanged slots. The 35 repeats limit
 variety in the first generation of the new plan.
 
-Both loaders check the whole [PIPS v5 container](src/checkpoint.rs).
-Motion 7 saves omit `chassis`, keeping Pip's bytes intact. Motion 8 requires
+Both loaders check the whole [PIPS v6 container](src/checkpoint.rs).
+Motion 9 saves omit `chassis`, keeping Pip's bytes intact. Motion 10 requires
 a known [flight body](#flight-bodies) other than Pip. Older games reject
 these rules. Resume keeps the original body. `continue_on` rejects a plan
-whose body differs from the saved one, even when both use motion 8.
+whose body differs from the saved one, even when both use motion 10.
 Omitting `chassis` still means Pip. A different body needs a new population.
 A plan with [new measurements](#extra-rewards-v8) writes rewards 8. Otherwise a plan with [extra rewards](#extra-rewards-v7) or a
 `time` multiplier above 3 writes rewards 7, every other plan rewards 6. The
@@ -615,16 +606,16 @@ generator: 3 for a single room without `route`, 4 for a scrolling cave with a
 valid `route`. Resume keeps the saved rules. A continuation can use the same
 parents in a new single room or switch to a scrolling plan.
 
-Both loaders require `dd-experiment@0.1.0`, version 3 of the input order,
-version 3 of the network layout, and version 1 of the seed schedule and
-evolution. The layout has dimensions `[31, 24, 32, 12, 4]` and 6,688
+Both loaders require `dd-experiment@0.1.0`, version 4 of the input order,
+version 4 of the network layout, and version 1 of the seed schedule and
+evolution. The layout has dimensions `[29, 24, 32, 12, 2]` and 6,614
 parameters.
 
 Saves from before the four jets use container 1 or 2. Bots with 16 memory
 values use container 3. Container 4 has no copy of the bot's first champion,
-and its bots learned to fly with gravity.
+and its bots learned to fly with gravity. Container 5 has four outputs.
 Both loaders and the champion inspection stop at that number, for example with
-`unsupported Pip checkpoint version 4, expected 5`.
+`unsupported Pip checkpoint version 4, expected 6`.
 An older game refuses a container 5 save in the same way. A container 5 save
 with any other rule number fails with `incompatible Pip checkpoint rules`.
 The rule numbers count before the course is read, so a save with a course
@@ -634,7 +625,7 @@ Invalid headers, lengths, checksums, or pilot values also cause errors.
 Keep rejected bytes for a compatible build or restore a known good save.
 
 The JSON header allows 2,048 bytes. Framing and checksum add 11 bytes.
-Each pilot record uses 26,756 bytes of little-endian `f32` values for
+Each pilot record uses 26,460 bytes of little-endian `f32` values for
 mutation strength and weights. Saves include the ranks and older champions.
 A fresh plan rebuilds its initial pilots from the seed. A continuation also
 stores its initial group while validation remains, then only the prior
@@ -643,7 +634,7 @@ continued ten-generation plan it takes 13.7 MB with 256 pilots, or 54.8 MB
 with 1,024. With one group, the same populations take 6.9 MB and 27.4 MB.
 
 A continued save can end with the bot's very first champion, the winner of
-generation 1 in its first level. This end takes 26,764 bytes: a 4-byte mark,
+generation 1 in its first level. This end takes 26,468 bytes: a 4-byte mark,
 one pilot record and a checksum that also covers the save before it. The save
 before it is complete, so a full browser can cut the end off and still store
 the training. `continue_on` carries the copy to every later level. A bot that
@@ -720,8 +711,8 @@ If nobody finishes, report progress and failure locations and leave finish time 
 This section describes the recorded studies, which also belong to the two
 boosters. To repeat them, check out the revisions in the
 [results](../../docs/training/results.md) first. The same commands in this
-version fly without gravity, with 32 memory values, 6,688 weights, motion 7 and
-rewards 6. Feedforward then writes protocol 5 and attribution writes `"5.0"`.
+version fly without gravity, with 32 memory values, 6,614 weights, motion 9 and
+rewards 6. Feedforward then writes protocol 6 and attribution writes `"6.0"`.
 Never compare those logs with the recorded ones.
 
 Run each command separately from `engine/experiment/` with cached dependencies.

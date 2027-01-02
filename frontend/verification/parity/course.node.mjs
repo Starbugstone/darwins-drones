@@ -45,8 +45,8 @@ test('each style requires its own grid and only starter omits both windows', () 
 
 function generation(route) {
   const frame = { t: 0, x: 5, y: 5.25, a: 0, hp: 100, memory: Array(32).fill(0),
-    rays: Array(22).fill([5, 5.25]), choices: [0, 0, 0, 0], jets: [0, 0, 0, 0] }
-  const frames = [frame, { ...frame, t: 8, hp: 0, choices: [1, 0.25, 0, 0.5], jets: [0.1, 0.025, 0, 0.05] }]
+    rays: Array(22).fill([5, 5.25]), choices: [0, 0], jets: [0, 0, 0, 0] }
+  const frames = [frame, { ...frame, t: 8, hp: 0, choices: [1, -0.25], jets: [0.1, 0, 0, 0.05] }]
   const room = route ? { ...outline(4, 64, 128), screenWidth: 64, timeLimitMs: 2 * screenMs, finish: 123,
     checkpoints: [{ x: 64, window: bands.gateWindow }] } : outline(8)
   const tape = { ...room, ...bands, frames }
@@ -98,7 +98,7 @@ test('one-room samples keep the first slots, arrive with their last track and om
   const config = { style: 'chamber', population: 16, generations: 1 }
   const first = { generation: 0, population: 16, evaluated: 8, done: false }
   const last = { generation: 1, population: 16, evaluated: 0, done: true, comparison: {} }
-  const tracks = Array.from({ length: 16 }, (_, i) => [[0, 8, 5.25, 0, 100, 0, 0, 0, 0], [8, 8, 5.25, i / 100, 0, 10, 3, 0, 5]])
+  const tracks = Array.from({ length: 16 }, (_, i) => [[0, 8, 5.25, 0, 100, 0, 0, 0, 0], [8, 8, 5.25, i / 100, 0, 10, 0, 0, 5]])
   const all = { ...outline(8), ...bands, generation: 1, tracks }
   const sample = { ...all, tracks: tracks.slice(0, 2) }
   const reference = { samples: [all], results: [last] }
@@ -208,11 +208,11 @@ test('early and latest choices and jets start at zero and stay within the game r
   for (const side of ['early', 'latest']) for (const key of ['choices', 'jets']) {
     const [first, last] = comparison[side].tape.frames
     const valid = last[key]
-    first[key] = [0, 0.1, 0, 0]
+    first[key][1] = 0.1
     assert.throws(check, new RegExp(`${side} initial ${key}`))
-    first[key] = [0, 0, 0, 0]
-    for (const four of [undefined, [1, 0], [1, 0, 1], [1, 0, 1, 0, 1], [null, 0, 0, 0], [0, 0, 0, '0'],
-      [-0.1, 1, 0, 0], [0, 0, 0, 1.1]]) {
+    first[key][1] = 0
+    for (const four of [undefined, [1.01, 0], [0, -1.01], [1, 0, 1], [1, 0, 1, 0, 1], [null, 0, 0, 0], [0, 0, 0, '0'],
+      [-0.1, 1, 0, 0], [0, 0, 0, 1.1], [1, 1, 0, 0], [0, 0, 1, 1]]) {
       last[key] = four
       assert.throws(check, new RegExp(`${side} frame 1 ${key}`))
     }
@@ -229,7 +229,7 @@ test('live poses hold whole jet percentages and a small lean', () => {
     const all = { samples: [sample], results: [reply] }
     inspect([JSON.stringify({ ...reply, sample })], { config, seed: 731, batch: 16, visible: [1] }, { reference: all })
   }
-  check([8, 8, 5.25, -0.35, 0, 100, 0, 7, 50])
+  check([8, 8, 5.25, -0.35, 0, 100, 0, 0, 50])
   for (const lean of [-0.36, 0.36]) {
     assert.throws(() => check([8, 8, 5.25, lean, 0, 0, 0, 0, 0]), /invalid lean at 8ms/)
   }

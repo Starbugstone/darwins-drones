@@ -3,7 +3,9 @@
 //! A pilot chooses 30 times a second, and that is often enough to see a habit.
 //! Only the passing of a gate or finish needs its exact tick.
 
-use super::{motion::powers, Cave, Jets, Pip, Trial, DECISION_TICKS, RADIUS, TICKS_PER_SECOND};
+use super::{
+    motion::thrust, Axes, Cave, Jets, Pip, Trial, DECISION_TICKS, RADIUS, TICKS_PER_SECOND,
+};
 
 /// Seconds from one look to the next.
 const LOOK: f32 = DECISION_TICKS as f32 / TICKS_PER_SECOND as f32;
@@ -164,7 +166,7 @@ impl Watch {
         self.decisions += 1;
         self.seen.speed += speed / super::motion::TOP_SPEED;
         self.seen.glide +=
-            speed / super::motion::TOP_SPEED * (1.0 - pip.jets.iter().sum::<f32>() / 4.0);
+            speed / super::motion::TOP_SPEED * (1.0 - pip.jets.iter().sum::<f32>() / 2.0);
         // Ignore noise at rest. The cosine measures how abruptly the heading changed.
         if previous > 0.01 && speed > 0.01 {
             let cosine = (dx * pip.dx + dy * pip.dy) / (previous * speed);
@@ -182,8 +184,8 @@ impl Watch {
         }
     }
 
-    pub fn choose(&mut self, before: Jets, now: Jets) {
-        let change = powers(before).into_iter().zip(powers(now));
+    pub fn choose(&mut self, before: Axes, now: Axes) {
+        let change = thrust(before).into_iter().zip(thrust(now));
         self.seen.jumpy += change.map(|(a, b)| (b - a).abs()).sum::<f32>();
     }
 

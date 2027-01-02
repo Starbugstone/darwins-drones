@@ -10,7 +10,7 @@ The [training guides](training/README.md) describe the local game. The sections 
 
 | Area | Local practice |
 | --- | --- |
-| Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-3) reach 20 and 60 game units. These units have no conversion to metres. |
+| Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-4) reach 20 and 60 game units. These units have no conversion to metres. |
 | Single room | Generator v3 uses one camera, one checkpoint, and a 10-second limit. Omit `route` to choose it. The [single-room experiment](training/results.md) ran on it with the earlier motion v2. |
 | Scrolling cave | New levels use [generator v4](training/architecture.md#how-a-plan-becomes-a-cave). Each screen adds 64 game units and nine seconds to one continuous flight. A checkpoint marks each join. Two screens give 18 seconds. The clock, HP, and pilot memory carry across joins. |
 | Vertical cave | **Vertical caves** use [generator v5](training/architecture.md#caves-made-of-rooms). Two to six rooms climb, fall, and turn back on themselves. Each length adds [one new kind of room](training/levels.md#climb-through-vertical-caves). All of them are easy rooms. |
@@ -20,7 +20,7 @@ The [training guides](training/README.md) describe the local game. The sections 
 | Workload and saves | One worker runs training, even with no visible bots. The browser stores [the guest bot’s checkpoint](training/bot-memory.md) locally. Private saves are in the [account test build](../frontend/verification/accounts/README.md). The [server can take ranked submissions](../backend/README.md#the-monthly-challenge), but it's closed and the game has no page for them. |
 | Reactions and sound | A portrait of the watched pilot shows [her expression, HP, and latest event](training/pip-reactions.md). **Group** marks events as rewards or penalties. **Compare** is unscored. One sound setting covers flights and the Workshop. It's on for a new player and remembers one who turns it off. Sound has five volumes. Each body has its own voice in the Workshop and in flight. |
 | Guest bots | A guest trains [one bot for each browser profile and address](training/bot-memory.md#one-bot-without-an-account). Older bots stay on the device, unchanged and inactive. If the browser allows no saves, the bot lasts as long as the tab. If the saves may exist but can't be opened, the game [asks before it plays without them](training/bot-memory.md#play-without-saving). Guest play uploads no saves. |
-| Network view | The [Brain page](training/network-inspector.md) reads the saved champion's 6,688 weights and biases with the shared engine. It can't change, export, or upload them. It also shows changes since an earlier champion, and recorded sensors, memory, and jets while the tab holds that flight. |
+| Network view | The [Brain page](training/network-inspector.md) reads the saved champion's 6,614 weights and biases with the shared engine. It can't change, export, or upload them. It also shows changes since an earlier champion, and recorded sensors, memory, and jets while the tab holds that flight. |
 | Cave art | Each course takes one of [eight illustrated places](training/levels.md#read-the-scenery) from its seed and obstacles. The art never changes contact. |
 
 Both generators use 120 ticks per game second and one decision every four ticks. The name `practice-parity-v4` identifies the [test suite](training/results.md#node-and-chromium-agreement). Its recorded comparison used generator v3. Measure scrolling routes separately.
@@ -47,7 +47,7 @@ Use a lightweight custom Rust solver for 2D rigid bodies. The reference drone st
 
 **31 December 2026.** Pip flies as if in space. The game has no gravity and no drag, so she drifts until a jet or a wall stops her. A jet at a given power gives the same push at any speed, and all four jets are equally strong. Her brain has to steer and brake with all of them. A speed limit, the same in every direction, only makes sure that she can't pass through a wall. The caves, walls, friction, checkpoints, and goals stay as they were. The gravity, drag, and thrust figures around this paragraph belong to the original design. Every bot trained with gravity starts again from zero, and [keeps its name and look](training/bot-memory.md#a-bot-that-learned-to-fly-with-gravity).
 
-**31 December 2026.** Hits cost much more, so that players start on easy and short levels. The cost grows with the square root of her speed into the wall times her whole speed, above a small limit that leaves careful landings free. The [project brief](project-brief.md#flight-and-collision-rules) describes the intended costs, and the [engine guide](../engine/experiment/README.md#motion-v7) gives the numbers.
+**31 December 2026.** Hits cost much more, so that players start on easy and short levels. The cost grows with the square root of her speed into the wall times her whole speed, above a small limit that leaves careful landings free. The [project brief](project-brief.md#flight-and-collision-rules) describes the intended costs, and the [engine guide](../engine/experiment/README.md#motion-v9) gives the numbers.
 
 Include linear and angular drag, rotational inertia, gradual thrust response, friction, restitution, and support for environmental wind. Let drag and thrust determine speed. Measure collision damage using velocity into the surface, charging once per distinct impact. Tune thresholds, drag coefficients, and engine response against controlled tests.
 
@@ -57,26 +57,20 @@ The generator exposes course length, clearance bounds, vertical variation, turn 
 
 ## Pilot interface
 
-In the original design, all chassis share the same 32 inputs and two outputs. Use drone-relative sensor orientation, disable sensor noise initially, and let players toggle each drone's visible rays. Never supply absolute world coordinates, a map, a seed, or future checkpoint locations.
+All four bodies share 29 inputs and two signed outputs. Rays point in screen directions regardless of lean. Players can toggle the visible rays. Never supply absolute world coordinates, a map, a seed, or future checkpoint locations.
 
 | Input indices, starting at zero | Count | Meaning |
 | --- | ---: | --- |
-| 0 to 15 | 16 | Distance rays covering 360 degrees, range 10 m |
-| 16 to 21 | 6 | Extended forward rays, range 30 m |
+| 0 to 15 | 16 | Distance rays covering 360 degrees, range 20 game units |
+| 16 to 21 | 6 | Extended forward rays, range 60 game units |
 | 22 to 23 | 2 | Horizontal and vertical velocity |
-| 24 to 25 | 2 | Sine and cosine of orientation |
-| 26 | 1 | Angular velocity |
-| 27 to 28 | 2 | Relative horizontal and vertical displacement to the next checkpoint |
-| 29 to 30 | 2 | Previous left and right engine outputs |
-| 31 | 1 | Remaining health |
+| 24 to 25 | 2 | Direction or displacement to the current target |
+| 26 to 27 | 2 | Previous horizontal and vertical choices |
+| 28 | 1 | Remaining health |
 
-**30 December 2026.** With four jets, the pilot reads 31 inputs and has four outputs. The rays start from the right of the screen, whatever Pip's lean. Orientation and angular velocity are gone, because they would never change. The [network guide](training/neural-network.md) lists the current order.
+The [network guide](training/neural-network.md) specifies input order 4 and network layout 4. Each pilot starts every flight with zeroed memory and previous choices. Use Float32 values, a 24-unit dense encoder, a 32-cell GRU and a 12-unit dense decoder. The hidden layers use tanh and standard GRU gates.
 
-Document exact ray angles, coordinate signs, normalisation, and initial values before recording pilots. Version the input order with the network. A pilot has its own recurrent state. Reset it before each independent flight.
-
-Use Float32 values. Feed the 32 inputs through a 24-unit dense layer, a gated recurrent unit with 16 memory units, and a 12-unit dense layer. Use tanh for the dense hidden layers and standard GRU gates. Two sigmoid outputs control left and right thrust between zero and one. Keep this architecture fixed initially. Benchmark a feedforward pilot internally. Player-configurable architectures come later.
-
-**30 December 2026.** The recurrent unit has 32 memory units instead of 16, and every bot starts again from zero. The other layers stay the same width. The aim is room for harder caves. [Tests so far](training/evolution.md#does-a-larger-memory-help) show no reliable gain in finishes.
+Each output uses `tanh((weighted sum + bias) / 2)`. Positive means right or up. Negative means left or down. Smooth the signed thrust before dividing it between opposing jets. The four jet powers still drive replays, sound and directional rewards.
 
 ## Evolution and rewards
 

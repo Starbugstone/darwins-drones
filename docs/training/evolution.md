@@ -2,15 +2,15 @@
 
 Each bot trains its own population of pilots. A pilot keeps its [neural network weights](neural-network.md#weight-layout) fixed across three cave trials. Its short-term memory starts at zero in each cave. A high training score gives the pilot a better chance of passing its weights to the next generation.
 
-The [project brief](../project-brief.md#learning-and-experiments) calls this process neuroevolution. The [implementation baseline](../implementation-baseline.md#evolution-and-rewards) sets the population rules. The [training results](results.md#single-rooms-and-scrolling-caves) cover specific settings and courses. All pilots use `GameV3`. The game uses no backpropagation, NEAT, PPO, or crossover.
+The [project brief](../project-brief.md#learning-and-experiments) calls this process neuroevolution. The [implementation baseline](../implementation-baseline.md#evolution-and-rewards) sets the population rules. The [training results](results.md#single-rooms-and-scrolling-caves) cover specific settings and courses. All pilots use `GameV4`. The game uses no backpropagation, NEAT, PPO, or crossover.
 
 ## What decides the next generation
 
 A fresh plan starts with 256 random pilots by default. You can choose 16 to 1,024 pilots and 1 to 100 generations. A continued plan uses the bot's saved population as parents.
 
-`Pilot::fresh` in `engine/experiment/src/evolution.rs` draws all 6,688 values, including biases, uniformly from −0.35 inclusive to 0.35 exclusive. Mutation strength `sigma` starts at 0.12. The browser draws a training seed for each new level. That seed fixes the random pilot draws. The editable [plan seed](levels.md#fly-the-course) shapes the caves.
+`Pilot::fresh` in `engine/experiment/src/evolution.rs` draws all 6,614 values, including biases, uniformly from −0.35 inclusive to 0.35 exclusive. Mutation strength `sigma` starts at 0.12. The browser draws a training seed for each new level. That seed fixes the random pilot draws. The editable [plan seed](levels.md#fly-the-course) shapes the caves.
 
-The [network](neural-network.md#one-decision) draws no random numbers during a trial. A sigmoid returns 0.5 at zero input. Random weights and biases already push the four [jet choices](neural-network.md#four-choices-four-jets) a little above or below that on the first decision, before any selection.
+The [network](neural-network.md#one-decision) draws no random numbers during a trial. Its two [signed choices](neural-network.md#two-choices-four-jets) start near zero. Random weights and biases can already produce thrust before selection begins.
 
 ```mermaid
 flowchart TD
@@ -141,7 +141,7 @@ Pip starts with 100 health points. A finish requires a left-to-right crossing of
 
 In `engine/experiment/src/game.rs`, `Trial::advance_route` handles both generators. The tick must start left of the active marker and end on or beyond it. The game interpolates the height of Pip's centre between those positions. Both edges of the window count. A miss leaves the same marker active until Pip crosses inside the window from the left.
 
-Single rooms and scrolling routes use the same progress calculation. It measures distance to the nearest point of the active window. The [network inputs](neural-network.md#game-inputs-and-outputs-version-3) give the offset to its midpoint. The game uses this formula while Pip is left of the marker and clear of the walls.
+Single rooms and scrolling routes use the same progress calculation. It measures distance to the nearest point of the active window. The [network inputs](neural-network.md#game-inputs-and-outputs-version-4) give the offset to its midpoint. The game uses this formula while Pip is left of the marker and clear of the walls.
 
 ```text
 dx = marker_x - pip_x
@@ -250,7 +250,7 @@ An elite keeps its weights and its mutation strength. At 256 pilots, several of 
 
 `Pilot::mutate` uses adaptive Gaussian mutation. For each child, the game draws a standard normal value `Z` with the Box-Muller method. The child's strength is `clamp(parent_sigma × exp(0.2 × Z), 0.02, 0.30)`.
 
-Each of the 6,688 weights, including the biases, has an independent 10% chance of mutation. For each mutation, the game adds the child's strength times a separate standard normal draw. The expected count is 669 mutations per copy. The actual count varies.
+Each of the 6,614 weights, including the biases, has an independent 10% chance of mutation. For each mutation, the game adds the child's strength times a separate standard normal draw. The expected count is 661 mutations per copy. The actual count varies.
 
 ## What a bot keeps between plans
 
@@ -432,7 +432,7 @@ So bots learn to survive and to go right, but hardly ever to turn back. On **Ful
 | Setting | Chosen | What the runs showed |
 | --- | --- | --- |
 | Strength of each jet | 0.004 | Half of it looked fine on **Open chamber** but was too weak for the steep parts of **Fully random**. From there up to 0.006 the results were too close to call. A pilot written by hand finished up to 89% of the **Fully random** caves at this strength, before the harsher damage. |
-| Rest up to one half | On all four | A new brain answers near one half everywhere. Without the rest, all four jets burn for the whole flight. |
+| Original four-output controls | Rest up to one half | The later [signed controls](neural-network.md#two-choices-four-jets) replace this threshold with a small band around zero. |
 | Build-up | 0.1 | Faster and slower values changed nothing that these runs could show. |
 | Reading of her speed | `speed / (abs(speed) + 0.1)` | With the old scale, slow drifting was almost invisible to her. On **Open chamber** alone the two were equal. Over several courses the new one did better. |
 | Reading of the next checkpoint | Unchanged | A softer scale that never cuts off showed no gain with the same seven bots: 7 points less on **Fully random** and 9 points less on four screens. Both differences are within the spread between bots. |

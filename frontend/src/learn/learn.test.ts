@@ -71,8 +71,10 @@ it('thinks as the engine does, with the notes carried through the whole flight',
   expect(Math.ceil(sample.flight.ms * 30 / 1000)).toBe(thoughts.length)
 })
 
-it('starts every jet above one half', () => {
-  expect(powers([.75, .5, 1, .2])).toEqual([.5, 0, 1, 0])
+it('maps each signed choice to one jet after the dead zone', () => {
+  expect(powers([-.05, .05])).toEqual([0, 0, 0, 0])
+  expect(powers([-1, .525])).toEqual([expect.closeTo(.5), 0, 1, 0])
+  expect(powers([.525, -1])).toEqual([0, 1, 0, expect.closeTo(.5)])
 })
 
 const run = (changes: Partial<Run> = {}): Run => ({
@@ -81,7 +83,7 @@ const run = (changes: Partial<Run> = {}): Run => ({
     length: 128, height: 44, gate: 64, finish: 120, finishWindow: [10, 20], checkpoints: [{ x: 64, window: [10, 20] }], timeLimitMs: 18_000,
     roof: [[0, 40], [128, 40]], floor: [[0, 4], [128, 4]],
     frames: [0, changes.ms ?? 3258].map(t => ({
-      t, x: t / 40, y: 20, a: 0, hp: changes.hp ?? 100, memory: new Array(32).fill(0), choices: [0, 0, 0, 0], jets: [0, 0, 0, 0],
+      t, x: t / 40, y: 20, a: 0, hp: changes.hp ?? 100, memory: new Array(32).fill(0), choices: [0, 0], jets: [0, 0, 0, 0],
       rays: new Array(22).fill([1, 1]),
     })),
   },
@@ -213,7 +215,7 @@ describe('a saved bot', () => {
   })
 
   it('names one family however few numbers are left, and never rounds to all or none', async () => {
-    for (const [count, share] of [[6687, '99%'], [3898, '58%'], [49, '0.7%'], [3, '0.04%']] as const) {
+    for (const [count, share] of [[6613, '99%'], [3836, '58%'], [49, '0.7%'], [3, '0.05%']] as const) {
       const html = await compare('first', count)
       expect(html).toContain(share + ' the same')
       expect(html).toContain(copy.en.brains.family.first)

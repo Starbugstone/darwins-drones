@@ -56,10 +56,10 @@ export function longHall() {
   }
 }
 
-// Every weight is zero but the last two biases: left jet off, right jet full.
+// Every weight is zero but the horizontal bias, full power to the right.
 export function straightOn() {
-  const weights = new Float32Array(6688)
-  weights.set([-100, 100], weights.length - 2)
+  const weights = new Float32Array(6614)
+  weights[weights.length - 2] = 100
   return new Uint8Array(weights.buffer)
 }
 

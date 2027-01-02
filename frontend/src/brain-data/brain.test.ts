@@ -40,11 +40,11 @@ function champion() {
   }
   return {
     seed: 9, generation: 1, generations: 3, continued: false, population: 16, rank: 1,
-    generator: 4, routeSeed: 39, screens: 2, layout: 3, inputOrder: 3, dimensions: [31, 24, 32, 12, 4],
-    parameters: 6688, sigma: Math.fround(.02),
+    generator: 4, routeSeed: 39, screens: 2, layout: 4, inputOrder: 4, dimensions: [29, 24, 32, 12, 2],
+    parameters: 6614, sigma: Math.fround(.02),
     blocks: [
-      block('encoder', 24, 31), ...['update', 'reset', 'candidate'].map(name => block(name, 32, 24, true)),
-      block('decoder', 12, 32), block('output', 4, 12),
+      block('encoder', 24, 29), ...['update', 'reset', 'candidate'].map(name => block(name, 32, 24, true)),
+      block('decoder', 12, 32), block('output', 2, 12),
     ],
     weights: Array.from({ length: offset }, (_, i) => Math.fround((i - 1) / 7)),
   }
@@ -354,7 +354,7 @@ it.each([true, false])('keeps the open champion and offers the winner of the fin
 function run(ms: number) {
   const frames = [0, ms].map(t => ({
     t, x: 2, y: 1, a: 0, hp: t ? 0 : 100, memory: Array(memoryCells).fill(0),
-    choices: [0, 0, 0, 0] as [number, number, number, number], jets: [0, 0, 0, 0] as [number, number, number, number], rays: Array.from({ length: 22 }, () => [3, 5]),
+    choices: [0, 0] as [number, number], jets: [0, 0, 0, 0] as [number, number, number, number], rays: Array.from({ length: 22 }, () => [3, 5]),
   }))
   const tape = {
     length: 128, height: 44, gate: 64, finish: 123, checkpoints: [{ x: 64 }],

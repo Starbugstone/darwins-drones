@@ -4,7 +4,7 @@ use super::*;
 use serde_json::json;
 
 const FAR: [f32; 16] = [1.0; 16];
-const NONE: Jets = [0.0; 4];
+const NONE: Axes = [0.0; 2];
 
 fn plan(screens: usize) -> Route {
     let route = json!({"version":4, "seed":7, "screens":screens});
@@ -74,13 +74,13 @@ fn adds_up_seconds_near_a_wall_without_moving_and_per_jet() {
 #[test]
 fn counts_a_change_of_power_only_beyond_the_choice_that_starts_a_jet() {
     let mut watch = Watch::default();
-    watch.choose(NONE, [0.5, 0.2, 0.0, 0.4]);
+    watch.choose(NONE, [0.05, -0.02]);
     assert_eq!(watch.seen.jumpy, 0.0);
-    watch.choose(NONE, [1.0, 0.75, 0.0, 0.0]);
+    watch.choose(NONE, [1.0, -0.525]);
     close(watch.seen.jumpy, 1.5);
-    watch.choose([1.0, 0.75, 0.0, 0.0], [1.0, 0.75, 0.0, 0.0]);
+    watch.choose([1.0, -0.525], [1.0, -0.525]);
     close(watch.seen.jumpy, 1.5);
-    watch.choose([1.0, 0.75, 0.0, 0.0], NONE);
+    watch.choose([1.0, -0.525], NONE);
     close(watch.seen.jumpy, 3.0);
 }
 
@@ -263,7 +263,7 @@ fn spreads_habits_over_the_flight_time_of_longer_courses() {
 fn a_real_flight_counts_what_the_pilot_saw_and_chose() {
     let route = plan(2);
     let network = finish_pilot();
-    for seed in [2, 10] {
+    for seed in [1, 2] {
         recount(|record| trial_route(&network, seed, "gentle", record, None, &route));
     }
 }

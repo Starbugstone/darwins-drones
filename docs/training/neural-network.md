@@ -1,42 +1,42 @@
 # Pip's neural network
 
-Each pilot has 6,688 weights, including biases, and 32 values of short-term memory. You can [read your own champion's weights](network-inspector.md) in the game. During a cave trial, `Network::step` updates the memory and returns one choice for each of Pip's four jets. The weights stay fixed throughout the trial. [Evolution](evolution.md) changes them between generations.
+Each pilot has 6,614 weights, including biases, and 32 values of short-term memory. You can [read your own champion's weights](network-inspector.md) in the game. During a cave trial, `Network::step` updates the memory and returns one choice for each axis. The weights stay fixed throughout the trial. [Evolution](evolution.md) changes them between generations.
 
-The [pilot interface](../implementation-baseline.md#pilot-interface) fixes the layer sizes, Float32 arithmetic, and activation functions. The [project brief](../project-brief.md#sensors-and-control) requires private memory for each pilot. The Rust crate `dd-neural` defines the weight order, gate equations, and initial memory for layout 3.
+The [pilot interface](../implementation-baseline.md#pilot-interface) fixes the layer sizes, Float32 arithmetic, and activation functions. The [project brief](../project-brief.md#sensors-and-control) requires private memory for each pilot. The Rust crate `dd-neural` defines the weight order, gate equations, and initial memory for layout 4.
 
 Before 30 December 2026, Pip's memory had 16 values. The larger memory gives her room for harder caves. So far, [it hasn't shown a reliable gain in finishes](evolution.md#does-a-larger-memory-help).
 
 ## One decision
 
-`engine/neural/src/lib.rs` defines `Network` as `GameV3`, the preset `Preset<3, 31, 24, 32, 12, 4>`. The game uses `State` as an alias for `Memory<32>`. The gated recurrent unit, or GRU, updates all 32 values before the decoder reads them. Inputs, weights, memory, and outputs use Rust's `f32` type.
+`engine/neural/src/lib.rs` defines `Network` as `GameV4`, the preset `Preset<4, 29, 24, 32, 12, 2, true>`. The game uses `State` as an alias for `Memory<32>`. The gated recurrent unit, or GRU, updates all 32 values before the decoder reads them. Inputs, weights, memory, and outputs use Rust's `f32` type.
 
 ```mermaid
 flowchart TD
 	accTitle: What reaches Pip's next decision
-	accDescr: The game supplies 27 readings and the last four choices. A dense layer feeds the GRU. Its new memory feeds the decoder and the next GRU step. The choices drive the jets and return as inputs 26 to 29. The replay displays samples.
-	P["Pip and the cave"] -->|27 readings| I["31 inputs"]
+	accDescr: The game supplies 27 readings and the last two choices. A dense layer feeds the GRU. Its new memory feeds the decoder and the next GRU step. The choices drive the jets and return as inputs 26 to 27. The replay displays samples.
+	P["Pip and the cave"] -->|27 readings| I["29 inputs"]
 	I --> E["Dense 24 · tanh"]
 	E --> G["GRU 32"]
 	G --> H["32 memory values"]
 	H -->|Next step| G
 	H --> D["Dense 12 · tanh"]
-	D --> B["4 sigmoid choices"]
+	D --> B["2 signed choices"]
 	B -->|Up to 4 ticks| J["Jets: up, down, left, right"]
 	J --> P
-	B -->|Inputs 26 to 29| I
+	B -->|Inputs 26 to 27| I
 ```
 
-*Figure 1. The GRU carries 32 memory values into the next decision. The four choices drive Pip’s jets and return as inputs 26 to 29 alongside 27 fresh readings. Input numbering starts at 0. The replay displays samples without feeding them back.*
+*Figure 1. The GRU carries 32 memory values into the next decision. The two choices drive Pip’s jets and return as inputs 26 to 27 alongside 27 fresh readings. Input numbering starts at 0. The replay displays samples without feeding them back.*
 
-In `engine/experiment/src/game.rs`, `simulate` starts each cave with a zeroed `State::default()` and zero previous choices. Only `network.step` assigns the next four. The `Practice` interface in `engine/web/src/lib.rs` accepts no per-tick readings or jet commands.
+In `engine/experiment/src/game.rs`, `simulate` starts each cave with a zeroed `State::default()` and zero previous choices. Only `network.step` assigns the next two. The `Practice` interface in `engine/web/src/lib.rs` accepts no per-tick readings or jet commands.
 
 One trial spans the whole cave, even on a [scrolling route](evolution.md#scrolling-caves). Passing a checkpoint leaves the memory intact.
 
 Two trials can share an immutable `Network` if each has its own `State`. The network copies its weights into one heap allocation at construction. Each call to `step` uses fixed-size arrays. Calling `State::reset` clears the 32 values alone. It leaves Pip's position, health, jet powers and previous choices in the game.
 
-## Game inputs and outputs, version 3
+## Game inputs and outputs, version 4
 
-`Pip::inputs` in `engine/experiment/src/game.rs` supplies 31 inputs every four ticks, or 30 times per game second. Indices start at zero. Right and up are positive. Angles increase counterclockwise from the right. Line lengths use the cartoon game's illustration units.
+`Pip::inputs` in `engine/experiment/src/game.rs` supplies 29 inputs every four ticks, or 30 times per game second. Indices start at zero. Right and up are positive. Angles increase counterclockwise from the right. Line lengths use the cartoon game's illustration units.
 
 | Indices | Values in order | Scale |
 | --- | --- | --- |
@@ -45,8 +45,8 @@ Two trials can share an immutable `Network` if each has its own `State`. The net
 | 22 to 23 | Horizontal and vertical movement per tick | `speed / (abs(speed) + 0.1)`, so 0.1 reads as one half |
 | 24 | Horizontal offset to the active marker | Divide by 60 |
 | 25 | Vertical offset to the active marker's target height | Divide by 22 |
-| 26 to 29 | Previous choices for the up, down, left and right jets | Each ranges from 0 to 1 |
-| 30 | Remaining health points | Divide by 100 |
+| 26 to 27 | Last horizontal and vertical choices | Each ranges from −1 to +1 |
+| 28 | Remaining health points | Divide by 100 |
 
 Offsets are clamped to the range −1 to 1. The two speeds get there by themselves: they rise steeply while Pip is slow and come ever closer to one as she flies faster. Without gravity and drag she has to brake against her own speed, so she must feel it early, and no speed is off the scale. Version 2 divided the speeds by 0.5 and 0.3 instead, which made slow drifting almost invisible to her. Pip starts at rest with 100 health points. She never turns, so the lines always point the same way on screen. No input reports her lean, which is only for show.
 
@@ -75,32 +75,26 @@ For a ray that hits rock, the pilot sees less clearance when moving towards the 
 
 ### What the game supplies
 
-The game calculates 27 readings from Pip and the cave, at indices 0 to 25 and 30. Inputs 26 to 29 repeat the pilot's last choices. The GRU keeps its own history outside the 31 inputs.
+The game calculates 27 readings from Pip and the cave, at indices 0 to 25 and 28. Inputs 26 to 27 repeat the pilot's last choices. The GRU keeps its own history outside the 29 inputs.
 
 The game identifies the active opening even for an untrained pilot. [Selection](evolution.md#what-decides-the-next-generation) can favour weights that use those offsets. A finish alone cannot show which readings mattered.
 
 Ice, magma, and thorns change the cave outline that the look lines meet. The lines pass through gate windows. The game supplies no hazard labels, window size, later marker positions, course seed, or map. The network receives no suggested choices, applied jet powers, scores, reward multipliers, or readings from other pilots.
 
-### Four choices, four jets
+### Two choices, four jets
 
-Outputs 0 to 3 are the choices for the **up, down, left and right** jets, always in that order. A jet is named after the way it pushes Pip, and its puff leaves on the other side. Each choice has its own sigmoid from 0 to 1. The four values are independent and need not sum to 1. With zero weights and zero inputs, all four are 0.5.
+The first choice is horizontal. Negative pushes left and positive pushes right. The second is vertical. Negative pushes down and positive pushes up. Each choice is `tanh((weighted sum + bias) / 2)`. The divisor gives the same response above neutral as the positive half of the previous control.
 
-`powers` in `engine/experiment/src/game/motion.rs` turns each choice into the power the jet is asked for:
+For each axis the engine requests zero thrust from −0.05 through +0.05. Outside that band it takes `(abs(choice) − 0.05) / 0.95` and restores the sign. A choice of −0.525 asks for half power in the negative direction. A choice of +1 asks for full power in the positive direction.
 
-| Jet | Asked power | Choice 0.25 | Choice 0.5 | Choice 0.75 | Choice 1 |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Up, down, left, right | `max(0, 2 × choice - 1)` | Off | Off | 50% | 100% |
-
-A jet rests until its choice passes one half. A new brain answers near one half on every output. Without that gap, all four jets would burn against each other for the whole flight. Pip flies without gravity, so no jet has to hold her up and all four follow the same rule.
-
-A jet doesn't reach its asked power at once. Every tick it moves a tenth of the way there, so a push builds up and fades smoothly. The [motion rules](../../engine/experiment/README.md#motion-v7) give their strength. The game applies each set of choices for up to four ticks. A trial can end between decisions.
+Every tick, Pip moves a tenth of the way from current thrust to requested thrust. The [other bodies](../../engine/experiment/README.md#flight-bodies) have their own response rates. Only after this step does the engine divide each axis between its two jets. Pip can push diagonally. When she reverses, the old jet stops before the opposite one fires.
 
 ### Jets and replay frames
 
-A replay frame holds both numbers for each jet, from 0 to 1 and in the same order:
+A replay frame holds both the request and its effect.
 
-- **`choices`** are the network's raw answers, exactly what inputs 26 to 29 read at the next decision.
-- **`jets`** are the powers applied at that moment, after the table above and the build-up. Show these to a player. A resting jet reads 0 here, even with a choice of 0.5.
+- **`choices`** are the network's raw answers, exactly what inputs 26 to 27 read at the next decision.
+- **`jets`** are the powers applied at that moment, in up, down, left, right order, from 0 to 1. Show these to a player. A resting jet reads 0 here, even with a choice of 0.5.
 
 A group track carries the applied powers too, as whole percentages after the pose: `[t, x, y, a, hp, up, down, left, right]`.
 
@@ -110,19 +104,19 @@ In `frontend/src/activity/measurements.ts`, `frameAt` holds the last sample at o
 
 ## Weight layout
 
-This is layout 3. `PARAM_COUNT` in `engine/neural/src/lib.rs` includes 6,552 matrix entries and 136 biases. The matrices use row-major order, with one row per output. Each block stores the entire input matrix `W`, then the recurrent matrix `U` if present, then one bias `b` per row. Index ranges include both endpoints.
+This is layout 4. `PARAM_COUNT` in `engine/neural/src/lib.rs` includes 6,480 matrix entries and 134 biases. The matrices use row-major order, with one row per output. Each block stores the entire input matrix `W`, then the recurrent matrix `U` if present, then one bias `b` per row. Index ranges include both endpoints.
 
 | Block in storage order | `W` | `U` | Biases | Total | Indices |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Dense encoder, `tanh` | 24 × 31 | None | 24 | 768 | 0 to 767 |
-| GRU update gate, sigmoid | 32 × 24 | 32 × 32 | 32 | 1,824 | 768 to 2591 |
-| GRU reset gate, sigmoid | 32 × 24 | 32 × 32 | 32 | 1,824 | 2592 to 4415 |
-| GRU candidate, `tanh` | 32 × 24 | 32 × 32 | 32 | 1,824 | 4416 to 6239 |
-| Dense decoder, `tanh` | 12 × 32 | None | 12 | 396 | 6240 to 6635 |
-| Dense output, sigmoid | 4 × 12 | None | 4 | 52 | 6636 to 6687 |
-| Total | 3,480 entries | 3,072 entries | 136 | 6,688 | 0 to 6687 |
+| Dense encoder, `tanh` | 24 × 29 | None | 24 | 720 | 0 to 719 |
+| GRU update gate, sigmoid | 32 × 24 | 32 × 32 | 32 | 1,824 | 720 to 2543 |
+| GRU reset gate, sigmoid | 32 × 24 | 32 × 32 | 32 | 1,824 | 2544 to 4367 |
+| GRU candidate, `tanh` | 32 × 24 | 32 × 32 | 32 | 1,824 | 4368 to 6191 |
+| Dense decoder, `tanh` | 12 × 32 | None | 12 | 396 | 6192 to 6587 |
+| Dense output, `tanh(x / 2)` | 2 × 12 | None | 2 | 26 | 6588 to 6613 |
+| Total | 3,408 entries | 3,072 entries | 134 | 6,614 | 0 to 6613 |
 
-Each GRU block contains `32 × (24 + 32 + 1) = 1824` weights. The full count is `768 + 3 × 1824 + 396 + 52 = 6688`. Indices 6684 to 6687 hold the output biases for up, down, left and right. The 32 memory values sit outside the weight array.
+Each GRU block contains `32 × (24 + 32 + 1) = 1824` weights. The full count is `720 + 3 × 1824 + 396 + 26 = 6614`. Indices 6612 and 6613 hold the horizontal and vertical biases.
 
 ## Gate equations and rounding
 
@@ -141,9 +135,9 @@ The update gate `z` gives the fraction of old memory to keep. A value of 1 keeps
 
 ## Other layer sizes at compile time
 
-`engine/neural/src/preset.rs` defines `Preset<V, I, E, H, D, O>`. Its arguments are the layout version, input count, encoder width, memory width, decoder width, and output count, in that order. All six must be positive. Every preset uses the same layer order, gate equations, and sigmoid outputs. The game fixes every size at compile time. Neither a training plan nor a [saved bot](#checkpoint-compatibility) can change them.
+`engine/neural/src/preset.rs` defines `Preset<V, I, E, H, D, O, SIGNED>`. Its arguments are the layout version, input count, encoder width, memory width, decoder width, and output count, in that order. All six must be positive. The optional final flag selects the signed output activation. It defaults to false for experiments using sigmoid outputs. The game fixes every size at compile time. Neither a training plan nor a [saved bot](#checkpoint-compatibility) can change them.
 
-A separate Rust type is enough to test different widths. The example in `engine/neural/tests/presets.rs` leaves `GameV3` unchanged. The test follows input 32 through memory entry 39 to both outputs.
+A separate Rust type is enough to test different widths. The example in `engine/neural/tests/presets.rs` leaves `GameV4` unchanged. The test follows input 32 through memory entry 39 to both outputs.
 
 ```rust
 type Experiment = dd_neural::Preset<4, 33, 10, 40, 7, 2>;
@@ -151,23 +145,23 @@ type Experiment = dd_neural::Preset<4, 33, 10, 40, 7, 2>;
 
 `Experiment::PARAM_COUNT` gives the required weight count. `Experiment::initial_state()` returns a zeroed `Memory<40>`. Rust checks the input and memory lengths when it compiles a call to `step`.
 
-| Block | Parameter count including biases | `GameV3` | `Experiment` |
+| Block | Parameter count including biases | `GameV4` | `Experiment` |
 | --- | --- | ---: | ---: |
-| Encoder | `E × (I + 1)` | 768 | 340 |
+| Encoder | `E × (I + 1)` | 720 | 340 |
 | Three GRU blocks | `3 × H × (E + H + 1)` | 5,472 | 6,120 |
 | Decoder | `D × (H + 1)` | 396 | 287 |
-| Output | `O × (D + 1)` | 52 | 16 |
-| Total | `PARAM_COUNT` | 6,688 | 6,763 |
+| Output | `O × (D + 1)` | 26 | 16 |
+| Total | `PARAM_COUNT` | 6,614 | 6,763 |
 
 Memory per trial grows from 128 to 160 bytes in this example, excluding temporary arrays. Doubling `H` quadruples the entries in the three recurrent matrices. A wider preset needs its own checks for overflow, stack use, and time per step.
 
 ## Compatibility with the network layout
 
-Compile-time assertions in `engine/neural/src/lib.rs` fix the layout version, dimensions, and parameter count for `GameV3`. The count alone cannot identify a layout. For example, `Preset<5, 24, 26, 32, 10, 4>` also has 6,688 weights. The synthetic Phase 0 benchmark uses an incompatible weight order.
+Compile-time assertions in `engine/neural/src/lib.rs` fix the layout version, dimensions, and parameter count for `GameV4`. The count alone cannot identify a layout. For example, `Preset<5, 37, 21, 32, 18, 2>` also has 6,614 weights. The synthetic Phase 0 benchmark uses an incompatible weight order.
 
 | Change | Where the change belongs | Version rule |
 | --- | --- | --- |
-| Layer widths | A new `Preset` type with its own tests in `engine/neural/tests/presets.rs` | Different widths need a new layout version. The `GameV3` alias and fixtures stay fixed. |
+| Layer widths | A new `Preset` type with its own tests in `engine/neural/tests/presets.rs` | Different widths need a new layout version. The `GameV4` alias and fixtures stay fixed. |
 | Equations or weight order | `engine/neural/src/preset.rs`, `engine/neural/src/dense.rs`, and `engine/neural/src/gru.rs` | A change needs a new layout version even if all dimensions stay the same. |
 | Input order or scale | `Pip::inputs` and `Pip::lines` in `engine/experiment/src/game.rs` | A change requires a new value for `RULES.input_order`. Adding an input also changes the network layout. |
 | What a choice asks of a jet, or a jet's strength | `powers` and the constants in `engine/experiment/src/game/motion.rs` | A change requires a new value for `RULES.motion`. |
@@ -181,32 +175,33 @@ If the layout matches, the loader checks the weights and wraps any error in `Loa
 | --- | ---: | ---: | ---: | ---: | --- |
 | 1 | 32 | 16 | 2 | 2,990 | Two boosters that turned Pip |
 | 2 | 31 | 16 | 4 | 2,992 | The first game with four jets |
-| 3 | 31 | 32 | 4 | 6,688 | The current game |
+| 3 | 31 | 32 | 4 | 6,688 | Independent jet outputs |
+| 4 | 29 | 32 | 2 | 6,614 | Current signed controls |
 
 ## Checkpoint compatibility
 
-Both `Session::resume` and `Session::continue_on` call `Checkpoint::read` in `engine/experiment/src/checkpoint.rs`. The reader requires format 5 and checks the saved build and game rules before it loads any pilots.
+Both `Session::resume` and `Session::continue_on` call `Checkpoint::read` in `engine/experiment/src/checkpoint.rs`. The reader requires format 6 and checks the saved build and game rules before it loads any pilots.
 
 | Saved field | Required value |
 | --- | --- |
 | `build` | `dd-experiment@0.1.0` |
-| `rules.motion` | `7` |
-| `rules.input_order` | `3` |
+| `rules.motion` | `9` for Pip, `10` for the other bodies |
+| `rules.input_order` | `4` |
 | `rules.generator` | `3` without `route`, `4` with a valid scrolling `route`, `5` with a `route` made of [rooms](architecture.md#caves-made-of-rooms) |
 | `rules.seed_schedule` | `1` |
 | `rules.evolution` | `1` |
-| `rules.rewards` | `6` |
-| `rules.layout` | `3` |
-| `rules.dimensions` | `[31, 24, 32, 12, 4]` |
-| `rules.parameters` | `6688` |
+| `rules.rewards` | `6`, `7` or `8` according to the reward cards |
+| `rules.layout` | `4` |
+| `rules.dimensions` | `[29, 24, 32, 12, 2]` |
+| `rules.parameters` | `6614` |
 
 Single rooms and scrolling routes share every rule except the generator, which `rules_for` matches to the saved plan. A section count alone cannot identify the generator.
 
-A save from before the four jets uses format 1 or 2. A bot with 16 memory values uses format 3. Format 4 comes from bots that [learned to fly with gravity](bot-memory.md#a-bot-that-learned-to-fly-with-gravity), and it has no [copy of the first brain](bot-memory.md#her-first-brain). The reader stops at that number, for example with `unsupported Pip checkpoint version 4, expected 5`. An older game stops at format 5 in the same way. No reader converts or changes an earlier save. A save with format 5 and any older rule fails with `incompatible Pip checkpoint rules`. Earlier games and drafts used motion versions 1 to 6 and reward versions 1 to 5, so never use those numbers again.
+Formats 1 to 4 predate weightless flight. Format 5 used four independent jet outputs. The reader rejects all five without changing the saved bytes. The browser [sets those bots aside](bot-memory.md#a-bot-that-used-four-outputs).
 
 On continuation, the reader checks the original save against its own rules. A new scrolling plan can then inherit a single-room population. All generators use the same input order and network layout. A game from before vertical caves refuses a save with generator 5 as `incompatible Pip checkpoint rules`, and leaves it unchanged.
 
-The tests in `engine/experiment/src/checkpoint/tests.rs` also use `[31, 18, 34, 18, 4]`, another layout with 6,688 weights. Both operations reject that layout.
+The tests in `engine/experiment/src/checkpoint/tests.rs` also use `[37, 21, 32, 18, 2]`, another layout with 6,614 weights. Both operations reject that layout.
 
 The reader checks the record sizes, checksum, mutation strengths, and weight bounds. `Pilot::network` in `engine/experiment/src/evolution.rs` then builds the fixed game preset with `Network::from_slice`.
 
@@ -216,9 +211,9 @@ The reader checks the record sizes, checksum, mutation strengths, and weight bou
 | --- | --- |
 | Wrong number of weights | `Network::from_slice` returns `WeightsError::Length` with the actual count. |
 | Correct count with a NaN or infinity | `WeightsError::NonFinite` reports the first bad index. |
-| All inputs and weights have magnitude at most `1e18` throughout the trial | Memory stays between −1 and 1. All four outputs stay between 0 and 1. |
+| All inputs and weights have magnitude at most `1e18` throughout the trial | Memory stays between −1 and 1. Both outputs stay between −1 and 1. |
 | Larger magnitudes or infinite inputs | Sums can overflow. The raw constructor accepts large finite weights. The checkpoint reader rejects weights with magnitude above `1e18`. The `step` method does not validate inputs. |
-| A NaN input | Memory and all four outputs become NaN. Later finite inputs cannot clear the NaNs. A reset clears them. |
+| A NaN input | Memory and both outputs become NaN. Later finite inputs cannot clear the NaNs. A reset clears them. |
 
 ## What the game diagnostics isolate
 
@@ -230,7 +225,7 @@ An [independent calculation](results.md#what-chose-the-93-moves) regenerated the
 | --- | --- | --- |
 | `finish` | Inputs 23 and 25, her climb and the opening's height, reach one memory value. That value drives the up and down jets in opposite ways, so she brakes before she reaches the height. The right jet's choice is constant. | A fixed pilot can pass both markers in one **Open chamber** cave without damage. |
 | `impact` | Only the up and left output biases differ from zero. | Pip survives a hard hit on the left wall, then runs out of health on the roof. |
-| `timeout` | One candidate bias changes a memory value. No output reads it, so every choice stays at 0.5 and no jet burns. | Memory can change while the choices stay constant and Pip rests on the ledge until time runs out. |
+| `timeout` | One candidate bias changes a memory value. No output reads it, so every choice stays at zero and no jet burns. | Memory can change while the choices stay constant and Pip rests on the ledge until time runs out. |
 
 The `timeout` pilot's memory changes without affecting a choice. The `finish` pilot ignores the look lines. Neither fixture identifies which readings an evolved champion uses.
 
@@ -238,12 +233,12 @@ The native `generation_one` diagnostic in `engine/experiment/src/game/baseline.r
 
 | Case | What determines the choices |
 | --- | --- |
-| `live` | The pilot reads all 31 inputs and carries its GRU memory. |
-| `off` | All four choices stay at zero. |
-| `zero_weights` | All weights and biases are zero, so every choice stays at 0.5 and no jet burns. |
+| `live` | The pilot reads all 29 inputs and carries its GRU memory. |
+| `off` | Both choices stay at zero. |
+| `zero_weights` | All weights and biases are zero, so every choice stays at zero and no jet burns. |
 | `hold_first` | The pilot repeats its first choices for that cave. The first decision uses the real readings. |
 | `replay` | Each pilot repeats its own choices from a separate cave and holds the last ones if the recording ends early. |
-| `zero_readings` | The network receives 31 zeros at every decision. Its biases and recurrent memory can still change its choices. |
+| `zero_readings` | The network receives 29 zeros at every decision. Its biases and recurrent memory can still change its choices. |
 
 The [Open chamber comparison](evolution.md#evidence-of-learning) also tests both champions with every input set to zero. That test removes the look lines and previous choices along with the offsets. It cannot isolate the effect of the marker offsets.
 
@@ -255,7 +250,7 @@ Even after every reset, the previous choices and Pip's position still reflect ea
 
 The native debug and release builds each passed 34 tests. The suite includes 19 unit tests, seven numerical tests, four preset tests, and four documentation tests. The command `cargo test --manifest-path engine/neural/Cargo.toml --offline --locked` checks the debug build. The `--release` flag selects the release build.
 
-The version 3 fixture in `engine/neural/tests/numerical_reference.rs` covers four synthetic decisions. The test compares 32 memory values and four outputs per decision with an absolute tolerance of `1e-5`. An independent calculation reproduced all 144 `f64` reference values within `5e-10`, the rounding of the printed numbers.
+The version 4 fixture in `engine/neural/tests/numerical_reference.rs` covers four synthetic decisions. The test compares 32 memory values and two outputs per decision with an absolute tolerance of `1e-5`. An independent calculation reproduced all 144 `f64` reference values within `5e-10`, the rounding of the printed numbers.
 
 Local native measurements checked the earlier change to compile-time presets, on layout 1.
 
@@ -263,6 +258,6 @@ Local native measurements checked the earlier change to compile-time presets, on
 | --- | --- |
 | Same deterministic `GameV1` sequence before and after the change | All 18,432 values matched bit for bit across 1,024 decisions, each with 16 memory values and two outputs. |
 | Heap allocations during 1,024 calls to `step` on each of two layouts | Neither sample allocated heap memory during those calls. |
-| Comparison with the layout 1 `f64` reference | The largest absolute difference was `1.125e-7`. For layout 2 it was `1.0e-7`, and for layout 3 it's `2.0e-7`. |
+| Comparison with the layout 1 `f64` reference | The largest absolute difference was `1.125e-7`. For layout 2 it was `1.0e-7`, and for layout 3 it was `2.0e-7`. For layout 4 it is `1.7e-7`. |
 
 These results apply to the measured builds. Rust's `tanh` and `exp` can differ in their last bits across targets. The [comparison of the same Wasm module in two runtimes](../first-experiment.md#repeat-with-the-game-engine) is a separate check. Arithmetic checks alone cannot establish that memory improves the game score.

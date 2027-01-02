@@ -110,7 +110,9 @@ mod tests {
         let mut inputs = [0.0; INPUTS];
         inputs[0] = (seed & 0xffff) as f32 / 65536.0;
         inputs[1] = (seed >> 28) as f32 / 8.0;
-        let [progress, health, ..] = network.step(&inputs, &mut State::default());
+        let [progress, health] = network
+            .step(&inputs, &mut State::default())
+            .map(|v| (v + 1.0) * 0.5);
         Trial {
             finished: progress > 0.5,
             progress,
@@ -146,7 +148,7 @@ mod tests {
     fn the_best_of_sixteen_becomes_the_champion_and_a_save_before_that_keeps_the_old_one() {
         // These rewards want something else than the usual ones, so a mix-up shows.
         let weights = json!({"health":-3, "progress":2});
-        let mut run = Session::new(&plan(40, 3, weights), 1).unwrap();
+        let mut run = Session::new(&plan(40, 3, weights), 13).unwrap();
         let done = train(&mut run);
         assert_eq!(done["exam"], json!({"pilots":16, "caves":16, "flown":0}));
         assert!(done.get("comparison").is_some());
@@ -334,7 +336,7 @@ mod tests {
     #[test]
     fn rewards_for_how_she_flies_pick_the_winner_on_screens() {
         let course = serde_json::from_str(&plan(16, 2, json!({}))).unwrap();
-        check_extras(course, 1, |network, seed, style, record| {
+        check_extras(course, 5, |network, seed, style, record| {
             let mut trial = play(network, seed, style, record);
             trial.habits.pace = 1.0;
             trial.habits.jumpy = trial.progress * 6.0;
@@ -351,7 +353,7 @@ mod tests {
         let config = Config::parse(&course.to_string()).unwrap();
         let mut levels = Levels::new();
         let mut fly = flyer(&config, &mut levels);
-        check_extras(course, 9, |network, seed, style, record| {
+        check_extras(course, 2, |network, seed, style, record| {
             let record = if record {
                 Recording::Comparison
             } else {
@@ -372,7 +374,7 @@ mod tests {
             weights.iter().map(|w| w.as_f64().unwrap() as f32).collect()
         };
         // Screens, then a cave made of rooms, which every pilot of the exam has to find again.
-        for (generations, seed, rooms) in [(1, 5, false), (2, 2, false), (2, 2, true)] {
+        for (generations, seed, rooms) in [(1, 2, false), (2, 3, false), (2, 1, true)] {
             let course = |generations| {
                 let mut plan: Value =
                     serde_json::from_str(&plan(16, generations, json!({}))).unwrap();

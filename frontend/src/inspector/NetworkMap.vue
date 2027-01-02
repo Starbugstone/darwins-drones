@@ -105,7 +105,7 @@ const dots = computed(() => {
   const { parameters, gate, moment } = props
   const values = Object.fromEntries(layers.map(layer => [layer, new Array(sizes[layer]).fill(undefined)])) as
     Record<Layer, (number | undefined)[]>
-  if (moment) return { ...values, input: moment.inputs, memory: moment.memory, output: [...moment.jets] }
+  if (moment) return { ...values, input: moment.inputs, memory: moment.memory, output: [...moment.choices] }
   const bias = (layer: Layer, index: number) => {
     const position = biasIndex({ layer, index }, gate)
     return position === undefined ? undefined : parameters[position]
@@ -172,7 +172,7 @@ const tip = computed(() => {
       const { text: number, measured } = inputReading(props.moment.inputs, index, text.value, fmt.value, props.moment.distances)
       reading = `${number} · ${measured}`
     } else if (layer === 'output') {
-      reading = `${text.value.answer(fmt.value.plain(props.moment.choices[index]!))} · ${text.value.jetAt(fmt.value.percent(value))}`
+      reading = text.value.answer(fmt.value.signed(value))
     } else reading = fmt.value.signed(value)
   } else {
     const position = biasIndex(over, props.gate)
@@ -208,10 +208,7 @@ function key(event: KeyboardEvent, { layer, index }: Unit) {
     ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
   const unitStep = event.key === after ? 1 : event.key === before ? -1 : 0
   const layerStep = event.key === onward ? 1 : event.key === back ? -1 : 0
-  // The jets sit around Pip in the engine's order, so each arrow goes to the jet on its side.
-  const side = layer === 'output' ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(event.key) : -1
-  if (side >= 0 && !(side === index && event.key === back)) void move({ layer, index: side })
-  else if (unitStep) void move({ layer, index: (index + unitStep + count) % count })
+  if (unitStep) void move({ layer, index: (index + unitStep + count) % count })
   else if (event.key === 'Home') void move({ layer, index: 0 })
   else if (event.key === 'End') void move({ layer, index: count - 1 })
   else if (layerStep) {
@@ -278,12 +275,12 @@ function focused(event: FocusEvent, over: Unit) {
         <template v-for="layer in (['encoder', 'memory', 'decoder', 'output'] as const)" :key="layer">
           <text v-for="(_, index) in map.units[layer]" :key="index" :x="label(layer, index).x" :y="label(layer, index).y"
             :text-anchor="label(layer, index).anchor" :class="{ strong: layer === 'output' || (isUnit(target) && target.layer === layer && target.index === index) }">
-            {{ layer === 'output' ? text.jets[index] : unitCode({ layer, index }, text) }}
+            {{ unitCode({ layer, index }, text) }}
           </text>
         </template>
         <template v-if="moment && shown.includes('output')">
-          <text v-for="(value, index) in moment.jets" :key="index" class="power" text-anchor="middle"
-            :x="map.units.output[index]!.x" :y="map.units.output[index]!.y - (map.tall ? 27 : 26)">{{ fmt.percent(value) }}</text>
+          <text v-for="(value, index) in moment.choices" :key="index" class="power" text-anchor="middle"
+            :x="map.units.output[index]!.x" :y="map.units.output[index]!.y - (map.tall ? 27 : 26)">{{ fmt.signed(value) }}</text>
         </template>
         <image v-if="shown.includes('output')" :href="pip" :x="map.jets.x - 14" :y="map.jets.y - 14" width="28" height="28" />
       </g>

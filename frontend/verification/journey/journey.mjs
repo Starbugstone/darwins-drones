@@ -3270,7 +3270,7 @@ async function smallerMemory(page, run, old) {
     await page.reload()
     await note.waitFor()
     assert.equal(await note.innerText(),
-      old.name + ' flies without gravity now and is more fragile, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.', visit)
+      old.name + ' now steers with two controls, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.', visit)
     assert.equal(await page.getByRole('alert').count(), 0, 'An old bot reads like an error')
     assert.equal(running(page).length, 0)
     await openPanel(page, 'bot')
@@ -3279,7 +3279,7 @@ async function smallerMemory(page, run, old) {
     assert.equal(await bot(page, 'name').inputValue(), old.name)
     assert.equal(await bot(page, 'total').locator('b').textContent(), '0')
     assert.equal(await page.getByTestId('bots-archived').innerText(),
-      'One older bot stays on this device, unchanged. Bots that learned to fly with gravity can’t fly any more.')
+      'One older bot stays on this device, unchanged. Older brains can’t use the new flight controls.')
     assert.deepEqual(await history(page), [])
     assert(await action(page).and(button(page, 'Teach ' + old.name + ' to fly')).isEnabled())
     assert.equal(await course(page), old.style)

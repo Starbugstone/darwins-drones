@@ -26,7 +26,7 @@ cave.gates = cave.gates.map(gate => {
 writeFileSync(join(folder, 'cave.json'), JSON.stringify(cave))
 for (const { a } of cave.gates) console.log(`secret ${String(a[0]).slice(0, 9)}`)
 
-const bots = { finish: straightOn(), hover: new Uint8Array(26752), refused: new Uint8Array(26752).fill(255) }
+const bots = { finish: straightOn(), hover: new Uint8Array(26456), refused: new Uint8Array(26456).fill(255) }
 for (const [name, brain] of Object.entries(bots)) {
   const [{ summary, recording, error }] = fly(engine, [{ cave, brain }])
   const { outcome, hp, gates, ms, reached } = summary ?? {}

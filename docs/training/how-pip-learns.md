@@ -13,7 +13,7 @@
 
 | Chapter | What you can do there |
 | --- | --- |
-| **Is it a real brain?** | Compare Pip's 6,688 numbers with a large language AI. |
+| **Is it a real brain?** | Compare Pip's 6,614 numbers with a large language AI. |
 | **One thought, step by step** | Play a test flight and follow each decision from the sensors to the jets. |
 | **Be a neuron** | Set two weights by hand until a practice neuron gives three right answers. |
 | **What she keeps and what she forgets** | Wipe her memory in the middle of a flight and see what she would do. |

@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { compareTicks, verifyTicks } from './ticks.mjs'
 
 const row = (tick, fields = {}) => ({
-  tick, x: 8, y: 6, a: 0, dx: 0, dy: 0, jets: [0, 0, 0, 0], choices: [0.5, 0.5, 0.5, 0.5],
+  tick, x: 8, y: 6, a: 0, dx: 0, dy: 0, jets: [0, 0, 0, 0], choices: [0.5, -0.5],
   hp: 100, touching: [false, false, false, false], checkpoint: false, finished: false,
   progress: 0, ...fields,
 })
@@ -16,7 +16,7 @@ function fixture(id, tag, style, rows, edits) {
 }
 
 const hit = { touching: [true, false, false, false], hp: 60 }
-const raw = JSON.stringify({ version: 2, fixtures: [
+const raw = JSON.stringify({ version: 3, fixtures: [
   fixture('finish', 'Pip!', 'chamber', [
     row(1), row(2, { checkpoint: true }), row(3, { checkpoint: true, finished: true, progress: 1 }),
   ], { finish: 1000, progress: 500, checkpoint: 200, health: 50, time: -0.0125 }),
@@ -35,7 +35,7 @@ function change(edit) {
 
 test('tick receipt distinguishes new contacts, continued contact and simultaneous sides', () => {
   const { version, sha256, fixtures: [finish, impact, timeout] } = compareTicks(raw, raw)
-  assert.equal(version, 2)
+  assert.equal(version, 3)
   assert.equal(sha256, createHash('sha256').update(raw).digest('hex'))
   assert.equal(finish.checkpointTick, 2)
   assert.equal(finish.finishTick, 3)
@@ -52,14 +52,14 @@ test('the real fixture check rejects matching traces that drift from the version
   const drift = change(finish => { finish.rows[0].x += 0.125 })
   const hash = createHash('sha256').update(drift).digest('hex')
   assert.throws(() => verifyTicks(drift, drift),
-    new RegExp(`practiceFixtures v2 SHA-256 mismatch. Expected [a-f0-9]{64}, got ${hash} in both runtimes`))
+    new RegExp(`practiceFixtures v3 SHA-256 mismatch. Expected [a-f0-9]{64}, got ${hash} in both runtimes`))
 })
 
 test('invalid JSON and an unexpected fixture version fail before the digest check', () => {
   assert.throws(() => verifyTicks('{', '{'), /Node practiceFixtures returned invalid JSON/)
   assert.throws(() => verifyTicks(raw, '{'), /Worker practiceFixtures returned invalid JSON/)
-  const unknown = JSON.stringify({ ...JSON.parse(raw), version: 3 })
-  assert.throws(() => verifyTicks(unknown, unknown), /practiceFixtures\.version: expected 2, got 3/)
+  const unknown = JSON.stringify({ ...JSON.parse(raw), version: 4 })
+  assert.throws(() => verifyTicks(unknown, unknown), /practiceFixtures\.version: expected 3, got 4/)
 })
 
 test('the first changed tick and field precede later drift and the final score', () => {
@@ -90,7 +90,7 @@ test('agreement cannot mask invalid tick fields, events or scores', () => {
   reject((_, impact) => { impact.style = 'gentle' }, /impact.style/)
   reject(finish => { delete finish.rows[0].jets }, /finish tick 1 missing jets/)
   reject(finish => { finish.rows[0].jets.pop() }, /finish tick 1.jets/)
-  reject(finish => { finish.rows[0].choices[3] = 1.5 }, /finish tick 1.choices/)
+  reject(finish => { finish.rows[0].choices[1] = 1.5 }, /finish tick 1.choices/)
   reject(finish => { finish.rows[0].turn = 0 }, /finish tick 1 unexpected turn/)
   reject(finish => { finish.rows[1].tick++ }, /finish tick 2.tick/)
   reject(finish => { finish.rows[0].a = null }, /finish tick 1.a/)

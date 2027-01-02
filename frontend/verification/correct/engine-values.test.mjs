@@ -46,7 +46,7 @@ describe('values copied from the engine', () => {
   // The size of the memory is written once on each side. A brain of another size can't fly here.
   it('frontend/src/brain-data/shape.ts gives the network its engine flies', () => {
     const preset = 'engine/neural/src/lib.rs'
-    const found = [...read(preset).matchAll(/\bpub type GameV\d+ = Preset<([\d, ]+)>;/g)]
+    const found = [...read(preset).matchAll(/\bpub type GameV\d+ = Preset<([\d, ]+), true>;/g)]
     expect(found, `Expected one game preset in ${preset}. Update the pattern if the code moved.`).toHaveLength(1)
     expect([layout, ...dimensions], `Give the game preset from ${preset}.`).toEqual(found[0][1].split(',').map(Number))
   })
@@ -117,11 +117,11 @@ describe('values copied from the engine', () => {
       .toEqual([single, 2 * screen, 6 * screen, 2 * room, 6 * room].map(seconds => usual / seconds))
   })
 
-  it.each([['en', /\boff up to ([\d.]+)/], ['fr', /éteint jusqu’à ([\d,]+)/]])('the %s jet text gives the answer that starts a jet', (lang, limit) => {
+  it.each([['en', /From −([\d.]+)/], ['fr', /Entre −([\d,]+)/]])('the %s jet text gives the answer that starts a jet', (lang, limit) => {
     const motion = 'engine/experiment/src/game/motion.rs'
-    const slope = engine(motion, /\bchoice: f32\| \(([\d.]+) \* choice - 1\.0\)\.max\(0\.0\)/g)
+    const neutral = engine(motion, /const NEUTRAL: f32 = ([\d.]+)/g)
     expect(Number(copy[lang].about.output.match(limit)?.[1].replace(',', '.')),
-      `Give the limit from powers() in ${motion} in frontend/src/inspector/copy.ts.`).toBe(1 / slope)
+      `Give the limit from thrust() in ${motion} in frontend/src/inspector/copy.ts.`).toBe(neutral)
   })
 })
 

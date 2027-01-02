@@ -8,7 +8,7 @@ export interface Replay {
   generation: number
   /** The champion as `latest`, beside the winner it is compared with. */
   comparison: Comparison
-  /** The 31 inputs at each decision of `comparison.latest`, 30 per second. */
+  /** The 29 inputs at each decision of `comparison.latest`, 30 per second. */
   inputs: number[][]
   /** The bot's very first champion in the same caves, when a later level still has her. */
   firstChampion?: { run: Run, stats: Stats }

@@ -56,6 +56,10 @@ If the browser allows no saves, or you choose to [play without saving](#play-wit
 
 Public registration isn't open yet. An account will be free, and training never needs one. **Free accounts**, in **Profile**, marks what an account may add as **Planned**. Nothing there is open, and playing as a guest earns nothing towards it. Guest play sends your saves nowhere. The [preprod test build](../../frontend/verification/accounts/README.md#what-is-saved) has five private slots. Signing in leaves your guest bot on this device.
 
+### A bot that used four outputs
+
+Pip now chooses a direction and strength for each axis. A brain trained with four independent jet controls cannot fly with these controls. Guest bots start again as described below. The game keeps the original save.
+
 ### A bot that learned to fly with gravity
 
 Pip now flies [as if in space](pip-reactions.md#read-the-four-jets). Nothing pulls her down and nothing slows her, so she has to steer and brake with all four jets. She is also [more fragile](levels.md#check-the-gates-and-wall-contacts), so a hit costs her more. A brain that learned to hold her up against gravity can't fly here. Every bot starts again from zero.
@@ -161,7 +165,7 @@ The game uses separate `localStorage` keys for the profile, display choices, sou
 | Generation history | Generation number, evaluated count, population size, completion status, training flight time, and summaries of scores, rewards, completion, progress, and health. Every tenth generation also stores validation seeds and statistics for the starting population and each tested champion. The last one also stores how many caves the winner of the [final exam](evolution.md#the-final-exam) finished. |
 | Earlier levels | The previous level's last saved details and summaries, without a restorable population. |
 
-With 256 pilots, the weights alone take 6,848,512 bytes at 6,688 four-byte weights per pilot. Compact summaries let the chart grow without storing another population for every generation. The tab keeps checkpoint bytes for your active bot only. It knows older bots by their details alone.
+With 256 pilots, the weights alone take 6,772,736 bytes at 6,614 four-byte weights per pilot. Compact summaries let the chart grow without storing another population for every generation. The tab keeps checkpoint bytes for your active bot only. It knows older bots by their details alone.
 
 The saved history restores the chart and **Generation 1 training** counts. **Latest validation** shows the most recent saved batch of three caves. It lists the starting population, this level's first champion, and the champion from that validation generation. A level with fewer than ten completed generations has no validation batch.
 
@@ -249,7 +253,7 @@ The game stores bot details and checkpoint bytes separately in version 2 of its 
 
 The checkpoint records which body flew the level. If an earlier game let you pick another body without training it, your bot keeps the body from its last checkpoint and the outfit you applied. The browser [keeps the recorded body beside the plan](../../frontend/src/bot-store/metadata.ts) so an older game can still read the plan and explain why it can't fly that body. Opening the save restores the recorded body even if an older game dropped the label during a rename.
 
-The engine checks the binary checkpoint separately on resume and continuation. It requires the `PIPS` version 5 format and the matching game build, `dd-experiment@0.1.0`. The engine also checks the network dimensions, parameter count, record lengths, checksum, and pilot values.
+The engine checks the binary checkpoint separately on resume and continuation. It requires the `PIPS` version 6 format and the matching game build, `dd-experiment@0.1.0`. The engine also checks the network dimensions, parameter count, record lengths, checksum, and pilot values.
 
 | Rules in the checkpoint | Required version |
 | --- | --- |
@@ -258,11 +262,11 @@ The engine checks the binary checkpoint separately on resume and continuation. I
 | Vertical cave or [custom room cards](levels.md#build-a-cave-with-room-cards) | Generator 5 |
 | Plan with [extra rewards](evolution.md#rewards-for-how-she-flies), or with `time` above 3 | Rewards 7 |
 | Every other plan | Rewards 6 |
-| Pip | Motion 7, with no `chassis` field |
-| Miso, Zip or Luma | Motion 8, including the matching [body identifier](../../engine/experiment/README.md#flight-bodies) |
-| All | Input order 3, network layout 3, seed schedule 1, and evolution 1 |
+| Pip | Motion 9, with no `chassis` field |
+| Miso, Zip or Luma | Motion 10, including the matching [body identifier](../../engine/experiment/README.md#flight-bodies) |
+| All | Input order 4, network layout 4, seed schedule 1, and evolution 1 |
 
-Formats 1 to 3 have [the smaller memory](#a-bot-with-a-smaller-memory), and formats 1 and 2 also come from before the four jets. Format 4 has the same memory as today, but no [copy of the first brain](#her-first-brain). The game recognizes them by the version number at the start of the save, sets the bot aside, and never sends its brain to the engine. An older game does the opposite: it refuses a version 5 save and leaves it as it is.
+Formats 1 to 4 come from before weightless flight. Format 5 already has 32 memory cells and keeps the first champion, but uses the older four-output brain.
 
 A save can pass the browser checks and still fail the engine checks, for example after a change to one of the rules above.
 

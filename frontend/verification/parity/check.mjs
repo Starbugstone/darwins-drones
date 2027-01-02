@@ -177,6 +177,7 @@ const LEAN = 0.35
 function fourPowers(values, high, valid, label) {
   assert(Array.isArray(values) && values.length === 4 && values.every(v => valid(v) && v >= 0 && v <= high),
     `${label} must be four numbers in [0, ${high}]`)
+  assert(!(values[0] && values[1]) && !(values[2] && values[3]), `${label} fired opposing jets`)
 }
 
 function poses(track, room, label) {
@@ -246,9 +247,12 @@ function replay(run, config, label) {
     const tick = i === frames.length - 1 ? tickAt(run.ms) : i * 8
     assert.equal(frame.t, Math.round(tick * 1000 / 120), 'unexpected recorded frame time')
     assert(tick <= i * 8, 'missing replay frame')
-    for (const key of ['choices', 'jets']) {
-      fourPowers(frame[key], 1, Number.isFinite, `${label} frame ${i} ${key}`)
-      if (i === 0) equal([0, 0, 0, 0], frame[key], `${label} initial ${key}`)
+    assert(Array.isArray(frame.choices) && frame.choices.length === 2 &&
+      frame.choices.every(value => Number.isFinite(value) && Math.abs(value) <= 1), `${label} frame ${i} choices`)
+    fourPowers(frame.jets, 1, Number.isFinite, `${label} frame ${i} jets`)
+    if (i === 0) {
+      equal([0, 0], frame.choices, `${label} initial choices`)
+      equal([0, 0, 0, 0], frame.jets, `${label} initial jets`)
     }
     tuple(frame.memory, current.memory)
     assert.equal(frame.rays.length, 22)

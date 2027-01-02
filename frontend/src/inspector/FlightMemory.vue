@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { Lang } from '../types'
-import { copy, formats, unitCode, unitName } from './copy'
+import { copy, formats, unitName } from './copy'
 import { traceLayout, traces } from './geometry'
-import { isUnit, lookCount, lookRange, pushes, sizes, type Target } from './layout'
+import { inputAt, isUnit, lookCount, lookRange, pushes, sizes, type Target } from './layout'
 import type { Moment } from './recording'
 import { useCanvas } from './useCanvas'
 
@@ -67,7 +67,9 @@ useCanvas(canvas, () => parts.value.height, () => [props.moments, parts.value, u
   if (at.own !== undefined) {
     const index = input.value!
     caption(unitName({ layer: 'input', index }, props.lang), at.own)
-    bars(at.own + traces.jet, traces.jet - 5, ({ inputs }) => inputs[index])
+    const signed = index >= inputAt.jets && index < inputAt.health
+    const height = signed ? traces.jet / 2 : traces.jet
+    bars(at.own + height, height - 3, ({ inputs }) => inputs[index])
   }
   if (at.short !== undefined && at.long !== undefined) {
     const range = (index: number) => text.value.distance(String(lookRange(index)))
@@ -109,11 +111,11 @@ useCanvas(canvas, () => parts.value.height, () => [props.moments, parts.value, u
     bars(top + traces.memory / 2, traces.memory / 2 - 1, moment => moment.memory[index])
     name('M' + (index + 1), top + traces.memory / 2, index === unit.value)
   }
-  caption(text.value.layers.output, at.jets)
+  caption(text.value.jetPower, at.jets)
   for (const index of pushes.keys()) {
     const base = at.jets + (index + 1) * traces.jet
     bars(base, traces.jet - 5, moment => moment.jets[index])
-    name(unitCode({ layer: 'output', index }, text.value), base - traces.jet / 2 + 3)
+    name('↑↓←→'[index]!, base - traces.jet / 2 + 3)
   }
 })
 

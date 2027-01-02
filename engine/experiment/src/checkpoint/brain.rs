@@ -42,7 +42,7 @@ mod tests {
             .iter()
             .flat_map(|weight| weight.to_le_bytes())
             .collect();
-        assert_eq!(brain.len(), 26_752);
+        assert_eq!(brain.len(), 26_456);
         assert!(brain == weights);
 
         save[100] ^= 1;
@@ -52,6 +52,6 @@ mod tests {
     /// A race takes brains of one kind only. The server has room for 40 characters.
     #[test]
     fn the_kind_changes_only_together_with_the_rules() {
-        assert_eq!(Session::brain_kind(), "motion 7, inputs 3, network 3");
+        assert_eq!(Session::brain_kind(), "motion 9, inputs 4, network 4");
     }
 }

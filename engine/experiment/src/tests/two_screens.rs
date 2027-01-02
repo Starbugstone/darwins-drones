@@ -656,8 +656,8 @@ fn train(
             // jets, so a run under its name stops here.
             let versions = match (study.name, study.scrolling) {
                 ("twoScreens", _) => [4, 3, 3],
-                (_, true) => [4, 7, 6],
-                (_, false) => [3, 7, 6],
+                (_, true) => [4, 9, 6],
+                (_, false) => [3, 9, 6],
             };
             let rules = ["generator", "motion", "rewards"].into_iter();
             for (rule, version) in rules.zip(versions) {

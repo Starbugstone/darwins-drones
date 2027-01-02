@@ -14,7 +14,7 @@ export type Champion = Readonly<{
   /** Generator 5 counts rooms. */
   screens: number
   layout: typeof layout
-  inputOrder: 3
+  inputOrder: 4
   dimensions: typeof dimensions
   parameters: number
   sigma: number
@@ -40,7 +40,7 @@ function validPilot({ sigma, weights }: Pick<Champion, 'weights' | 'sigma'>) {
 }
 
 function matchesLayout(data: Champion) {
-  return data.layout === layout && data.inputOrder === 3 && data.parameters === parameterCount &&
+  return data.layout === layout && data.inputOrder === 4 && data.parameters === parameterCount &&
     Array.isArray(data.dimensions) && data.dimensions.length === dimensions.length &&
     dimensions.every((n, i) => data.dimensions[i] === n) &&
     Array.isArray(data.blocks) && data.blocks.length === blocks.length &&

@@ -1,7 +1,7 @@
-//! The game's version 3 network uses a dense encoder, a GRU, a dense decoder,
-//! and a sigmoid head. All layers use `f32`.
+//! The game's version 4 network uses a dense encoder, a GRU, a dense decoder,
+//! and a signed tanh head. All layers use `f32`.
 //!
-//! [`Network`] uses the [`GameV3`] preset and holds [`PARAM_COUNT`] weights in one
+//! [`Network`] uses the [`GameV4`] preset and holds [`PARAM_COUNT`] weights in one
 //! flat slice. To test other sizes, declare a separate [`Preset`] at compile time.
 //!
 //! ```
@@ -9,7 +9,7 @@
 //!
 //! let network = Network::from_slice(&[0.0; PARAM_COUNT])?;
 //! let mut state = State::default();
-//! assert_eq!(network.step(&[0.0; INPUTS], &mut state), [0.5; 4]);
+//! assert_eq!(network.step(&[0.0; INPUTS], &mut state), [0.0; 2]);
 //! # Ok::<(), dd_neural::WeightsError>(())
 //! ```
 
@@ -21,12 +21,12 @@ mod preset;
 
 pub use preset::{Layout, LoadError, Memory, Preset, WeightsError};
 
-/// The game's fixed version 3 architecture. Give experiments their own preset.
+/// The game's fixed version 4 architecture. Give experiments their own preset.
 /// Version 2 had 16 memory values. Version 1 also had 32 inputs and two outputs.
 /// The weights of either are never converted.
-pub type GameV3 = Preset<3, 31, 24, 32, 12, 4>;
+pub type GameV4 = Preset<4, 29, 24, 32, 12, 2, true>;
 /// The network used by the game.
-pub type Network = GameV3;
+pub type Network = GameV4;
 /// Recurrent memory for one game sequence.
 pub type State = Memory<HIDDEN>;
 
@@ -40,10 +40,10 @@ pub const OUTPUTS: usize = Network::LAYOUT.outputs;
 pub const PARAM_COUNT: usize = Network::PARAM_COUNT;
 
 const _: () = {
-    assert!(Network::LAYOUT.version == 3);
-    assert!(INPUTS == 31 && Network::LAYOUT.encoded == 24);
+    assert!(Network::LAYOUT.version == 4);
+    assert!(INPUTS == 29 && Network::LAYOUT.encoded == 24);
     assert!(HIDDEN == 32 && Network::LAYOUT.decoded == 12);
-    assert!(OUTPUTS == 4 && PARAM_COUNT == 6688);
+    assert!(OUTPUTS == 2 && PARAM_COUNT == 6614);
 };
 
 #[cfg(test)]
@@ -89,21 +89,19 @@ mod tests {
     fn follows_the_documented_layout() {
         let mut weights = [0.0; PARAM_COUNT];
         for (index, value) in [
-            (67, 1.5),     // encoder W[2, 5]
-            (746, 0.25),   // encoder b[2]
-            (2563, -0.75), // update b[3]
-            (4393, 1.5),   // reset b[9]
-            (4490, 2.0),   // candidate W[3, 2]
-            (4634, -1.25), // candidate W[9, 2]
-            (5289, 3.0),   // candidate U[3, 9]
-            (6211, -0.5),  // candidate b[3]
-            (6467, 1.25),  // decoder W[7, 3]
-            (6631, 0.125), // decoder b[7]
-            (6655, -3.0),  // head W[1, 7]
-            (6679, 2.0),   // head W[3, 7]
-            (6684, -0.25), // head b[0]
-            (6685, 0.75),  // head b[1]
-            (6687, -1.5),  // head b[3]
+            (63, 1.5),     // encoder W[2, 5]
+            (698, 0.25),   // encoder b[2]
+            (2515, -0.75), // update b[3]
+            (4345, 1.5),   // reset b[9]
+            (4442, 2.0),   // candidate W[3, 2]
+            (4586, -1.25), // candidate W[9, 2]
+            (5241, 3.0),   // candidate U[3, 9]
+            (6163, -0.5),  // candidate b[3]
+            (6419, 1.25),  // decoder W[7, 3]
+            (6583, 0.125), // decoder b[7]
+            (6607, -3.0),  // head W[1, 7]
+            (6612, -0.25), // head b[0]
+            (6613, 0.75),  // head b[1]
         ] {
             weights[index] = value;
         }
@@ -135,11 +133,9 @@ mod tests {
                 };
                 close(h, expected);
             }
-            close(output[0], sigmoid(-0.25));
+            close(output[0], (-0.125_f64).tanh());
             let decoded = (1.25 * h3 + 0.125).tanh();
-            close(output[1], sigmoid(-3.0 * decoded + 0.75));
-            close(output[2], 0.5);
-            close(output[3], sigmoid(2.0 * decoded - 1.5));
+            close(output[1], (-1.5 * decoded + 0.375).tanh());
         }
     }
 
@@ -179,7 +175,7 @@ mod tests {
                 for t in 0..4 {
                     let x = std::array::from_fn(|i| limit * signs[(i + t) % 2]);
                     let output = network.step(&x, &mut state);
-                    assert!(output.iter().all(|y| (0.0..=1.0).contains(y)));
+                    assert!(output.iter().all(|y| (-1.0..=1.0).contains(y)));
                     assert!(state.as_array().iter().all(|h| (-1.0..=1.0).contains(h)));
                 }
             }

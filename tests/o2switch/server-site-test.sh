@@ -507,7 +507,7 @@ race() {
   mkdir -p "$races"
   mkdir -m 700 "$races/$its_id"
   cp "$2"/dd_web* "$races/$its_id/"
-  host_sql "$database" -e "INSERT INTO race (id, opens_at, closes_at, brain_kind) VALUES (0x${its_id//-/}, UTC_TIMESTAMP() - INTERVAL 1 DAY, UTC_TIMESTAMP() + INTERVAL 1 DAY, 'motion 7, inputs 3, network 3')"
+  host_sql "$database" -e "INSERT INTO race (id, opens_at, closes_at, brain_kind) VALUES (0x${its_id//-/}, UTC_TIMESTAMP() - INTERVAL 1 DAY, UTC_TIMESTAMP() + INTERVAL 1 DAY, 'motion 9, inputs 4, network 4')"
 }
 # challenge NAME look|send|choose ...: what the server answers this player. Each answer stays in a file, which the search for the cave reads too.
 challenge() {

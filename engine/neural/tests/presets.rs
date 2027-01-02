@@ -1,25 +1,25 @@
 //! Synthetic presets exercise the same layers as the fixed game network.
 
-use dd_neural::{GameV3, Layout, LoadError, Network, Preset, WeightsError};
+use dd_neural::{GameV4, Layout, LoadError, Network, Preset, WeightsError};
 
 type Experiment = Preset<4, 33, 10, 40, 7, 2>;
 
 #[test]
 fn versioned_weights_require_matching_dimensions_even_at_the_same_length() {
     // A different shape can have exactly as many weights as the game.
-    type SameCount = Preset<5, 24, 26, 32, 10, 4>;
-    assert_eq!(SameCount::PARAM_COUNT, 6688);
-    let weights = [0.0; 6688];
-    let game = GameV3::LAYOUT;
+    type SameCount = Preset<5, 37, 21, 32, 18, 2>;
+    assert_eq!(SameCount::PARAM_COUNT, 6614);
+    let weights = [0.0; 6614];
+    let game = GameV4::LAYOUT;
     assert_eq!(
         game,
         Layout {
-            version: 3,
-            inputs: 31,
+            version: 4,
+            inputs: 29,
             encoded: 24,
             hidden: 32,
             decoded: 12,
-            outputs: 4,
+            outputs: 2,
         }
     );
     Network::from_versioned_slice(game, &weights).unwrap();
@@ -38,7 +38,7 @@ fn versioned_weights_require_matching_dimensions_even_at_the_same_length() {
             decoded: 10,
             ..game
         },
-        Layout { outputs: 2, ..game },
+        Layout { outputs: 4, ..game },
     ] {
         let error = Network::from_versioned_slice(actual, &weights).unwrap_err();
         assert_eq!(
@@ -60,7 +60,7 @@ fn each_preset_checks_its_own_weight_count_and_values() {
         Network::from_slice(&weights).unwrap_err(),
         WeightsError::Length { actual: 6763 }
     );
-    for actual in [6688, 6762, 6764] {
+    for actual in [6614, 6762, 6764] {
         let error =
             Experiment::from_versioned_slice(Experiment::LAYOUT, &vec![0.0; actual]).unwrap_err();
         assert_eq!(error, LoadError::Weights(WeightsError::Length { actual }));

@@ -5,11 +5,11 @@ export interface Moment {
   t: number
   hp: number
   memory: number[]
-  /** Pip's last answer for each jet, still zero before the first decision. She reads them again. */
+  /** Pip's last answer for each axis, still zero before the first decision. She reads them again. */
   choices: readonly number[]
   /** The power each jet gives now, as its puff shows it. */
   jets: readonly number[]
-  /** The 31 inputs at this instant. The ones the sample doesn't hold are undefined. */
+  /** The 29 inputs at this instant. The ones the sample doesn't hold are undefined. */
   inputs: (number | undefined)[]
   /** Geometric ray lengths before the cavern closing-speed adjustment. */
   distances?: (number | undefined)[]
@@ -17,8 +17,8 @@ export interface Moment {
 
 const within = (value: unknown, low: number, high: number) =>
   typeof value === 'number' && value >= low && value <= high
-const four = (values?: readonly number[]): values is readonly number[] =>
-  values?.length === sizes.output && values.every(value => within(value, 0, 1))
+const valid = (values: readonly number[] | undefined, width: number, min: number): values is readonly number[] =>
+  values?.length === width && values.every(value => within(value, min, 1))
 
 /**
  * Ray endpoints always describe the physical wall. Caverns can also record the adjusted readings.
@@ -49,7 +49,7 @@ export function readFlight(run?: Run) {
   for (const frame of frames) {
     const { t, hp, memory, choices, jets } = frame
     if (t >= 0 && within(hp, 0, 100) && memory?.length === sizes.memory && memory.every(value => within(value, -1, 1)) &&
-        four(choices) && four(jets)) {
+        valid(choices, sizes.output, -1) && valid(jets, 4, 0)) {
       const inputs = readInputs(frame, choices)
       const moment: Moment = { t, hp, memory, choices, jets, inputs }
       if (Array.isArray(frame.clearance) && frame.clearance.length === lookCount && frame.clearance.every(n => within(n, 0, 1))) {
