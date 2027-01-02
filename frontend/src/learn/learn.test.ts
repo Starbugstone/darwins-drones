@@ -260,6 +260,15 @@ describe('the page', () => {
     for (const name of copy[lang].names) expect(html).toContain(name)
   })
 
+  it('stacks the eight Eiffel Towers in one vertical column beside the paper stack', async () => {
+    const { html } = await page('en')
+    const svg = html.match(/<svg class="paper"[\s\S]*?<\/svg>/)?.[0] ?? ''
+    const towers = [...svg.matchAll(/transform="translate\((\d+) (\d+)\)"/g)].map(([, x, y]) => [Number(x), Number(y)] as const)
+    expect(towers).toHaveLength(8)
+    expect(new Set(towers.map(([x]) => x)).size).toBe(1)
+    expect(new Set(towers.map(([, y]) => y)).size).toBe(8)
+  })
+
   it.each(['en', 'fr'] as const)('separates flight notes, training memories and the exam in %s', async lang => {
     const { html } = await page(lang)
     const chapter = (n: number) => html.split(`id="learn-${n}"`)[1]!.split('</section>')[0]!.replace(/<[^>]+>/g, '')
