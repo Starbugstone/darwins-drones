@@ -19,13 +19,13 @@ export function lookAngle(index: number): number | undefined {
   if (index < lookCount) return -37.5 + (index - 16) * 15
 }
 
-const heatStops = [
+const heatStops: ReadonlyArray<readonly [number, readonly [number, number, number]]> = [
   [0, [75, 195, 247]],
   [.3, [109, 232, 235]],
   [.55, [255, 218, 92]],
   [.78, [255, 138, 52]],
   [1, [255, 48, 76]],
-] as const
+]
 
 /** Matches `sensorColor` from clear (0) to wall contact (1) for CSS keys. */
 export const sensorGradient = 'linear-gradient(90deg, #4bc3f7 0%, #6de8eb 30%, #ffda5c 55%, #ff8a34 78%, #ff304c 100%)'
@@ -41,7 +41,7 @@ export function sensorActivity(reading: number, range: number, bodyRadius = 0): 
 /** Smooth cool-to-hot colour for a sensor's visual activity (0..1). */
 export function sensorColor(activity: number, alpha = 1): string {
   const h = Math.max(0, Math.min(1, activity))
-  let lo = heatStops[0], hi = heatStops[heatStops.length - 1]!
+  let lo = heatStops[0]!, hi = heatStops[heatStops.length - 1]!
   for (let i = 1; i < heatStops.length; i++) {
     if (h <= heatStops[i]![0]) {
       lo = heatStops[i - 1]!

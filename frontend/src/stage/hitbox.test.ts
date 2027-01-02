@@ -763,14 +763,15 @@ it('shifts sensor rays along a cool-to-hot gradient as walls get closer and pain
 
   const drawn: Array<{ fill: string; size: number; x: number; y: number }> = []
   const accents: string[] = []
-  const ctx = {
+  const state = {
     strokeStyle: '', fillStyle: '', lineWidth: 1,
     save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(),
     stroke() {
-      if (this.strokeStyle === '#ffa0d5' || this.strokeStyle === '#74ffaf') accents.push(this.strokeStyle)
+      if (state.strokeStyle === '#ffa0d5' || state.strokeStyle === '#74ffaf') accents.push(state.strokeStyle)
     },
-    fillRect(x: number, y: number, w: number) { drawn.push({ fill: this.fillStyle, size: w, x, y }) },
-  } as unknown as CanvasRenderingContext2D
+    fillRect(x: number, y: number, w: number) { drawn.push({ fill: state.fillStyle, size: w, x, y }) },
+  }
+  const ctx = state as unknown as CanvasRenderingContext2D
   const view = { x: (v: number) => v, y: (v: number) => v } as unknown as Camera['view']
   const frameRays = Array.from({ length: lookCount }, (_, i) => {
     const range = lookRange(i)!
