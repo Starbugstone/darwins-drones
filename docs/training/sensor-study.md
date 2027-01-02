@@ -1,14 +1,14 @@
 # Do braking warnings help Pip finish?
 
-We kept Pip’s current sensors. Two experimental brains judged distance more finely near walls, estimated how soon they would hit rock and allowed for the time it takes to reverse thrust. Neither completed more flights after 30 generations on this course. The blended version put all three signals into the existing wall readings. The separate version gave Pip two extra inputs for collision timing and braking. She still had to learn when to slow down.
+We kept Pip’s current sensors. **Neither prototype showed a reliable improvement.** Both finished fewer flights in this trial, but results varied enough across the 12 training runs that we cannot conclude either design makes Pip worse in general.
 
-## What went wrong
+Both prototypes made small changes in distance easier to detect near walls, estimated time to impact and allowed for the time it takes to reverse thrust. The blended version put all three signals into the existing wall readings. The separate version gave Pip two extra inputs for collision timing and braking. We tested the three ideas together, so we cannot tell which helped or hurt.
 
-The blended brain got through Great cavern 475 times in 768 attempts at generation 30, ten more exits than the current brain. It reached the last room with a median of 7.79 seconds left, compared with 9.22 seconds for the current brain. In that last room, 170 flights timed out, up from 32. The blended brain lost all HP less often overall but finished fewer flights in seven of the twelve training runs.
+## Where flights ended
 
-The separate brain lost all HP on 378 of 768 flights at generation 30, compared with 269 for the current brain. Even after leaving the cavern, 149 pilots ran out of HP in Passage. Its successful flights had a shorter median time, but that comparison leaves out more than two thirds of the separate brain’s attempts.
+At generation 30 the blended brain got through Great cavern 475 times in 768 attempts. The current brain got through 465 times. The blended pilots that reached Passage had a median of 7.79 seconds left, compared with 9.22 seconds for the current pilots. In Passage, 170 blended flights timed out, up from 32. Just three training runs (6, 7 and 9) accounted for 143 of those 170 timeouts.
 
-The results apply to the two designs and the Explorer-only training plan below. The same seeds produced very different outcomes. A stronger distance signal or a braking estimate might still help with different training incentives.
+The separate brain lost all HP on 378 of 768 flights, compared with 269 for the current brain. Of the 149 losses in Passage, 131 came from runs 0, 8, 9 and 11. Successful flights had a shorter median time, but that comparison leaves out more than two thirds of the separate brain’s attempts. The logs show where flights ended. They cannot establish why a pilot failed.
 
 ## Flight results
 
@@ -42,14 +42,16 @@ Each entry counts finishes out of 64 attempts on the same layouts. Columns ident
 | Separate | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
 | Separate | 30 | 20 | 0 | 14 | 0 | 0 | 54 | 6 | 46 | 2 | 14 | 49 | 11 |
 
+At generation 30 the blended brain beat the current brain on finishes in five runs and trailed in seven. The separate brain won five, tied one and trailed in six. Each run counts once in the comparison, since the 64 flights share a pilot. Two-sided paired sign-flip tests over all 4,096 ways to swap the two designs within runs gave p = 0.52 for blended and p = 0.21 for separate. For flights ending with no HP, the corresponding values were 0.94 and 0.37. These are exploratory comparisons on one course.
+
 ## What Pip could sense
 
 All three versions cast the same 22 rays. The 16 around Pip reach 64 units and the six longer ones reach 96. Two long rays follow travel and the centre of the next gate. The [game at the time of the test](https://github.com/Starbugstone/darwins-drones/tree/70ff58c8f3eebfeff84b0e21e8ca7d1ccfe33b80) uses distance divided by reach. In Great cavern it already reduces that reading for a wall that Pip approaches quickly.
 
-Both experiments replaced that adjustment. They gave more of the input range to nearby rock and estimated time to impact and the room left for braking. They left thrust, impacts, gate targeting and reward calculations alone. Neither version applied the brakes for Pip.
+The current game applies its speed adjustment only in Great cavern. Both prototypes used their new readings everywhere, including during the 20 warm-up generations. Pip reached Shaft down with different training histories. They gave more of the input range to nearby rock and estimated time to impact and the room left for braking. They left thrust, impacts, gate targeting and reward calculations alone. Neither version applied the brakes for Pip.
 
 - **Blended, 29 inputs.** Each ray reported a single clearance value. For a closing wall, half the weight came from distance alone and the rest included the time and braking estimates.
-- **Separate, 31 inputs.** All 22 rays reported proximity. Two extra inputs reported urgency and braking risk along the direction of travel. Changing the network size changed the initial weights and which weights mutations reached. This comparison tests each complete design. It cannot identify the effect of any one change.
+- **Separate, 31 inputs.** All 22 rays reported proximity. Two extra inputs reported urgency and braking risk along the direction of travel. Changing the network size changed the initial weights and which weights mutations reached.
 
 ### From distance to a reading
 
@@ -63,7 +65,7 @@ Blended returned `C × (0.5 + 0.25T + 0.25B)`, or just `C` when stationary or mo
 
 ## How the trials ran
 
-Each design started with 12 populations of 128 pilots. Each trained for ten generations in two screens of Open chamber, then ten in Gentle turns. The three-room course used generator 5 with easy Shaft down, medium Great cavern and easy Passage, without moving obstacles or hazards. Explorer alone paid 0.3 for progress. Early waypoints were on for the first block of ten generations on this course, then off for the next two blocks. Generation 1 already includes the earlier training.
+Each design started with 12 populations of 128 pilots. Each trained for ten generations in two screens of Open chamber, then ten in Gentle turns. The three-room course used generator 5 with easy Shaft down, medium Great cavern and easy Passage, without moving obstacles or hazards. Explorer gave progress a weight of 0.3. All other reward weights were zero. There was no direct incentive to brake, keep HP, finish or save time. A crash cost Pip the further progress she could have made. Waypoint guidance faded over generations 1–5 of the three-room course and stayed off for generations 6–30. Generation 1 already includes the earlier training.
 
 At each measured generation the leading pilot of each population flew 64 held-out layouts without waypoint help. Within each group of six populations, 32 layouts were shared and 32 were unique to each population. Every design used the same layout keys and time limits. Treat the 12 training runs as the independent comparisons. The 768 flights per row reuse pilots and layouts.
 
@@ -72,3 +74,5 @@ The training seeds were 1031, 2027, 3041, 4051, 5077, 6089, 7117, 8111, 9007, 10
 The native trials used Rust 1.85.0 in release mode. The game used input order 5 and 6,614 weights. The separate prototype needed 6,662 weights. In a separate check of 180 head-on stops at 3 to 60 units per second, the median absolute difference between the estimate and tick-by-tick braking was 0.21 units. The largest was just over half a unit. This only tests the calculation. Pip can choose to keep accelerating.
 
 Both prototypes ran in isolated copies of the engine. We tested the first parent in the ranked population. Reward cards still used physical distances to walls. These tests did not change the browser game or its saves.
+
+The rerun of the current sensors matched all 3,840 archived flight records, including the additional generation 11 check. The experimental patches, driver and raw flight logs are in a local evidence bundle outside the repository. The tables and formulas here describe the experiment. Reproducing the exact runs requires that bundle.
