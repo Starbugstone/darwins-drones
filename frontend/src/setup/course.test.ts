@@ -139,6 +139,22 @@ describe('room cards', () => {
     }
   })
 
+  it('enables fading guidance only on new plans that can draw a cavern', () => {
+    const plan = [roomCard('shaft-down'), roomCard('cavern'), roomCard('passage')]
+    const enabled = roomCourse(defaultConfig(), plan)
+    expect(enabled.waypoints).toBe(true)
+    const off = { ...enabled, waypoints: false }
+    expect(normalizePlan(off, 3).waypoints).toBe(false)
+    expect(validCourse(off)).toBe(true)
+    expect(chooseCourse(off, 'gentle')).not.toHaveProperty('waypoints')
+    expect(roomCourse(off, [roomCard('hall'), roomCard('passage')])).not.toHaveProperty('waypoints')
+    expect(roomCourse(defaultConfig(), [roomCard('random'), roomCard('hall')]).waypoints).toBe(true)
+    expect(validCourse({ ...defaultConfig(), waypoints: true })).toBe(false)
+    const { waypoints: _, ...legacy } = enabled
+    expect(validCourse(legacy)).toBe(true)
+    expect(normalizePlan(legacy, 3).waypoints).toBe(true)
+  })
+
   it('rejects mixed generators, malformed records and obstacles the player cannot see', () => {
     const card = roomCard('passage')
     const base = roomCourse(defaultConfig(), [card, roomCard('random')])

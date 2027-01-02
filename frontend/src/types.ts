@@ -85,6 +85,8 @@ export interface Config {
   weights: Weights
   /** Only the values that aren't 0, from -3 to 3. Left out if there are none. */
   extras?: Partial<Record<Extra, number>>
+  /** New cavern plans use the current sensors with or without early waypoints. */
+  waypoints?: boolean
   /** Two card slots. Older saves can have manual weights, three or five slots. */
   cards?: (string | null)[]
 }

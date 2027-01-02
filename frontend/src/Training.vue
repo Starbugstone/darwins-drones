@@ -77,8 +77,8 @@ async function replayGuide() {
 const controls = ref<InstanceType<typeof RunControls>>()
 const setup = ref<InstanceType<typeof Setup>>()
 const building = ref<Blueprint>()
-function applyRooms(route: Blueprint) {
-  setup.value?.applyRooms(route)
+function applyRooms(route: Blueprint, waypoints: boolean) {
+  setup.value?.applyRooms(route, waypoints)
   building.value = undefined
 }
 watch(() => session.draftKey, () => { building.value = undefined })
@@ -421,7 +421,7 @@ const t = computed(() => props.lang === 'fr' ? {
 <template>
   <div class="flightdeck" :class="{ compact, simple, 'goes-on': compact && more }" :data-panel="shownPanel">
     <CardShapes />
-    <RoomBuilder v-if="building && !session.active" :initial="building" :limit="session.maxScreens" :earlier="session.earlier" :lang
+    <RoomBuilder v-if="building && !session.active" :initial="building" :waypoints="config.waypoints" :limit="session.maxScreens" :earlier="session.earlier" :lang
       @apply="applyRooms" @close="building = undefined" />
     <section class="cave flight" :class="{ 'dark-view': !showStage }" :aria-label="t.cave" :inert="covered">
       <RouterLink v-if="canChooseBody && (!simple || session.phase !== 'ready')" to="/workshop" class="first-body" data-testid="preview-body">

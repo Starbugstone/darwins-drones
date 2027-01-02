@@ -54,12 +54,17 @@ export function roomCard(kind: RoomCard['kind']): RoomCard {
   return { kind, difficulty: 'easy', hazard: 'none', mover: 'none', stamp: newSeed() }
 }
 
+export function hasCavern(plan: RoomCard[]) {
+  return plan.some(card => card.kind === 'cavern' || card.kind === 'random')
+}
+
 /** Copy the cards so editing a new course cannot change the remembered one. */
 export function roomCourse(config: Config, plan: RoomCard[]): Config {
-  const { sections: _, ...next } = config
+  const { sections: _, waypoints, ...next } = config
   const seed = config.route?.seed ?? newSeed()
   return {
     ...next, style: 'custom',
+    ...(hasCavern(plan) && { waypoints: waypoints ?? true }),
     route: { version: 5, seed, rooms: plan.length, plan: plan.map(card => ({ ...card })) },
   }
 }
@@ -112,7 +117,8 @@ export function validSections(sections: unknown, limit = maxSections): sections 
   return true
 }
 
-export function validCourse({ style, sections, route }: Pick<Config, 'style' | 'route' | 'sections'>): boolean {
+export function validCourse({ style, sections, route, waypoints }: Pick<Config, 'style' | 'route' | 'sections' | 'waypoints'>): boolean {
+  if (waypoints !== undefined && (typeof waypoints !== 'boolean' || route?.version !== 5 || style !== 'custom')) return false
   if (!styles.includes(style)) return false
   if (route === undefined) return style === 'custom' ? validSections(sections) : sections === undefined
   if (!route || typeof route !== 'object' || Array.isArray(route)) return false
@@ -123,7 +129,7 @@ export function validCourse({ style, sections, route }: Pick<Config, 'style' | '
     if (style === 'random') return !('plan' in route)
     if (style !== 'custom' || !Array.isArray(plan) || rooms !== plan.length) return false
     for (const card of plan) if (!validRoomCard(card)) return false
-    return true
+    return waypoints === undefined || hasCavern(plan)
   }
   if (route.version !== 4) return false
   if (Object.keys(route).some(key => !['version', 'seed', 'screens', 'picks'].includes(key))) return false
@@ -144,6 +150,7 @@ export function chooseCourse(config: Config, course: CourseName, draft?: CourseS
   const vertical = course === 'vertical'
   const next = { ...config, style: vertical ? 'random' as const : course }
   delete next.sections
+  delete next.waypoints
   if (!config.route && !vertical) {
     if (course === 'custom') next.sections = (draft ?? initialSections()).map(section => ({ ...section }))
     return next

@@ -49,14 +49,14 @@ function build() {
     emit('build', rooms.value ?? previousRooms.value ?? startRooms(route.seed))
   }
 }
-function applyRooms(route: Blueprint) {
+function applyRooms(route: Blueprint, waypoints = course.value.waypoints ?? true) {
   if (props.disabled || route.rooms > limit.value) return
   const config = course.value
   if (config.route?.version === 4 && config.style === 'custom') draft.value = config
   if (config.route && !rooms.value) lengths[config.route.version] = routeLength(config.route)
   previousRooms.value = route
   seedText.value = String(route.seed)
-  update(roomCourse({ ...config, route }, route.plan))
+  update(roomCourse({ ...config, route, waypoints }, route.plan))
 }
 watch(() => course.value.route?.seed, () => {
   if (!rooms.value && draft.value?.route?.seed !== course.value.route?.seed) draft.value = undefined
