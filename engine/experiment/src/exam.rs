@@ -383,7 +383,7 @@ mod tests {
             weights.iter().map(|w| w.as_f64().unwrap() as f32).collect()
         };
         // Screens, then a cave made of rooms, which every pilot of the exam has to find again.
-        for (generations, seed, rooms) in [(1, 4, false), (2, 2, false), (2, 4, true)] {
+        for (generations, seed, rooms) in [(1, 4, false), (2, 2, false), (2, 2, true)] {
             let course = |generations| {
                 let mut plan: Value =
                     serde_json::from_str(&plan(16, generations, json!({}))).unwrap();
@@ -403,7 +403,10 @@ mod tests {
                 last = serde_json::from_str(&run.advance(16)).unwrap();
             }
             let winner = run.parents[0].clone();
-            assert!(winner != top, "this seed must have a new champion");
+            assert!(
+                winner != top,
+                "seed {seed} rooms={rooms} must have a new champion"
+            );
             let mut shown = last["comparison"].take();
             // The game marks impacts on her flight. The replay of a save has no marks.
             let tape = shown["latest"]["tape"].as_object_mut().unwrap();

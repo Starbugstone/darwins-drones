@@ -5,7 +5,7 @@ import type { LeadFrame } from '../stage/flightTimeline'
 import type { Look } from '../stage/replay'
 import type { Lang } from '../types'
 
-const props = withDefaults(defineProps<{ frame: LeadFrame; pilot?: number; lang: Lang; look: Look; comparing: boolean; health?: boolean }>(), { health: true })
+const props = withDefaults(defineProps<{ frame: LeadFrame; clock?: { gate: number | null; seconds: number }; pilot?: number; lang: Lang; look: Look; comparing: boolean; health?: boolean }>(), { health: true })
 const canvas = ref<HTMLCanvasElement>()
 watchPostEffect(() => {
   if (canvas.value) drawPortrait(canvas.value, props.look, props.frame)
@@ -54,6 +54,10 @@ const caption = computed(() => {
           {{ frame.hp }}
         </span>
       </div>
+      <div v-if="clock" class="gate-clock" :class="{ urgent: clock.seconds <= 3 }">
+        {{ clock.gate ? (lang === 'fr' ? 'Porte ' : 'Gate ') + clock.gate : lang === 'fr' ? 'Arrivée' : 'Finish' }}
+        · {{ clock.seconds }} s
+      </div>
       <div v-if="health" class="meter" aria-hidden="true"><div :style="{ width: frame.hp + '%' }" /></div>
     </div>
   </div>
@@ -97,6 +101,8 @@ canvas {
   box-shadow: 0 3px 8px #03092140;
   min-width: 0;
 }
+.gate-clock { font-variant-numeric: tabular-nums; color: var(--cyan); margin-bottom: .22em; }
+.gate-clock.urgent { color: #ffba83; }
 .caption { color: #e6f4ff; }
 .solid { width: 1.4em; border-top: 3px solid var(--cyan); }
 .reaction {

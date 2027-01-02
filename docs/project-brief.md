@@ -150,7 +150,7 @@ The clearest demonstration of progress would put an early pilot, an intermediate
 
 ### Flight and collision rules
 
-Launch stationary from a platform. Pass every checkpoint in order and cross the finish within the course time limit with positive HP. Backward flight is allowed. Fuel is unlimited and automatic stabilisation is off. There are no respawns. Manual sandbox flight and Human vs AI races aren't built. If they come, they use practice terrain only.
+Launch stationary from a platform. Pass every checkpoint in order and cross the finish with positive HP before each deadline. In training, each ordered checkpoint starts a fresh allowance for the next gate. Official runs follow the clock in the server’s cave file. Backward flight is allowed. Fuel is unlimited and automatic stabilisation is off. There are no respawns. Manual sandbox flight and Human vs AI races aren't built. If they come, they use practice terrain only.
 
 **30 December 2026.** Pip has four jets: up, down, left, and right, each with variable power. The replay shows a puff at each working jet. She doesn't rotate, and her left jet can fly her backwards. The [first design](implementation-baseline.md#flight-model) had gravity, and two thrusters that could turn the drone. Every body in the [launch roster](#launch-roster) uses Pip’s four controls.
 

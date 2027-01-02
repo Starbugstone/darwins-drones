@@ -43,13 +43,13 @@ export function observeRoutes(offsets) {
       complete: samples.every(({ powers }) => powers.length === 4 && powers.every(power => power >= 0 && power <= 1)),
     }
   }
-  const course = ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards, level }) =>
-    ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards,
+  const course = ({ length, height, screenWidth, timeLimitMs, gateLimitsMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards, level }) =>
+    ({ length, height, screenWidth, timeLimitMs, gateLimitsMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards,
       ...level && {
         rooms: level.rooms.map(room => room.kind),
         cards: level.rooms.map(({ kind, difficulty, hazard }) => [kind, difficulty, hazard]),
         spikes: level.hazards.map(({ room, kind }) => [room, kind]),
-        gates: level.gates.length, size: level.size, timeLimitMs: level.timeLimitMs,
+        gates: level.gates.length, size: level.size, timeLimitMs: level.timeLimitMs, gateLimitsMs: level.gateLimitsMs,
       } })
   Worker.prototype.postMessage = function (request, ...rest) {
     if (request?.inspect instanceof Uint8Array) {
@@ -103,6 +103,7 @@ export function observeRoutes(offsets) {
           recording.groups.push({
             generation: sample.generation, course: course(sample), pilots: sample.pilots, trackCount: sample.tracks.length,
             withSummary: !!summary && generation === sample.generation,
+            deadlineMs: sample.trackDeadlinesMs?.[0],
             ending: ending(sample.leadEvents, last[0], last[4]),
             hits: firstHits(sample.leadEvents),
             jets: jets(sample.tracks[0].map(point => ({ ms: point[0], powers: point.slice(5).map(power => power / 100) }))),
@@ -117,6 +118,7 @@ export function observeRoutes(offsets) {
             checkpointBytes: data.checkpoint?.byteLength, moments: frames.length,
             outcomes: [early, latest].map(({ finished, hp, ms, progress }) => ({ finished, hp, ms, progress })),
             tests: [earlyStats, latestStats],
+            deadlineMs: latest.deadlineMs,
             ending: ending(latest.tape.leadEvents, latest.ms, latest.hp),
             hits: firstHits(latest.tape.leadEvents),
             jets: jets(frames.map(frame => ({ ms: frame.t, powers: frame.jets ?? [] }))),
@@ -424,6 +426,7 @@ function checkCourse(course, { route: { screens }, style, sections }) {
   assert.equal(course.height, 44)
   assert.equal(course.finish, course.length - 5)
   assert.equal(course.timeLimitMs, screens * screenMs)
+  assert.deepEqual(course.gateLimitsMs, Array(screens).fill(screenMs))
   assert.equal(course.checkpoints?.length, screens - 1, 'Expected one checkpoint between sections')
   assert.equal(course.gate, course.checkpoints[0].x)
   assert.deepEqual(course.gateWindow, course.checkpoints[0].window)

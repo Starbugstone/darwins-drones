@@ -109,12 +109,20 @@ const veteran = { ...champion('previous'), first: { weights: firstWeights, sigma
 const firstChampion = { run: run({ finished: false, progress: .31, hp: 0, ms: 1200 }), stats: stats(.125) }
 
 describe('a saved bot', () => {
+  it('counts a live pilot at her own deadline as a timeout even when the course maximum is later', () => {
+    const data = replay()
+    data.current = { ...data.current, timeLimitMs: 30000, trackDeadlinesMs: [18000, 18000, 15000] }
+    const lesson = makeLesson(champion('first'), data, [])
+    expect(lesson.current.tracks.map(track => track.finished)).toEqual([true, false, false])
+  })
+
   it('accepts only a replay of the same champion', () => {
     const read = (changes: object, of = champion('first')) => parseReplay(JSON.stringify({ ...replay(), ...changes }), of)
     expect(read({})).toBeDefined()
     expect(read({ generation: 5 })).toBeUndefined()
     expect(read({ inputs: [[1, 2]] })).toBeUndefined()
     expect(read({ current: undefined })).toBeUndefined()
+    expect(read({ current: { ...replay().current, trackDeadlinesMs: [15000] } })).toBeUndefined()
     // A new bot has its first pilots. A later level doesn't.
     expect(read({ first: undefined })).toBeUndefined()
     expect(read({}, champion('previous'))).toBeUndefined()
@@ -141,6 +149,8 @@ describe('a saved bot', () => {
     expect(inRooms(level.timeLimitMs)).toBeDefined()
     expect(inRooms(level.timeLimitMs + 1)).toBeUndefined()
     expect(inRooms(5000, { gates: [] })).toBeUndefined()
+    expect(inRooms(5000, { gateLimitsMs: [] })).toBeUndefined()
+    expect(inRooms(5000, { gateLimitsMs: [...level.gateLimitsMs].reverse() })).toBeUndefined()
   })
 
   it('counts only flights that ended at the finish', () => {

@@ -134,7 +134,7 @@ export function starterFinish(sample, comparison, { requireClean = false } = {})
   }
   for (const [i, track] of sample.tracks.entries()) {
     const [ms, x, y, , hp] = track.at(-1)
-    if (ms >= sample.timeLimitMs || hp <= 0 || x < sample.finish) continue
+    if (ms >= (sample.trackDeadlinesMs?.[i] ?? sample.timeLimitMs) || hp <= 0 || x < sample.finish) continue
     const afterGate = track.find(p => p[1] >= sample.gate && p[1] < sample.finish)
     assert(afterGate && afterGate[0] < ms, 'starter finish lacks a recorded pose between gate and exit')
     candidates.push({ source: 'training', slot: sample.pilots[i].slot, afterGateMs: afterGate[0], x, y, ms, hp })

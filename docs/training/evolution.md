@@ -115,9 +115,9 @@ For the same seed, **First flight** covers one third of the **Open chamber** dis
 
 ### Scrolling caves
 
-The [terrain design](../project-brief.md#terrain-and-presentation) gives each section one screen. Generator 4 in `engine/experiment/src/game/route.rs` requires an explicit `route` with `version` 4, a nonzero `seed`, and 2 to 6 `screens`. Each screen adds 64 game units and nine seconds to the trial. A checkpoint separates adjacent screens. The finish sits five units before the end.
+The [terrain design](../project-brief.md#terrain-and-presentation) gives each section one screen. Generator 4 in `engine/experiment/src/game/route.rs` requires an explicit `route` with `version` 4, a nonzero `seed`, and 2 to 6 `screens`. Each screen adds 64 game units with a fresh 15-second countdown. A checkpoint separates adjacent screens. The finish sits five units before the end.
 
-For example, a three-screen route has checkpoints at 64 and 128, a finish at 187, and a 27-second limit. Crossing a screen boundary preserves Pip's remaining health, elapsed time, and [GRU memory](neural-network.md#one-decision).
+For example, a three-screen route has checkpoints at 64 and 128, a finish at 187, and three 15-second countdowns (45 seconds at most). Crossing a screen boundary preserves Pip's remaining health, elapsed time, and [GRU memory](neural-network.md#one-decision).
 
 | Style | Window as a fraction of usable height | Midpoint measured from the lower limit |
 | --- | --- | --- |
@@ -133,11 +133,11 @@ The app [unlocks longer routes](bot-memory.md#how-experience-changes-the-next-le
 
 [**Vertical caves**](levels.md#climb-through-vertical-caves) and [custom room plans](levels.md#build-a-cave-with-room-cards) use a different generator. Their rooms come from [generator 5](architecture.md#caves-made-of-rooms), and each opening is a line across the way through instead of a window at one distance.
 
-Scrolling recordings add `screenWidth`, `timeLimitMs`, and an ordered `checkpoints` list. Each entry gives `x` and an optional `window`. The original `gate` and `gateWindow` fields describe the first checkpoint.
+Scrolling recordings add `screenWidth`, `gateLimitsMs`, their sum `timeLimitMs`, and an ordered `checkpoints` list. Each entry gives `x` and an optional `window`. The original `gate` and `gateWindow` fields describe the first checkpoint.
 
 ## How the game measures progress
 
-Pip starts with 100 health points. A finish requires a left-to-right crossing of every checkpoint in order and then the finish line. Each crossing must occur with health left and strictly before the cave's time limit.
+Pip starts with 100 health points. A finish requires a left-to-right crossing of every checkpoint in order and then the finish line. Each crossing must occur with health left and strictly before the current gate deadline.
 
 In `engine/experiment/src/game.rs`, `Trial::advance_route` handles both generators. The tick must start left of the active marker and end on or beyond it. The game interpolates the height of Pip's centre between those positions. Both edges of the window count. A miss leaves the same marker active until Pip crosses inside the window from the left.
 

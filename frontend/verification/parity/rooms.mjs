@@ -25,6 +25,8 @@ function memory(course, time) {
 // The engine's own tests cover walls and gates, and the page's tests what it
 // draws. Here it's enough to know that these replies hold real cave flights.
 function checkLevel(level, rooms, label) {
+  assert.equal(level.gateLimitsMs.length, level.gates.length)
+  assert.equal(level.gateLimitsMs.reduce((sum, ms) => sum + ms, 0), level.timeLimitMs)
   assert.equal(level.layout, 5, label + ' layout')
   assert.equal(level.rooms.length, rooms, label + ' rooms')
   assert(!('screenWidth' in level) && !('route' in level) && !('path' in level), label + ' shows the way through')
@@ -48,7 +50,9 @@ function checkReplies(trace, { config }, label) {
       const { level, frames } = flight.tape
       assert.equal(checkLevel(level, rooms, label), JSON.stringify(results[0].comparison.early.tape.level.rings))
       assert.equal(frames.at(-1).t, flight.ms, label + ' ending')
-      assert(flight.ms <= level.timeLimitMs, label + ' ran over its time')
+      assert(flight.ms <= flight.deadlineMs && flight.deadlineMs <= level.timeLimitMs, label + ' ran over its time')
+      if (!flight.finished && flight.hp) assert.equal(flight.ms, flight.deadlineMs)
+      if (!flight.passedCheckpoints) assert.equal(flight.deadlineMs, level.gateLimitsMs[0])
       assert.equal(flight.checkpointCount, level.gates.length - 1, label + ' checkpoints')
     }
   }
@@ -64,7 +68,7 @@ function checkRules(bytes, rewards, label) {
   assert.deepEqual([rules.generator, rules.motion, rules.rewards], [5, 9, rewards], label + ' save rules')
 }
 
-// The server's flight of the saved champion must be the one that the game showed.
+// Give the synthetic file the same final deadline. Official files always use a single clock.
 function checkOfficial({ error, brain, summary, recording }, { finished, ms, passedCheckpoints, tape }, label) {
   assert.equal(error, undefined, label)
   assert.equal(brain.length, 26456, label + ' brain')
@@ -136,7 +140,7 @@ export async function verifyRooms(compare, plan, official, example) {
         })
       }
     }
-    const [flown] = await official(label + ' official', [{ cave: caveFile(latest.tape.level), save: control.checkpoints[0] }])
+    const [flown] = await official(label + ' official', [{ cave: { ...caveFile(latest.tape.level), ticks: Math.round(latest.deadlineMs * 120 / 1000) }, save: control.checkpoints[0] }])
     if (rooms === lengths[0]) {
       await checkRefusals(official, control.checkpoints[0])
       trained = control.checkpoints[0]

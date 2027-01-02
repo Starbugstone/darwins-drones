@@ -1,5 +1,5 @@
 import { effect } from '../setup/config'
-import type { FlightEvent, Frame, Run, Sample, Weights } from '../types'
+import type { FlightEvent, Frame, Run, Sample, Tape, Weights } from '../types'
 import { readJets } from './jets'
 import { outcomeMs, surpriseMs, type PipMood, type PipPerformance } from './reaction'
 import { clamp, frameIndex } from './replay'
@@ -13,6 +13,26 @@ export interface LeadFrame extends PipPerformance {
   thrust: number
 }
 
+/** Recompute from the followed pilot’s exact crossings so seeking and switching work in both directions. */
+export function gateClock(flight: Sample | Tape | undefined, ms: number) {
+  if (!flight?.leadEvents) return
+  const limits = ('level' in flight ? flight.level : flight).gateLimitsMs
+  if (!limits) return
+  let passed = 0, start = 0
+  for (const event of flight.leadEvents) {
+    if (event.t > ms) break
+    if (event.kind === 'checkpoint') {
+      passed++
+      start = event.t
+    }
+    if (event.kind === 'finish' || event.kind === 'loss') return
+  }
+  const allowance = limits[passed]
+  if (!allowance) return
+  const seconds = Math.max(0, Math.ceil((start + allowance - ms) / 1000))
+  return { gate: passed + 1 === limits.length ? null : passed + 1, seconds }
+}
+
 function time(point: number[] | Frame) {
   return Array.isArray(point) ? point[0]! : point.t
 }
@@ -23,9 +43,10 @@ function health(point: number[] | Frame) {
 
 // A clip can also end with positive HP. Require the complete comparison
 // from launch to its deadline, with the result matching the last frame.
-function timedOut({ finished, hp, ms, tape }: Run) {
+function timedOut({ finished, hp, ms, tape, deadlineMs }: Run) {
   const first = tape.frames[0], last = tape.frames.at(-1)
   if (finished !== false || first?.t !== 0 || last?.t !== ms || !(hp > 0) || last?.hp !== hp) return false
+  if (deadlineMs !== undefined) return ms > 0 && ms === deadlineMs
   // Original 96-unit rooms omit the clock and have a ten-second limit.
   if ('timeLimitMs' in tape && tape.timeLimitMs !== undefined) return ms > 0 && ms === tape.timeLimitMs
   return 'length' in tape && tape.length === 96 && ms === 10_000

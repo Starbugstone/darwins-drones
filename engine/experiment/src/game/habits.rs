@@ -19,9 +19,10 @@ const STILL: f32 = 0.01 * DECISION_TICKS as f32;
 const HOP: f32 = 1.0;
 /// A flight that ended right after its start has no way to compare a detour with.
 const SHORT: f32 = 20.0;
-/// The shortest course with a gate has two screens and this many seconds.
+/// Reference duration used to balance habit rewards independently of gate clocks.
 /// Longer courses spread the points for a habit over their longer flights.
 const USUAL_SECONDS: f32 = 18.0;
+const REFERENCE_SCREEN_SECONDS: u32 = 9;
 
 /// What the extra rewards and the comparison after a training read.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -74,7 +75,9 @@ pub(super) trait Layout {
     /// Length from the launch to the finish.
     fn way(&self) -> f32;
     fn openings(&self) -> usize;
-    fn time_ticks(&self) -> u32;
+    fn pace_ticks(&self) -> u32;
+    /// Exclusive deadline for the current target, including the finish.
+    fn deadline(&self, start: u32, passed: usize) -> u32;
     /// How far this place lies behind an opening. Negative in front of it.
     fn beyond(&self, opening: usize, at: [f32; 2]) -> f32;
     /// Whether a step leads from the near side of an opening to its far side, through it or
@@ -96,8 +99,20 @@ impl Layout for Cave {
         self.gate_count() + 1
     }
 
-    fn time_ticks(&self) -> u32 {
-        self.timeout_ticks()
+    fn pace_ticks(&self) -> u32 {
+        if self.scroll.is_some() {
+            self.openings() as u32 * REFERENCE_SCREEN_SECONDS * TICKS_PER_SECOND
+        } else {
+            self.timeout_ticks()
+        }
+    }
+
+    fn deadline(&self, start: u32, _: usize) -> u32 {
+        if self.scroll.is_some() {
+            start + super::route::SCREEN_TICKS
+        } else {
+            self.timeout_ticks()
+        }
     }
 
     fn beyond(&self, opening: usize, at: [f32; 2]) -> f32 {
@@ -193,7 +208,7 @@ impl Watch {
     pub fn pass(&mut self, cave: &impl Layout, from: [f32; 2], pip: &Pip, opening: usize) {
         let count = cave.openings();
         if opening == 0 {
-            self.seen.launch = 1.0 - self.tick as f32 / cave.time_ticks() as f32;
+            self.seen.launch = 1.0 - self.tick as f32 / cave.deadline(0, 0) as f32;
         }
         let lost = 100 - pip.hp;
         if self.lost_at_gate == lost {
@@ -291,7 +306,7 @@ impl Watch {
         self.seen.centred /= cave.openings() as f32;
         self.seen.aside = (self.crossed > 0).then(|| self.aside / self.crossed as f32);
         self.seen.detour = (ahead > 0.0).then(|| (self.path - ahead).max(0.0) / ahead.max(SHORT));
-        self.seen.pace = USUAL_SECONDS * TICKS_PER_SECOND as f32 / cave.time_ticks() as f32;
+        self.seen.pace = USUAL_SECONDS * TICKS_PER_SECOND as f32 / cave.pace_ticks() as f32;
         self.seen
     }
 }

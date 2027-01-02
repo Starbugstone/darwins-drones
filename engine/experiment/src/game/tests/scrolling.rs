@@ -85,7 +85,7 @@ fn adding_a_screen_preserves_every_previous_knot_and_aperture() {
         for n in 2..=6 {
             let cave = draw(PIP, n);
             assert_eq!(cave.length(), 64.0 * n as f32);
-            assert_eq!(cave.timeout_ticks(), n as u32 * 1080);
+            assert_eq!(cave.timeout_ticks(), n as u32 * 1800);
             assert_eq!(cave.gate_count(), n - 1);
             assert_eq!(cave.start, full.start);
             assert_eq!(cave.floor, full.floor[..=cave.spans]);
@@ -109,7 +109,7 @@ fn adding_a_screen_preserves_every_previous_knot_and_aperture() {
         }
         let report = json!(full.course());
         assert_eq!(report["screenWidth"], 64);
-        assert_eq!(report["timeLimitMs"], 54_000);
+        assert_eq!(report["timeLimitMs"], 90_000);
         assert_eq!(report["checkpoints"].as_array().unwrap().len(), 5);
         assert_eq!(report["gate"], report["checkpoints"][0]["x"]);
         assert_eq!(
@@ -381,7 +381,7 @@ fn slides_and_late_or_lethal_finishes_cannot_earn_extra_progress() {
     pip.touching[2] = false;
     pip.x = cave.finish;
     pip.y = cave.finish_window.unwrap()[0];
-    for (tick, hp, finish) in [(6480, 100, false), (6479, 0, false), (6479, 1, true)] {
+    for (tick, hp, finish) in [(1800, 100, false), (1799, 0, false), (1799, 1, true)] {
         let mut run = Trial {
             checkpoint: true,
             ..Default::default()
@@ -409,7 +409,7 @@ fn gentle_contact_costs_less_and_crossing_a_seam_preserves_hp_and_motion() {
         close(pip.y, cave.floor[80] + RADIUS);
         let mut run = Trial::default();
         let mut passed = 4;
-        run.advance_route(&cave, 3000, from, &pip, &mut passed);
+        run.advance_route(&cave, 1000, from, &pip, &mut passed);
         assert!(run.checkpoint && !run.finished);
         assert_eq!(run.hp, hp);
         let x = pip.x;
@@ -448,8 +448,8 @@ fn recording_is_observational_and_live_samples_end_exactly_with_bounded_gaps() {
         assert_eq!(last["t"], replay.ms);
         assert_eq!(last["hp"], replay.hp);
         if style == "random" {
-            assert_eq!(replay.ms, 54_000);
-            assert_eq!(frames.len(), 811);
+            assert_eq!(replay.ms, 15_000);
+            assert_eq!(frames.len(), 226);
             let cave = Cave::scrolling(PIP, style, None, &route);
             let markers = tape["hazards"].as_array().unwrap();
             assert_eq!(markers.len(), cave.hazards.iter().flatten().count());
@@ -480,9 +480,13 @@ fn recording_is_observational_and_live_samples_end_exactly_with_bounded_gaps() {
         let fields = sample.as_object_mut().unwrap();
         fields.remove("generation");
         let tracks = fields.remove("tracks").unwrap();
+        assert_eq!(
+            fields.remove("trackDeadlinesMs"),
+            Some(json!([replay.deadline_ms()]))
+        );
         assert_eq!(sample, tape);
         let track = tracks[0].as_array().unwrap();
-        assert!(track.len() <= 271);
+        assert!(track.len() <= 451);
         assert_eq!(track[0][0], 0.0);
         for pair in track.windows(2) {
             let dt = pair[1][0].as_f64().unwrap() - pair[0][0].as_f64().unwrap();
@@ -734,8 +738,8 @@ fn lead_events_keep_last_tick_damage_separate_from_the_ending() {
         assert_eq!(
             &events[events.len() - 2..],
             &[
-                json!({"t":54000, "kind":"impact", "hp":hp}),
-                json!({"t":54000, "kind":terminal}),
+                json!({"t":90000, "kind":"impact", "hp":hp}),
+                json!({"t":90000, "kind":terminal}),
             ]
         );
     }
@@ -749,7 +753,7 @@ fn synthetic_long_outline_and_gate_walk_are_outside_the_practice_contract() {
     assert!(!valid_route("gentle", None, &route));
     let cave = Cave::scrolling(u32::from_be_bytes(*b"Test"), "gentle", None, &route);
     assert_eq!(cave.length(), 1536.0);
-    assert_eq!(cave.timeout_ticks(), 216 * TICKS_PER_SECOND);
+    assert_eq!(cave.timeout_ticks(), 360 * TICKS_PER_SECOND);
     assert_eq!(cave.gate_count(), 23);
     check_clearance(&cave);
     let mut pip = Pip::new(&cave);
@@ -774,4 +778,21 @@ fn synthetic_long_outline_and_gate_walk_are_outside_the_practice_contract() {
     }
     assert!(run.finished && run.checkpoint && run.hp > 0);
     assert_eq!(run.progress, 1.0);
+}
+
+#[test]
+fn the_join_starts_a_full_screen_clock_even_one_tick_before_timeout() {
+    let cave = Cave::scrolling(PIP, "starter", None, &plan(2, false));
+    let mut pip = Pip::new(&cave);
+    let mut trial = Trial::default();
+    let mut passed = 0;
+    pip.x = cave.target(0usize).0;
+    trial.advance_route(&cave, 1799, [pip.x - 0.1, pip.y], &pip, &mut passed);
+    assert_eq!(passed, 1);
+    assert_eq!(trial.deadline, Some(3599));
+    trial.advance_route(&cave, 1800, [pip.x - 0.1, pip.y], &pip, &mut passed);
+    pip.x = cave.finish;
+    trial.advance_route(&cave, 3599, [pip.x - 0.1, pip.y], &pip, &mut passed);
+    assert!(!trial.finished);
+    assert_eq!(trial.ms, 29992);
 }

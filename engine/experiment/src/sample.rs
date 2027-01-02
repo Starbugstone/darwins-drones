@@ -35,6 +35,8 @@ pub(super) struct Course {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_limit_ms: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub gate_limits_ms: Option<Vec<u32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub checkpoints: Option<Vec<Checkpoint>>,
     pub height: f64,
     pub gate: f64,
@@ -110,6 +112,8 @@ pub(super) struct Sample {
     #[serde(flatten)]
     course: Geometry,
     tracks: Vec<Vec<Pose>>,
+    #[serde(rename = "trackDeadlinesMs", skip_serializing_if = "Vec::is_empty")]
+    deadlines: Vec<u32>,
     #[serde(rename = "leadEvents", skip_serializing_if = "Vec::is_empty")]
     lead_events: Vec<FlightEvent>,
     #[serde(rename = "otherEvents", skip_serializing_if = "Vec::is_empty")]
@@ -122,6 +126,7 @@ pub(super) struct Sample {
 
 #[derive(Default)]
 pub(super) struct Sampling {
+    pub deadlines: Vec<u32>,
     pub visible: usize,
     pub record_lead: bool,
     events: Vec<FlightEvent>,
@@ -170,7 +175,7 @@ impl Sampling {
         // take the original terminal sample, even for an early crash.
         let stride = earlier.len().div_ceil(MAX_FRAMES - 1).max(1);
         // A flight through several screens or rooms keeps gaps at most three
-        // 15 Hz frames (200 ms), up to 541 poses for the longest one.
+        // 15 Hz frames (200 ms), up to 1081 poses for the longest one.
         let stride = match self.course.as_ref() {
             Some(Geometry::Screens(course)) if course.screen_width.is_none() => stride,
             _ => stride.min(3),
@@ -206,6 +211,7 @@ impl Sampling {
                 Vec::new()
             },
             course: self.course.take().expect("recorded course geometry"),
+            deadlines: std::mem::take(&mut self.deadlines),
             tracks: std::mem::take(&mut self.tracks),
             lead_events: std::mem::take(&mut self.lead_events),
             other_events: std::mem::take(&mut self.other_events),

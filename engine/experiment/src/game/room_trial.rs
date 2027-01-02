@@ -70,8 +70,16 @@ impl Layout for Level {
         self.gates.len()
     }
 
-    fn time_ticks(&self) -> u32 {
-        self.time_ticks
+    fn pace_ticks(&self) -> u32 {
+        self.pace_ticks
+    }
+
+    fn deadline(&self, start: u32, passed: usize) -> u32 {
+        if self.gate_ticks.is_empty() {
+            self.time_ticks
+        } else {
+            start + self.gate_ticks[passed]
+        }
     }
 
     fn beyond(&self, opening: usize, at: [f32; 2]) -> f32 {
@@ -219,7 +227,7 @@ impl Leg {
         pip: &Pip,
         on_mover: bool,
     ) {
-        if !trial.alive_before_timeout(tick, pip, level.time_ticks) {
+        if !trial.alive_before_timeout(tick, pip, level.deadline(0, self.passed)) {
             return;
         }
         let point = [pip.x, pip.y];
@@ -231,6 +239,7 @@ impl Leg {
                 trial.progress = 1.0;
                 return;
             }
+            trial.deadline = Some(level.deadline(tick, self.passed + 1));
             *self = Self::at(level, self.passed + 1);
             trial.checkpoint = self.passed + 1 == level.gates.len();
             trial.progress = trial.progress.max(gate.s / total);
@@ -275,7 +284,7 @@ fn fly<'n>(
     let mut lead = events.map(events::Lead::new);
     let mut watch = Watch::default();
     for tick in 0..=level.time_ticks {
-        let done = trial.finished || pip.hp == 0 || tick == level.time_ticks;
+        let done = trial.finished || pip.hp == 0 || trial.deadline == Some(tick);
         if tick % FRAME_TICKS == 0 || done {
             capture(
                 &pip,
@@ -378,7 +387,9 @@ pub(crate) fn play_level<'n>(
             poses.reserve_exact(capacity);
             let capture =
                 |pip: &Pip, _, trial: &Trial, _: &State, _, _: &Gate| poses.push(pip.pose(trial));
-            fly(craft, level, events, |_| {}, |_, _, _| {}, capture)
+            let trial = fly(craft, level, events, |_| {}, |_, _, _| {}, capture);
+            sampling.deadlines.extend(trial.deadline_ms());
+            trial
         }
         Recording::Comparison | Recording::LeadComparison(_) => {
             let events = match record {

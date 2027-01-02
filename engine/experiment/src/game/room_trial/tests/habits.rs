@@ -156,17 +156,17 @@ fn a_real_flight_measures_the_same_with_and_without_a_recording() {
                 "jet {jet}: {used} and {mean}"
             );
         }
-        close(plain.habits.pace, 18.0 * 120.0 / level.time_ticks as f32);
+        close(plain.habits.pace, 18.0 * 120.0 / level.pace_ticks as f32);
     }
 }
 
 #[test]
-fn a_room_takes_about_as_long_as_the_page_says() {
+fn room_reward_scale_matches_the_page_estimate() {
     for rooms in 2..=MAX_ROOMS {
         let plan = PlanRoute::read_rooms(json!({"version":5,"seed":7,"rooms":rooms})).unwrap();
         for seed in 1..=20 {
             let level = Level::build("random", &plan, PRACTICE + seed);
-            let share = level.time_ticks as f32 / 120.0 / (SECONDS_PER_ROOM * rooms as f32);
+            let share = level.pace_ticks as f32 / 120.0 / (SECONDS_PER_ROOM * rooms as f32);
             assert!(
                 (0.9..=1.1).contains(&share),
                 "{rooms} rooms, seed {seed}: {share}"

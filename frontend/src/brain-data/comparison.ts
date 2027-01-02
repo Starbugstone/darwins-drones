@@ -6,16 +6,16 @@ import { memoryCells } from './shape'
 const framesIn = (ms: number) => ms / 1000 * 15 + 1
 
 /** The time limit of the longest course made of screens, which has six. */
-export const longestMs = 54_000
+export const longestMs = 90_000
 export const longestFrames = framesIn(longestMs)
 
 function between(n: number, min: number, max: number) {
   return Number.isFinite(n) && n >= min && n <= max
 }
 
-/** The longest flight in a cave. Only a cave made of rooms brings its own time limit. */
+/** The largest possible recording, including the last pose on timeout. */
 function limit(cave: Geometry) {
-  return 'level' in cave ? cave.level.timeLimitMs : longestMs
+  return 'level' in cave ? cave.level.timeLimitMs : Math.min(cave.timeLimitMs ?? longestMs, longestMs)
 }
 
 function stats(value: Stats, maxMs: number) {
@@ -38,6 +38,9 @@ export function validGeometry(cave: Geometry) {
   const opening = (pair?: number[]) => pair === undefined || point(pair)
   return [cave.length, cave.height, cave.gate, cave.finish].every(Number.isFinite) &&
     [cave.roof, cave.floor].every(edge => Array.isArray(edge) && edge.length >= 2 && edge.every(point)) &&
+    (cave.gateLimitsMs === undefined || (Array.isArray(cave.gateLimitsMs) &&
+      cave.gateLimitsMs.length === (cave.checkpoints?.length ?? 0) + 1 &&
+      cave.gateLimitsMs.every(ms => ms === 15000) && cave.timeLimitMs === cave.gateLimitsMs.length * 15000)) &&
     opening(cave.gateWindow) && opening(cave.finishWindow) &&
     (cave.checkpoints === undefined || (Array.isArray(cave.checkpoints) &&
       cave.checkpoints.every(gate => Number.isFinite(gate?.x) && opening(gate.window))))
@@ -47,6 +50,8 @@ function recorded(run: Run) {
   const frames = run?.tape?.frames
   if (!Array.isArray(frames) || !frames.length || !validGeometry(run.tape)) return false
   const maxMs = limit(run.tape)
+  if (run.deadlineMs !== undefined && (!Number.isInteger(run.deadlineMs) || !between(run.deadlineMs, run.ms, maxMs) ||
+      (run.finished && run.ms === run.deadlineMs) || (!run.finished && run.hp > 0 && run.ms !== run.deadlineMs))) return false
   if (frames.length > framesIn(maxMs) ||
       typeof run.finished !== 'boolean' || typeof run.checkpoint !== 'boolean' ||
       !between(run.progress, 0, 1) || !between(run.hp, 0, 100) || !between(run.ms, 1, maxMs) ||
@@ -62,7 +67,7 @@ function recorded(run: Run) {
 export function validFlown(run: Run, results: Stats) {
   if (!recorded(run)) return false
   // Other caves can draw longer rooms than the one in the replay.
-  return stats(results, 'level' in run.tape ? run.tape.level.rooms.length * 18000 : longestMs)
+  return stats(results, 'level' in run.tape ? run.tape.level.rooms.length * 36000 : longestMs)
 }
 
 // A damaged or absent replay does not prevent reading the winning pilot's weights.

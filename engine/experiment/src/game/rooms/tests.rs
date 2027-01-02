@@ -619,17 +619,20 @@ fn six_of_the_largest_rooms_fit_every_shared_limit() {
 }
 
 #[test]
-fn flight_time_adds_a_second_for_each_started_stretch_of_a_long_route() {
-    for (route, seconds) in [
-        (40.0, 9),
-        (72.0, 9),
-        (72.5, 10),
-        (84.0, 10),
-        (84.5, 11),
-        (180.0, 18),
-    ] {
-        assert_eq!(build::room_ticks(route), seconds * 120, "{route}");
-    }
+fn each_target_gets_its_own_time_even_inside_a_room() {
+    let specs = [
+        (Kind::ShaftDown, Difficulty::Easy),
+        (Kind::Cavern, Difficulty::Medium),
+        (Kind::Passage, Difficulty::Easy),
+        (Kind::Zigzag, Difficulty::Hard),
+    ]
+    .map(|(kind, difficulty)| room(kind, difficulty, HazardKind::None, MoverKind::None));
+    let level = Level::build("custom", &custom(&specs), 7);
+    assert_eq!(
+        json!(level.view())["gateLimitsMs"],
+        json!([18000, 30000, 12000, 12000, 12000, 12000])
+    );
+    assert_eq!(level.time_ticks, 96 * 120);
 }
 
 #[test]
@@ -720,6 +723,7 @@ fn plans_and_views_use_the_agreed_names() {
     assert_eq!(
         names(&view),
         [
+            "gateLimitsMs",
             "gates",
             "hazards",
             "layout",
