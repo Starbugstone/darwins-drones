@@ -1,5 +1,9 @@
-import type { Lang } from '../types'
-import type { Measure, Text } from './list'
+import type { Config, Lang } from '../types'
+import { inLang, type Face, type Measure, type Text } from './list'
+
+export function cardGoal(face: Face, style: Config['style'], lang: Lang) {
+  return face.gate && style === 'starter' ? words[lang].gatesOnly : inLang(face.learn, lang)
+}
 
 const plural = (n: number) => n > 1 ? 's' : ''
 
@@ -57,7 +61,7 @@ export const words: Record<Lang, Words> = {
     title: name => name === 'Pip' ? 'Les cartes de Pip' : 'Vos cartes', back: 'Retour', plan: 'Plan complet', cancel: 'Annuler', close: 'Fermer',
     gatesOnly: 'Pas de centre ici', mode: 'Récompenses d’entraînement', cards: 'Cartes',
     guide: 'Choisissez une ou deux cartes pour ce parcours.',
-    adjust: 'Sélectionnez une carte pour l’inverser.', flip: 'Inverser', restore: 'Rétablir', normalFace: 'Recto', flipped: 'Verso', balance: 'Importance', clearCards: 'Tout retirer',
+    adjust: 'Choisir la carte à inverser.', flip: 'Inverser', restore: 'Rétablir', normalFace: 'Recto', flipped: 'Verso', balance: 'Importance', clearCards: 'Tout retirer',
     goals: 'Objectifs du niveau', last: 'Niveau joué',
     choose: 'Choisir des cartes', cardCount: '1 ou 2 cartes',
     none: 'Choisissez au moins une carte.', normal: 'Aucune carte',

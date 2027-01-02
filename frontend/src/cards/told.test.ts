@@ -63,7 +63,7 @@ it('keeps every bar inside its frame', () => {
 
 it('never says that a card was the reason, and marks nothing as an example', () => {
   for (const lang of ['en', 'fr'] as const) {
-    const texts = [...Object.values(words[lang]).filter(text => typeof text === 'string'), ...cards.flatMap(card => [card.after, card.face.you, ...card.face.trick ? [card.face.trick.what] : []].map(text => inLang(text, lang)))]
+    const texts = [...Object.values(words[lang]).filter(text => typeof text === 'string'), ...cards.flatMap(card => [card.after, card.face.learn, card.flippedGoal, ...card.face.trick ? [card.face.trick.what] : []].map(text => inLang(text, lang)))]
     for (const text of texts) expect(text).not.toMatch(/\bbecause\b|\bthanks to\b|parce que|\bexample\b|\bexemple\b/i)
   }
   expect(tell(caves(16, { middle: .5 }), ['aim']).cards[0]!.kept).toBe(true)

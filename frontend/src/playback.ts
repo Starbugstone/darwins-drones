@@ -29,7 +29,7 @@ function accompanied(sample?: Sample, pair?: Comparison) {
 }
 
 export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref<number>, reduced: Ref<boolean>, onScreen: Ref<boolean>,
-  close = false, auto = ref(true)) {
+  close = false, auto = ref(false)) {
   // Only these preferences outlive the stage when its canvases are unmounted.
   const camera = ref(defaultCamera(close && !reduced.value))
   const recording = shallowRef<Sample>()
@@ -221,6 +221,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
     comparing, comparison, replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration,
     loadLatestComparison, camera, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
     timeline, endingAge, secondaryTimeMs, focus, changingPilot,
+    nextPilot: () => focus.nextPilot(onScreen.value && !held.value),
     watchLeader: () => focus.watchLeader(onScreen.value && !held.value),
   }
 }

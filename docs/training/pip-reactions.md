@@ -13,11 +13,16 @@ Try several hats in a row. The bot mixes up its reactions and returns to the fac
 | **Group** | The selected pilot, starting with the first in the group | Shown |
 | **Compare** | The champion drawn with the solid line | Never shown. Test flights earn no points. |
 
-In **Group**, the number under the portrait identifies the pilot. If three or more visible pilots are further along, choose **Watch leader** (**Suivre la tête**) to follow the one furthest ahead. Only pilots still flying in this recording are in the running. Changing pilots keeps the same moment in the cave. HP, reactions, sounds and timeline marks change to match the new pilot.
+In **Group**, the number under the portrait identifies the pilot. By default you stay with that pilot for the flight. The two buttons beside the number work during playback and while paused.
 
-If your pilot stalls, look for a gold ring around a pilot making progress ahead. After three seconds of flight without progress, the camera follows that pilot. It gives each new pilot at least five seconds. A crash is the exception. After the reaction, the camera can follow a survivor. A finish ends the replay.
+- **Watch next pilot** (**Suivre le pilote suivant**) cycles through the visible pilots still flying. Look for the triangle and bar.
+- **Watch leader** (**Suivre la tête**) is the flag. It takes you to the pilot furthest along the course.
 
-Select the pin beside the number to stay with this pilot for this group. To keep choosing for yourself across groups, turn off **Switch pilots automatically** (**Changer de pilote automatiquement**) in **Display settings**. With **Reduced motion** on, switching is always manual. Pausing or moving the slider lets you inspect a flight without changing pilots.
+Changing pilots keeps the same moment in the cave. HP, reactions, sounds and timeline marks change to match the new pilot. A dimmed button means there’s no one to switch to for that action.
+
+To let the camera choose, turn on **Switch pilots automatically** (**Changer de pilote automatiquement**) in **Display settings**. If your pilot stalls, look for a gold ring around a pilot making progress ahead. After three seconds of flight without progress, the camera follows that pilot. It gives each new pilot at least five seconds. A crash is the exception. After the reaction, the camera can follow a survivor. A finish ends the replay.
+
+Select the pin beside the number to stay with this pilot for this group. With **Reduced motion** on, switching is always manual.
 
 When playback ends, anyone still flying stops where they are, so they look neither crashed nor finished. In **Compare**, the line under the timeline still gives both results. If the first champion flew on after the replay, it adds **the replay is shorter**.
 

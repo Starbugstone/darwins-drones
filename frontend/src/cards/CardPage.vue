@@ -159,6 +159,10 @@ function give() {
   .bubble { padding: .4rem .7rem; }
   .bubble span { font-size: .92rem; }
 }
+@container cards (max-height: 33rem) and (max-width: 34rem) {
+  .room.cards { grid-template-rows: auto auto minmax(4rem, 1fr) auto auto auto; }
+  .cards .foot { padding-block: .1rem calc(.38rem + env(safe-area-inset-bottom)); }
+}
 /* Train keeps its place beside it. */
 @container cards (max-width: 23.5rem) or ((max-width: 48rem) and (max-height: 29.5rem)) {
   #cards-plan { flex: none; width: 3.25rem; }

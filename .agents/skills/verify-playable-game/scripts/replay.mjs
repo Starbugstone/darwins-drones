@@ -277,30 +277,45 @@ try {
   await button('Simple view').click()
   const summary = page.getByTestId('champion-test')
   await summary.waitFor()
-  assert.match(await summary.innerText(), /same 8 new caves[\s\S]*First · Gen 1[\s\S]*\d \/ 8[\s\S]*Latest · Gen 2[\s\S]*\d \/ 8/)
+  assert.match(await summary.innerText(), /Same 8 new caves[\s\S]*First · Gen 1[\s\S]*\d \/ 8[\s\S]*Latest · Gen 2[\s\S]*\d \/ 8/)
   assert.match(await page.locator('.plain > b').innerText(), /12 shown of 16/)
   const tracks = await summary.locator('.result div').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().width))
   assert.equal(tracks[0], tracks[1], 'Both champions need the same scale')
   await capture('simple-results')
+  // A timed guide step can resize the cave between the two paused frames.
+  await button('Skip guide').click()
   await openPanel('plan')
   await closePanel()
   await openLatestGroup(2)
   assert.match(await page.getByTestId('group-count').innerText(), /^12 shown of 16/)
   const pin = page.locator('.watch .pin')
+  assert.equal(await pin.count(), 0)
+  const next = button('Watch next pilot')
+  await next.waitFor()
+  const pilotNumber = () => page.locator('.watch').getAttribute('data-pilot')
+  const original = await pilotNumber()
+  await watch('group')
+  assert.equal(await pilotNumber(), original)
+  await slider.fill('0')
+  await next.press('Enter')
+  assert.equal(await pilotNumber(), String(await page.evaluate(() => window.lastGroup.pilots[1].slot + 1)))
+  assert.equal(await position(), 0)
+  await button('Display settings').click()
+  const auto = page.getByTestId('auto-switch')
+  assert.equal(await auto.isChecked(), false)
+  await auto.check()
+  await page.keyboard.press('Escape')
   await pin.click()
   assert.equal(await pin.getAttribute('aria-pressed'), 'true')
-  await watch('group')
-  await pin.click()
-  // A random group need not fall behind. Where it does, inspect the
-  // selected track at the same instant, independently of the game's ranker.
+  // Inspect the selected track at the same instant, independently of the game's ranker.
   const chance = await page.evaluate(() => {
     const { tracks, pilots, trackProgress, otherEvents } = window.lastGroup
     const current = pilots.findIndex(p => p.slot + 1 === Number(document.querySelector('.watch').dataset.pilot))
-    for (let t = 500; t < tracks[current].at(-1)[0]; t += 100) {
+    for (let t = Math.floor((tracks[current].at(-1)[0] - 1) / 100) * 100; t >= 0; t -= 100) {
       const progress = tracks.map((track, i) => track.at(-1)[0] <= t ? -1 :
         trackProgress[i][track.findLastIndex(point => point[0] <= t)])
-      if (progress.filter(p => p > progress[current]).length < 3) continue
       const i = progress.indexOf(Math.max(...progress))
+      if (i === current) continue
       const hits = (i ? otherEvents[i - 1] : window.lastGroup.leadEvents).filter(e => e.kind === 'impact' && e.t <= t)
       return { t, pilot: pilots[i].slot + 1, hp: hits.at(-1)?.hp ?? 100, end: tracks[i].at(-1)[0] }
     }
@@ -309,14 +324,16 @@ try {
     await slider.fill(String(chance.t))
     await capture('watch-leader')
     await button('Watch leader').press('Enter')
-    assert(await pin.evaluate(el => el === document.activeElement), 'Keyboard focus left the pilot controls')
+    assert(await button('Watch leader').evaluate(el => el === document.activeElement), 'Keyboard focus left the pilot controls')
     assert.equal(await position(), chance.t)
     assert.equal(await slider.getAttribute('max'), String(chance.end))
     assert.equal(await page.locator('.watch').getAttribute('data-pilot'), String(chance.pilot))
     assert.equal(await page.locator('.flight-portrait .hp').innerText(), String(chance.hp))
     await capture('following-leader')
     step(`followed pilot #${chance.pilot} at ${chance.t} ms`)
-  } else step('no three pilots pulled ahead in this recording, skipped the manual switch')
+  } else assert.fail('The second pilot already led at every frame including launch')
+  await pin.click()
+  assert.equal(await pin.getAttribute('aria-pressed'), 'false')
   await button('Compare flights').click()
   await page.locator('.scene-label').getByText('Unseen cave', { exact: true }).waitFor()
   await watch('comparison')

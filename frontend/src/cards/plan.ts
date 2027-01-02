@@ -17,8 +17,8 @@ for (const card of cards) {
     const ref = cardRef(card.id, reversed, divisor)
     const moves = Object.fromEntries(Object.entries(card.face.moves).map(([key, step]) => [key, (reversed ? -step : step) / divisor]))
     const face: Face = reversed ? {
-      ...card.face, moves, short: card.reverse, say: card.reverse, pays: card.reverse, learn: card.reverse,
-      you: card.reverse, want: card.face.want === 1 ? -1 : 1, trick: undefined,
+      ...card.face, moves, short: card.reverse, learn: card.flippedGoal,
+      want: card.face.want === 1 ? -1 : 1, trick: undefined,
     } : { ...card.face, moves }
     known.set(ref, { ref, card, reversed, divisor, face })
   }

@@ -69,9 +69,17 @@ export function useGroupFocus(group: Ref<Sample | undefined>, time: Ref<number>,
   })
   const crashed = computed(() => focused.value?.leadEvents?.at(-1)?.kind === 'loss' &&
     time.value >= end(focused.value.tracks[0]))
-  const offer = computed(() => standings.value?.leader !== undefined &&
-    (crashed.value || standings.value.rank > 3))
-  const continuing = computed(() => automatic.value && crashed.value && offer.value)
+  // Cycle in recording order so repeated presses can reach every active pilot.
+  const next = computed(() => {
+    if (!enabled.value) return
+    const { tracks } = group.value!
+    for (let step = 1; step < tracks.length; step++) {
+      const i = (index.value + step) % tracks.length
+      if (end(tracks[i]) > time.value) return i
+    }
+  })
+  const canWatchLeader = computed(() => standings.value?.leader !== undefined && standings.value.leader !== index.value)
+  const continuing = computed(() => automatic.value && crashed.value && canWatchLeader.value)
   function candidate(span: number) {
     const ms = time.value
     if (!automatic.value || ms - since.value < span ||
@@ -121,10 +129,12 @@ export function useGroupFocus(group: Ref<Sample | undefined>, time: Ref<number>,
   function settle() { pan.value = undefined }
   watch(reduced, settle)
   return {
-    focused, number, pinned, transition, highlight, offer, continuing, advance, seek, settle,
+    focused, number, pinned, transition, highlight, canWatchLeader, continuing, advance, seek, settle,
     rank: computed(() => standings.value?.rank),
     switched: computed(() => switchTime.value !== undefined && time.value - switchTime.value < 1800 &&
       !!focused.value && time.value < end(focused.value.tracks[0])),
+    canSwitch: computed(() => next.value !== undefined),
+    nextPilot: (animate: boolean) => follow(next.value, animate),
     watchLeader: (animate: boolean) => follow(standings.value?.leader, animate),
     afterCrash() {
       if (continuing.value) follow(standings.value?.leader, true)

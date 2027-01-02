@@ -2,9 +2,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useSession } from '../session'
 import { cardsOf, placed } from '../cards/plan'
-import { inLang } from '../cards/list'
 import CardArt from '../cards/CardArt.vue'
-import { words } from '../cards/words'
+import { cardGoal } from '../cards/words'
 import { share } from '../activity/measurements'
 import type { Comparison, Lang } from '../types'
 import GuidePilots from './GuidePilots.vue'
@@ -122,7 +121,7 @@ watch([step, available, () => props.visible && show.value && !manual.value && se
         <span v-if="!goals.length">{{ fr ? 'Récompenses personnalisées' : 'Custom rewards' }}</span>
         <template v-for="goal in goals" :key="goal.ref">
           <CardArt :of="goal" :look="session.look" />
-          <span>{{ goal.face.gate && session.config.style === 'starter' ? words[lang].gatesOnly : inLang(goal.face.short, lang) }}</span>
+          <span>{{ cardGoal(goal.face, session.config.style, lang) }}</span>
         </template>
         <b v-if="!session.active && goals.length">{{ fr ? 'Cartes' : 'Cards' }} →</b>
       </button>
