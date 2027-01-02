@@ -53,12 +53,9 @@ const view = computed(() => camera.value.follow ? 'close' : camera.value.full ||
     </div>
 
     <h3>{{ t.show }}</h3>
-    <!-- Paths and beams are recorded for the two flights in Compare only. -->
-    <template v-if="comparing">
-      <label><input v-model="trails" type="checkbox">{{ t.trails }}</label>
-      <label><input v-model="rays" type="checkbox">{{ t.rays }}</label>
-    </template>
+    <label v-if="comparing"><input v-model="trails" type="checkbox">{{ t.trails }}</label>
     <VisibleBots v-else v-model="visible" :population :lang />
+    <label><input v-model="rays" type="checkbox">{{ t.rays }}</label>
     <label v-if="!reduced"><input :checked="camera.effects" type="checkbox" @change="camera = { ...camera, effects: !camera.effects }">{{ t.effects }}</label>
 
     <template v-if="$slots.about"><h3>{{ t.about }}</h3><div class="about"><slot name="about" /></div></template>

@@ -382,7 +382,7 @@ const t = computed(() => props.lang === 'fr' ? {
   compareHint: 'La comparaison reste accessible dès que deux vols sont disponibles.',
   deferred: 'Sans affichage en direct, la prochaine comparaison peut attendre la fin du niveau.',
   apply: 'Utiliser le style de l’atelier', applied: 'Style de l’atelier appliqué',
-  sample: 'Vol enregistré', trails: 'Tracés', rays: 'Capteurs',
+  sample: 'Vol enregistré', trails: 'Tracés', rays: 'Capteurs', range: '16 rayons cyan de 20 unités · 6 rayons dorés de 60 unités au maximum',
   views: 'Vue du vol',
   how: 'Comment les pilotes apprennent', learn: 'Voir comment Pip apprend, pas à pas',
   gates: roomGates.value
@@ -407,7 +407,7 @@ const t = computed(() => props.lang === 'fr' ? {
   compareHint: 'You can still compare pilots once their flights are ready.',
   deferred: 'With live graphics off, the next comparison may wait until the level ends.',
   apply: 'Use workshop look', applied: 'Workshop look applied',
-  sample: 'Recorded flight', trails: 'Trails', rays: 'Sensors',
+  sample: 'Recorded flight', trails: 'Trails', rays: 'Sensors', range: '16 cyan rays up to 20 units · 6 gold rays up to 60 units',
   views: 'Flight view',
   how: 'How pilots learn', learn: 'See how Pip learns, step by step',
   gates: roomGates.value
@@ -438,8 +438,16 @@ const t = computed(() => props.lang === 'fr' ? {
             <span v-if="comparison" class="scene-label">{{ t.test }}</span>
             <span v-else-if="sample" class="scene-label">{{ t.sample }} · {{ t.generation }} {{ sample.generation }}</span>
           </FlightPortrait>
-          <GroupControls v-if="pilot && !comparison" :pilot :lang :rank :switched :can-watch-leader :can-switch :reduced
-            v-model:pinned="pinned" :auto-switch @watch-leader="watchLeader" @next-pilot="nextPilot" />
+          <div v-if="groupFlight && !comparison" class="group-tools">
+            <GroupControls v-if="pilot" :pilot :lang :rank :switched :can-watch-leader :can-switch :reduced
+              v-model:pinned="pinned" :auto-switch @watch-leader="watchLeader" @next-pilot="nextPilot" />
+            <button type="button" class="group-sensors" :aria-pressed="showRays" :aria-label="t.rays"
+              :title="t.range" @click="showRays = !showRays">
+              <Icon name="rays" />{{ t.rays }}
+              <span v-if="showRays" aria-hidden="true">20</span>
+              <span v-if="showRays" aria-hidden="true">60</span>
+            </button>
+          </div>
           <div v-if="comparison" class="example">{{ lang === 'fr' ? 'Exemple hors test' : 'Example outside the test' }}</div>
         </div>
         <div v-else-if="!lead" class="scene-label preview"><Icon name="cave" />{{ t.preview }}</div>
@@ -695,6 +703,18 @@ const t = computed(() => props.lang === 'fr' ? {
   position: absolute; inset: 5px 8px auto; pointer-events: none;
   display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
 }
+.group-tools { display: flex; flex-wrap: wrap; gap: 5px; }
+.group-sensors {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: .4em; cursor: pointer;
+  min-height: 2rem; padding: 0 .65rem; border-radius: .65rem; border: 1px solid #86dfff45;
+  background: #06132dd9; color: #dceafe; font: 800 .78rem/1.2 var(--body);
+}
+.group-sensors:hover, .group-sensors[aria-pressed=true] { background: #103449; border-color: #82efff; color: #a6f6ff; }
+.group-sensors:focus-visible { outline: 2px solid #ffce75; outline-offset: 2px; }
+.group-sensors span { display: inline-flex; align-items: center; gap: .25em; }
+.group-sensors span::before { content: ''; width: .5em; height: .5em; background: currentColor; }
+.group-sensors span:last-child { color: #ffce75; }
+@media (pointer: coarse) { .group-sensors { min-height: 2.5rem; } }
 .scene { position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden; }
 @supports (overflow: clip) { .scene { overflow: clip; } }
 /* The stage is at least 270 px high unless told otherwise. A shorter cave would cut off the floor. */
