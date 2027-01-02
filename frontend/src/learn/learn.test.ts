@@ -157,10 +157,10 @@ describe('a saved bot', () => {
   }
   const plain = (html: string) => html.replace(/<[^>]+>/g, '').replace(/[ \n]+/g, ' ')
 
-  it('never calls the champion of the last level her first brain', async () => {
+  it('never calls the champion of the previous level her first brain', async () => {
     const lesson = makeLesson(champion('previous'), replay({ first: undefined }), history)
     const html = plain(await show(Brains, { lesson }))
-    expect(html).toContain('Champion of the last level')
+    expect(html).toContain('Champion of the previous level')
     expect(html).not.toMatch(/first (brain|champion)/i)
     const training = plain(await show(Evolution, { lesson, own: true, sample }))
     expect(training).toContain('this picture shows Sample Pip’s')
