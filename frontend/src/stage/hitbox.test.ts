@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { gateRay, lookCount, lookRange, ringRange, sensorActivity, sensorColor, travelRay } from '../sensors'
 import type { FlightEvent, Frame, Sample, Tape } from '../types'
 import { groupRays } from './groupRays'
-import { flightRadius, readFlightPose } from './hitbox'
+import { flightRadius, radius, readFlightPose } from './hitbox'
+import { rays as drawRays } from './markers'
 import * as mesh from './mesh'
 import { makePip } from './pip'
 import { projection } from './projection'
@@ -750,4 +752,46 @@ it('clips the group fan to sloping banks and end walls, and only draws one fan w
   render(true)
   expect(endpoints).toHaveBeenCalledTimes(22)
   stage.dispose()
+})
+
+it('shifts sensor rays along a cool-to-hot gradient as walls get closer and paints active rays on top', () => {
+  expect(sensorActivity(1, ringRange, radius)).toBe(0)
+  expect(sensorActivity(radius / ringRange, ringRange, radius)).toBe(1)
+  expect(sensorActivity(.2, ringRange, radius)).toBeGreaterThan(sensorActivity(.6, ringRange, radius))
+  expect(sensorColor(0)).toBe('rgb(75, 195, 247)')
+  expect(sensorColor(1)).toBe('rgb(255, 48, 76)')
+
+  const drawn: Array<{ fill: string; size: number; x: number; y: number }> = []
+  const accents: string[] = []
+  const state = {
+    strokeStyle: '', fillStyle: '', lineWidth: 1,
+    save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(),
+    stroke() {
+      if (state.strokeStyle === '#ffa0d5' || state.strokeStyle === '#74ffaf') accents.push(state.strokeStyle)
+    },
+    fillRect(x: number, y: number, w: number) { drawn.push({ fill: state.fillStyle, size: w, x, y }) },
+  }
+  const ctx = state as unknown as CanvasRenderingContext2D
+  const view = { x: (v: number) => v, y: (v: number) => v } as unknown as Camera['view']
+  const frameRays = Array.from({ length: lookCount }, (_, i) => {
+    const range = lookRange(i)!
+    // Ray 0 touches a wall, ray 1 sits mid-range, and the rest are completely clear.
+    const dist = i === 0 ? radius : i === 1 ? range * .35 : range
+    return [dist, i]
+  })
+  drawRays(ctx, view, { x: 0, y: 0, rays: frameRays })
+  expect(drawn).toHaveLength(lookCount)
+  // Cooler clear rays paint first; mid-range and touching rays paint last with larger dots and hotter colours.
+  expect(drawn[0]!.fill).toContain('rgba(75, 195, 247')
+  expect(drawn.at(-1)!.fill).toBe('rgb(255, 48, 76)')
+  expect(drawn.at(-1)!.size).toBeGreaterThan(drawn[0]!.size)
+  expect(accents).toEqual(['#ffa0d5', '#74ffaf'])
+
+  // Speed-adjusted clearance in Great cavern heats a ray even when its endpoint is still far away.
+  drawn.length = 0
+  const clearance = Array.from({ length: lookCount }, () => 1)
+  clearance[travelRay] = .05
+  clearance[gateRay] = 1
+  drawRays(ctx, view, { x: 0, y: 0, rays: Array.from({ length: lookCount }, (_, i) => [lookRange(i)!, i]), clearance })
+  expect(drawn.at(-1)!.fill).toMatch(/^rgb\(255, (4[89]|5\d|6\d|7\d|8\d), /)
 })
