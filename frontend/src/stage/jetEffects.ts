@@ -8,6 +8,8 @@ type Track = number[][] | Frame[]
 /** The followed pilot, the dashed one it is compared with, or anyone else in a group. */
 export type JetRole = 'latest' | 'early' | 'other'
 
+// The mouth overlaps the base of the exhaust so there is no seam at high zoom.
+const mouth = .94
 const ink = '#170f38'
 const turn = Math.PI * 2
 
@@ -134,7 +136,7 @@ const distantLight = (power: number) => .4 + .5 * power
 const idle = .005
 /** Small views keep the puffs of the followed pilots large enough to see. */
 const puffScale = (radius: number) => Math.max(radius, 9.5)
-/** Room beside the ring for a puff of up to half power. */
+/** Room beside the body for a puff of up to half power. */
 export const puffRoom = (radius: number) => puffScale(radius) * 1.3
 
 const stepMs = 45
@@ -231,6 +233,8 @@ export function jetEffects() {
       const x = view.x(pose.x), y = view.y(pose.y), margin = radius + 4 * scale
       if (x < -margin || x > view.width + margin || y < -margin || y > view.height + margin) return
       atlas ??= paintAtlas()
+      // Crowd sprites have no separate hardware. Start their puffs under the shell.
+      const start = radius * (role === 'other' ? .6 : mouth)
       if (readJets(now, track, time, moving)) {
         for (let jet = 0; jet < 4; jet++) {
           const power = now[jet]!
@@ -247,12 +251,12 @@ export function jetEffects() {
           const light = opacity * clamp(.2 + power / .05, 0, 1)
           if (role !== 'other') {
             ctx.globalAlpha = light * power ** .5
-            cone(role, true, jet, x, y, radius, length, width)
+            cone(role, true, jet, x, y, start, length, width)
           }
           ctx.globalAlpha = light * (role === 'other' ? distantLight(power) : puffLight(power))
-          cone(role, false, jet, x, y, radius, length, width)
+          cone(role, false, jet, x, y, start, length, width)
           if (role === 'other' || power < strong) continue
-          const [dx, dy] = away[jet]!, middle = radius + length * .6
+          const [dx, dy] = away[jet]!, middle = start + length * .6
           ctx.globalAlpha = light * (power - strong) / (1 - strong)
           round(role, x + dx * middle, y + dy * middle, length * 1.5, true)
         }
@@ -266,24 +270,44 @@ export function jetEffects() {
   }
 }
 
-/** The four nozzles sit on the ring and stay level while Pip leans. */
+/** The roots sit behind the shell, deep enough to stay attached as Pip leans.
+ * The four exhaust ports stay aligned with the axes of thrust. */
 export function nozzles(ctx: Context, x: number, y: number, radius: number) {
-  if (radius < 9) return
-  const inner = radius * .86, outer = radius * 1.05, half = radius * .13
   ctx.save()
-  ctx.beginPath()
-  for (const [dx, dy] of away) {
-    ctx.moveTo(x + dx * inner + dy * half * .6, y + dy * inner + dx * half * .6)
-    ctx.lineTo(x + dx * outer + dy * half, y + dy * outer + dx * half)
-    ctx.lineTo(x + dx * outer - dy * half, y + dy * outer - dx * half)
-    ctx.lineTo(x + dx * inner - dy * half * .6, y + dy * inner - dx * half * .6)
-    ctx.closePath()
-  }
+  ctx.transform(radius, 0, 0, radius, x, y)
   ctx.lineJoin = 'round'
-  ctx.lineWidth = clamp(radius * .1, 1.5, 3)
-  ctx.strokeStyle = ink
-  ctx.stroke()
-  ctx.fillStyle = '#e6ecff'
-  ctx.fill()
+  ctx.lineCap = 'round'
+  const metal = ctx.createLinearGradient(0, -.14, 0, .14)
+  metal.addColorStop(0, '#6575c6')
+  metal.addColorStop(.32, '#efffff')
+  metal.addColorStop(.65, '#88a3dd')
+  metal.addColorStop(1, '#475094')
+  for (let i = 0; i < 4; i++) {
+    // A tapered socket, with a dark collar and a strip of light at the lip.
+    ctx.beginPath()
+    ctx.moveTo(.35, -.15)
+    ctx.lineTo(.79, -.11)
+    ctx.lineTo(.89, -.075)
+    ctx.lineTo(mouth, -.12)
+    ctx.lineTo(mouth, .12)
+    ctx.lineTo(.89, .075)
+    ctx.lineTo(.79, .11)
+    ctx.lineTo(.35, .15)
+    ctx.closePath()
+    ctx.fillStyle = metal
+    ctx.fill()
+    ctx.strokeStyle = ink
+    ctx.lineWidth = clamp(1.3 / radius, .035, .1)
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(mouth, -.105)
+    ctx.lineTo(mouth, .105)
+    ctx.lineWidth = .12
+    ctx.stroke()
+    ctx.strokeStyle = '#9bffff'
+    ctx.lineWidth = .055
+    ctx.stroke()
+    ctx.rotate(Math.PI / 2)
+  }
   ctx.restore()
 }

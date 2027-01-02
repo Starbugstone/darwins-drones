@@ -183,7 +183,7 @@ In a close view, an arrow points to the nearest opening ahead when it is off scr
 
 On screen courses the bot's centre must cross each lit band from left to right in order, then cross the finish with HP left before time runs out. After a miss, the pilot must return to the left and try again. Only **First flight** accepts crossings at any height. In a cave made of rooms, follow the arrow on each band. It shows which way to cross, because some bands are crossed upwards or downwards.
 
-Select **Follow** for a close view. Use the bot's round body to judge wall contact. The ring, glow and map markers are visual aids. A careful touch costs nothing, but Pip is fragile: a clear hit often costs a third of her health, and flying fast straight into a wall ends the flight. Resting on a wall or scraping along it slowly is free, but sliding into something hard costs as much as flying into it.
+Select **Follow** for a close view. Turn on **Sensors** to see the thin circle that marks where the bot touches a wall. Jet puffs can reach the wall without a hit. A careful touch costs nothing, but Pip is fragile: a clear hit often costs a third of her health, and flying fast straight into a wall ends the flight. Resting on a wall or scraping along it slowly is free, but sliding into something hard costs as much as flying into it.
 
 ### Check the score
 

@@ -154,11 +154,11 @@ it.each(jetNames.map((name, jet) => ({ name, jet })))('blows opposite to the pus
         expect(cones).toHaveLength(1)
         const [{ x, y, w, h, alpha }] = cones as [Picture]
         const length = push[0] ? w : h, width = push[0] ? h : w
-        // Straight out of the nozzle on the far side, starting on the ring.
+        // Straight out of the nozzle on the far side, starting at the lip.
         const along = -push[0]! * (x - body.x) - push[1]! * (y - body.y)
         const across = push[1]! * (x - body.x) + push[0]! * (y - body.y)
         expect(across).toBeCloseTo(0)
-        expect(along - length * 104 / 128 / 2).toBeCloseTo(radius)
+        expect(along - length * 104 / 128 / 2).toBeCloseTo(radius * .94)
         expect(length).toBeGreaterThan(1.5 * last.length)
         expect(width).toBeGreaterThan(1.3 * last.width)
         expect(alpha).toBeGreaterThan(last.alpha)
@@ -282,12 +282,12 @@ it('gives puffs to everyone in a group of 128 and to exactly 128 in any larger o
   }
 })
 
-it('draws the four nozzles on the ring and leaves them out of small views', () => {
-  nozzles(context(), 200, 100, 20)
+it.each([7, 20, 66])('roots all four nozzles under the shell at radius %i and meets the exhaust inside the hitbox', size => {
+  nozzles(context(), 200, 100, size)
+  expect(log).toContain(`transform ${size},0,0,${size},200,100`)
+  expect(log.filter(line => line === `rotate ${Math.PI / 2}`)).toHaveLength(4)
   const points = log.filter(line => /^(move|line)To/.test(line)).map(line => line.split(' ')[1]!.split(',').map(Number))
-  expect(points).toHaveLength(16)
-  for (const [x, y] of points) expect(Math.abs(Math.hypot(x! - 200, y! - 100) - 19)).toBeLessThan(3)
-  log = []
-  nozzles(context(), 200, 100, 7)
-  expect(log).toEqual([])
+  expect(points.filter(([x]) => x! < .4)).toHaveLength(8) // Both edges start inside the body.
+  expect(points.filter(([x]) => x === .94)).toHaveLength(16) // Two rim corners and two light ends per jet.
+  for (const [x, y] of points) expect(Math.hypot(x!, y!)).toBeLessThan(1)
 })

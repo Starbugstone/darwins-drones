@@ -20,7 +20,7 @@ import {
 } from './guest.mjs'
 import {
   artwork, checkBar, checkDisplayPreferences, checkSceneClip, filled, forcedBars, forcedColors, graphicsMenu, observeRenderer,
-  observePuffs, observeScenery, sceneClip, surfaceState,
+  observePuffs, sceneClip, surfaceState,
 } from './graphics.mjs'
 import { backToBrain, learnPage, visitLesson } from './learn.mjs'
 import { roomOnEveryPage } from './room.mjs'
@@ -3729,7 +3729,6 @@ async function scenario(id, fr, fallback) {
     })
     await observeSaves(context)
     await context.addInitScript(observeRenderer)
-    await context.addInitScript(observeScenery)
     await context.addInitScript(observePuffs)
     await context.addInitScript(observeRoutes, offsets)
     await context.addInitScript(observeSound, clipAttacks())

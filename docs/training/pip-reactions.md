@@ -13,14 +13,14 @@ Try several hats in a row. The bot mixes up its reactions and returns to the fac
 | **Group** | The selected pilot, starting with the first in the group | Shown |
 | **Compare** | The champion drawn with the solid line | Never shown. Test flights earn no points. |
 
-In **Group**, the number under the portrait identifies the pilot. By default you stay with that pilot for the flight. The two buttons beside the number work during playback and while paused.
+In **Group**, a small white arrow points to the pilot you’re watching. The number under the portrait identifies that pilot. By default you stay with that pilot for the flight. The two buttons beside the number work during playback and while paused.
 
 - **Watch next pilot** (**Suivre le pilote suivant**) cycles through the visible pilots still flying. Look for the triangle and bar.
 - **Watch leader** (**Suivre la tête**) is the flag. It takes you to the pilot furthest along the course.
 
 Changing pilots keeps the same moment in the cave. HP, reactions, sounds and timeline marks change to match the new pilot. A dimmed button means there’s no one to switch to for that action.
 
-To let the camera choose, turn on **Switch pilots automatically** (**Changer de pilote automatiquement**) in **Display settings**. If your pilot stalls, look for a gold ring around a pilot making progress ahead. After three seconds of flight without progress, the camera follows that pilot. It gives each new pilot at least five seconds. A crash is the exception. After the reaction, the camera can follow a survivor. A finish ends the replay.
+To let the camera choose, turn on **Switch pilots automatically** (**Changer de pilote automatiquement**) in **Display settings**. If your pilot stalls, look for a gold arrow pointing to a pilot making progress ahead. After three seconds of flight without progress, the camera follows that pilot. It gives each new pilot at least five seconds. A crash is the exception. After the reaction, the camera can follow a survivor. A finish ends the replay.
 
 Select the pin beside the number to stay with this pilot for this group. With **Reduced motion** on, switching is always manual.
 
@@ -95,7 +95,7 @@ The replay works without sound.
 
 ## Read the four jets
 
-Pip has four jets on her ring. Each one is named after the way it pushes her, and its puff leaves on the other side. When she flies to the right, look for the puff on her left.
+Pip has four jets attached to her body. Each one is named after the way it pushes her, and its puff leaves on the other side. When she flies to the right, look for the puff on her left.
 
 - A longer, wider, brighter puff means more power. A weak jet leaves only a small, faint puff, and a jet at rest leaves none.
 - In **Compare**, the champion with the solid line has whole puffs. The one with the dashed line has puffs in three beads, so you can tell them apart without colour.
@@ -113,7 +113,7 @@ Every damage mark comes from HP lost in the recording. A touch that costs nothin
 | --- | --- |
 | Star and sparks | A hit just cost HP. A small hit may show no star. Sparks follow the direction of a slide. |
 | Smoke trail | Pip has 60 HP or less. The smoke gets thicker and darker at 30 or less. |
-| Grooves on the wall, chips on Pip's ring | Where earlier hits landed |
+| Grooves on the wall and, with **Sensors** on, chips in the contact outline | Where earlier hits landed |
 | Round puff with toy stars | The flight ended at zero HP |
 | Square, in **Group** only | This pilot's flight stopped. She may have finished, run out of time, or lost all her HP. |
 
