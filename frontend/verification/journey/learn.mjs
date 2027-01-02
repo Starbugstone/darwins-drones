@@ -98,7 +98,7 @@ export async function learnPage(page, run, bot, job, kind) {
   assert.equal(await exam.locator('.done').count(), Number(finishes))
 
   const brains = lesson.locator('#learn-6')
-  const words = { first: fr ? 'Premier cerveau' : 'First brain', previous: fr ? 'Championne du dernier niveau' : 'Champion of the last level' }
+  const words = { first: fr ? 'Premier cerveau' : 'First brain', previous: fr ? 'Championne du niveau précédent' : 'Champion of the previous level' }
   const named = await brains.innerText()
   for (const [name, text] of Object.entries(words)) assert.equal(named.includes(text), name === kind, 'Wrong earlier brain: ' + text)
   const race = part(page, 'learn-race')
