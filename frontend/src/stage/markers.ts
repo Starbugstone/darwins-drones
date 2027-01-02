@@ -7,7 +7,6 @@ import { amber, clamp, cyan, gateScale, type Camera, type Pose, type ReplayNames
 type Context = CanvasRenderingContext2D
 const solid: number[] = []
 const broken = [6, 5]
-const short = [3, 2]
 const turn = Math.PI * 2
 
 export function stamp(ctx: Context, image: HTMLCanvasElement, x: number, y: number, size: number, angle: number, quality: ImageSmoothingQuality = 'medium') {
@@ -43,62 +42,35 @@ export function crowdOpacity(distance: number, radius: number) {
   return .24 + .76 * clamp((distance - 1.5 * radius) / (radius * 1.5 + 10), 0, 1)
 }
 
-export function marker(ctx: Context, x: number, y: number, radius: number, style: 'above' | 'below' | 'early' | 'overlap', reduced: boolean, crowd = false, lift = 0) {
+/** The collision boundary is a sensor overlay. Keep the centre transparent. */
+export function collisionOutline(ctx: Context, x: number, y: number, radius: number) {
   ctx.save()
-  ctx.translate(x, y)
-  const early = style === 'early' || style === 'overlap'
-  const color = early ? amber : cyan
-  const weight = clamp(radius * .12, crowd ? 1.6 : 1, 1.8)
-  ctx.lineWidth = weight + 2
-  ctx.strokeStyle = '#06122f'
-  ctx.shadowColor = color
-  ctx.shadowBlur = reduced ? 0 : 9
-  ctx.setLineDash(early ? radius < 14 ? short : broken : solid)
-  ctx.fillStyle = early ? '#15102aba' : '#061029ec'
+  ctx.strokeStyle = '#b7f5ffb3'
+  ctx.lineWidth = clamp(radius * .04, 1, 1.5)
   ctx.beginPath()
-  // Only separate the dashes when both pilots share the same ring.
-  ctx.arc(0, 0, style === 'overlap' ? radius + 3 : radius, 0, turn)
+  ctx.arc(x, y, radius, 0, turn)
+  ctx.stroke()
+  ctx.restore()
+}
+
+export function pointer(ctx: Context, x: number, y: number, radius: number, below: boolean, lift: number, next: boolean) {
+  const side = below ? 1 : -1
+  const half = clamp(radius * .3, 5, 7)
+  const tip = y + side * (radius + lift + 3)
+  const back = tip + side * half
+  ctx.save()
+  ctx.fillStyle = next ? amber : '#efffff'
+  ctx.strokeStyle = '#07132e'
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(x - half, back)
+  ctx.lineTo(x, back - side * 1.5)
+  ctx.lineTo(x + half, back)
+  ctx.lineTo(x, tip)
+  ctx.closePath()
+  ctx.stroke()
   ctx.fill()
-  ctx.stroke()
-  ctx.shadowBlur = 0
-  ctx.lineWidth = weight
-  ctx.strokeStyle = color
-  ctx.stroke()
-  if (!early) {
-    // Keep the pointer legible in wide views, flipping it near the roof.
-    // `lift` leaves room for a puff between the two.
-    const side = style === 'below' ? 1 : -1
-    const half = crowd ? 8 : 5
-    const back = side * (radius + lift + (crowd ? 13 : 8))
-    ctx.fillStyle = '#efffff'
-    ctx.strokeStyle = '#07132e'
-    ctx.lineJoin = 'round'
-    ctx.lineWidth = crowd ? 3 : 2
-    ctx.beginPath()
-    ctx.moveTo(-half, back)
-    if (crowd) ctx.lineTo(0, back - side * 2)
-    ctx.lineTo(half, back)
-    ctx.lineTo(0, side * (radius + lift + (crowd ? 3 : 2)))
-    ctx.closePath()
-    ctx.stroke()
-    ctx.fill()
-    // Beside the ring these ticks would pass for two more puffs.
-    if (!lift && (radius < 10 || crowd)) {
-      ctx.beginPath()
-      const reach = radius + (crowd ? 10 : 8)
-      ctx.moveTo(-reach, 0)
-      ctx.lineTo(-radius - 4, 0)
-      ctx.moveTo(radius + 4, 0)
-      ctx.lineTo(reach, 0)
-      if (crowd) {
-        ctx.lineWidth = 5
-        ctx.stroke()
-        ctx.lineWidth = 2.5
-      }
-      ctx.strokeStyle = color
-      ctx.stroke()
-    }
-  }
   ctx.restore()
 }
 
@@ -159,7 +131,7 @@ function coversPilot(t: Tag, x: number, y: number, half: number, radius: number)
   return dx * dx + dy * dy < radius * radius
 }
 
-// Keep the names adjacent to their own rings. A vertical clamp would push
+// Keep the names adjacent to their own pilots. A vertical clamp would push
 // the lower plate into the sprites when they share a landing position.
 const slots = [
   [0, 1], [1, 0], [-1, 0], [.75, .75], [-.75, .75], [0, -1], [.75, -.75], [-.75, -.75],
@@ -337,7 +309,7 @@ export function trail(ctx: Context, view: View, frames: Frame[] | number[][], po
 
 export function stopped(ctx: Context, x: number, y: number, radius: number, left: boolean) {
   const s = clamp(radius * .5, 5, 12)
-  // Straddle the inward side of the rim, so a landing leaves the square visible.
+  // Mark the inward side of the body, so a landing leaves the square visible.
   const u = x + (left ? -1 : 1) * (radius + 1) - s / 2
   const v = y - s / 2
   ctx.fillStyle = '#0a142a'
@@ -346,32 +318,13 @@ export function stopped(ctx: Context, x: number, y: number, radius: number, left
   ctx.fillRect(u + 1, v + 1, s - 2, s - 2)
 }
 
-export function sprite(pip: HTMLCanvasElement, color: string, shape: number) {
+export function sprite(pip: HTMLCanvasElement, color: string, tint: number) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 112
   const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#07173091'
-  ctx.strokeStyle = color
-  ctx.lineWidth = 4
-  if (shape >= 0) {
-    ctx.beginPath()
-    if (shape === 0) ctx.arc(56, 56, 52, 0, turn)
-    else {
-      const corners = shape === 1 ? 6 : 4
-      for (let i = 0; i < corners; i++) {
-        const a = i / corners * turn
-        ctx.lineTo(56 + 53 * Math.sin(a), 56 - 53 * Math.cos(a))
-      }
-      ctx.closePath()
-    }
-    ctx.fill()
-    ctx.stroke()
-  }
-  ctx.shadowColor = '#070a27'
-  ctx.shadowBlur = 9
   ctx.drawImage(pip, 0, 0, 112, 112)
   ctx.globalCompositeOperation = 'source-atop'
-  ctx.globalAlpha = shape < 0 ? .38 : .11
+  ctx.globalAlpha = tint
   ctx.fillStyle = color
   ctx.fillRect(0, 0, 112, 112)
   return canvas

@@ -400,7 +400,7 @@ export function damageEffects(flights: Flight[] = []) {
       ctx.restore()
     },
 
-    /** Chips in the lead's ring at each struck side. Pip's face stays clean. */
+    /** Chips in the lead's contact outline at each struck side. Pip's face stays clean. */
     scuffs(ctx: Context, x: number, y: number, radius: number, angle: number) {
       if (!count || flights[0]!.last < 0) return
       const { damage, last } = flights[0]!

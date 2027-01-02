@@ -189,7 +189,7 @@ Show the 2.5D course from the side. Each section fills one screen of playable te
 
 Generate the collision outline and visible cave walls from the same seed and geometry. Background scenery stays outside the flight plane. Players should be able to tell exactly which surfaces can hit their drone.
 
-In group and comparison replays, Pip's visible body must match her in-game contact boundary at every zoom level. Keep the selection ring and glow decorative. Neither should make Pip look buried in the terrain.
+In group and comparison replays, Pip's visible body must match her in-game contact boundary at every zoom level. Mount the jets directly on her body. Mark the followed pilot in Group with a small white arrow. Only show the contact boundary when Sensors is on, as a thin outline clipped to the cave.
 
 Give beginners a spacious chamber and a short cave with a gentle bend and a checkpoint. Increase difficulty through narrower gaps, vertical shafts, and sharper turns. [Vertical caves](training/levels.md#climb-through-vertical-caves) have shafts and U-turns since 31 December 2026. Check clearance against the drone's size and reject impossible layouts. Moving obstacles are [paused](roadmap.md#paused-or-not-decided), and wind is only an idea.
 

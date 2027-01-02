@@ -7,7 +7,7 @@ import { rays as drawRays } from './markers'
 import * as mesh from './mesh'
 import { makePip } from './pip'
 import { projection } from './projection'
-import { emptyPose, fitCave, makeCamera, type Camera, type Pose } from './replay'
+import { amber, emptyPose, fitCave, makeCamera, type Camera, type Pose } from './replay'
 import { createStage } from './stage'
 import { chassis } from '../bot-ui/chassis'
 import { starters } from '../workshop/entitlements'
@@ -211,7 +211,7 @@ vi.mock('./cavern', async importOriginal => ({
 
 function context() {
   return {
-    save() {}, restore() {}, rotate() {}, clearRect() {}, fillRect() {}, fillText() {}, beginPath() {},
+    fillStyle: '', save() {}, restore() {}, rotate() {}, clearRect() {}, fillRect() {}, fillText() {}, beginPath() {},
     closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {}, setLineDash() {}, putImageData() {},
     createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     setTransform() {}, getTransform() { return {} }, quadraticCurveTo() {},
@@ -258,7 +258,7 @@ function testStage(gl = surface(), options?: Parameters<typeof createStage>[4]) 
   return { ctx, gl, stage, props, names }
 }
 
-it('keeps both rings together on identical recordings but never borrows a hit for a tied pilot', () => {
+it('keeps both pilots together on identical recordings but never borrows a hit for a tied pilot', () => {
   const { stage, props, names } = testStage()
   // Generation one on cave 898340890, with the banks simplified to
   // isolate the hit on the end wall between these two recorded samples.
@@ -298,7 +298,7 @@ it.each([undefined, { use2d: true }])('paints the puffs under the look lines and
   const order: string[] = []
   // Only a puff is cut out of a larger picture.
   ctx.drawImage.mockImplementation((...args) => { order.push(args.length === 9 ? 'puff' : 'pip') })
-  ctx.arc.mockImplementation(() => { order.push('ring') })
+  ctx.arc.mockImplementation(() => { order.push('outline') })
   ctx.fillRect = () => { order.push('look line') }
   const frames = [0, 67, 133].map((t): Frame => ({ ...frame([t, 40, 20, -.2, 100]), rays: [[60, 20]], jets: [.5, 0, 0, 1] }))
   const run = { finished: false, checkpoint: false, progress: 0, ms: 133, hp: 100, tape: { ...room, frames } }
@@ -310,7 +310,7 @@ it.each([undefined, { use2d: true }])('paints the puffs under the look lines and
     stage.render({ ...props, comparison, timeMs, showRays: true, reduced: !moving }, 968, 557, 1, false, true, names)
     const count = order.filter(what => what === 'puff').length
     expect(order.slice(0, count).every(what => what === 'puff')).toBe(true)
-    expect(order).toContain('ring')
+    expect(order.filter(what => what === 'outline')).toHaveLength(1)
     return count
   }
   const older = frames.map(({ jets: _, ...rest }): Frame => ({ ...rest, choices: [.5, .5] }))
@@ -639,17 +639,17 @@ it('culls offscreen pilots during ordinary scrolling and forwards Full even with
     camera.view.y = y => camera.base.y(y) * scale
   })
 
-  stage.render({ ...props, sample }, 968, 557, 1, false, false, names)
+  stage.render({ ...props, sample, showRays: true }, 968, 557, 1, false, false, names)
   expect(drawScene.mock.lastCall![1]).toBe(false)
   expect(drawInset).toHaveBeenCalledOnce()
   expect(ctx.drawImage).not.toHaveBeenCalled()
   const radius = ctx.arc.mock.lastCall![2]
   pan = 1200
-  stage.render({ ...props, sample }, 968, 557, 1, false, false, names)
+  stage.render({ ...props, sample, showRays: true }, 968, 557, 1, false, false, names)
   expect(clear).toHaveBeenCalledOnce()
   expect(ctx.arc).toHaveBeenCalledOnce()
 
-  stage.render({ ...props, sample }, 968, 557, 1, false, false, names, true)
+  stage.render({ ...props, sample, showRays: true }, 968, 557, 1, false, false, names, true)
   expect(drawScene.mock.lastCall![1]).toBe(true)
   expect(drawInset).toHaveBeenCalledTimes(2)
   expect(ctx.drawImage).toHaveBeenCalledOnce()
@@ -666,7 +666,14 @@ it('uses the same measured circle and cached cave clip for WebGL, the fleet and 
   const { view } = camera
   for (const follow of [false, true]) {
     camera.focus(follow ? { ...emptyPose(), index: 0, x: 62.4, y: 5.25 } : undefined)
+    ctx.arc.mockClear()
     stage.render({ ...props, sample: room }, 968, 557, 1, follow, true, names)
+    expect(ctx.arc).not.toHaveBeenCalled()
+    const before = gl.style.transform
+    stage.render({ ...props, sample: room, showRays: true }, 968, 557, 1, follow, true, names)
+    expect(gl.style.transform).toBe(before)
+    expect(ctx.arc).toHaveBeenCalledOnce()
+    expect(ctx.arc.mock.lastCall!.slice(0, 2)).toEqual([view.x(62.4), view.y(5.25)])
     const r = view.y(4) - view.y(5.25)
     const size = 2 * flightRadius(view)
     expect(gl.style.transform).toBe(`translate(${view.x(62.4)}px, ${view.y(5.25)}px) rotate(0rad) scale(${size / 100}) translate(-50%, -50%)`)
@@ -694,11 +701,15 @@ it('uses the same measured circle and cached cave clip for WebGL, the fleet and 
   const comparison = { seed: 1, early: run, latest: run, earlyStats: stats, latestStats: stats }
   stage.render({ ...props, sample: room, visible: 1 }, 968, 557, 1, true, false, names)
   const raster = vi.spyOn(mesh, 'rasterize')
+  ctx.arc.mockClear()
   stage.render({ ...props, comparison }, 968, 557, 1, true, false, names)
+  expect(ctx.arc).not.toHaveBeenCalled()
   expect(ctx.drawImage).toHaveBeenCalledOnce() // The early champion uses a 2D ghost even with WebGL.
   gl.dispatchEvent(new Event('webglcontextlost'))
   ctx.drawImage.mockClear()
-  stage.render({ ...props, comparison }, 968, 557, 1, true, false, names)
+  stage.render({ ...props, comparison, showRays: true }, 968, 557, 1, true, false, names)
+  expect(ctx.arc).toHaveBeenCalledOnce()
+  expect(ctx.arc.mock.lastCall![2]).toBeCloseTo(flightRadius(view))
   expect(raster).toHaveBeenCalledOnce()
   expect(ctx.drawImage).toHaveBeenCalledTimes(2)
   for (const draw of ctx.drawImage.mock.calls) {
@@ -751,6 +762,23 @@ it('clips the group fan to sloping banks and end walls, and only draws one fan w
   expect(endpoints).not.toHaveBeenCalled()
   render(true)
   expect(endpoints).toHaveBeenCalledTimes(22)
+  stage.dispose()
+})
+
+it('marks the followed pilot in white and a pending switch in gold, without filling the contact outline', () => {
+  const { ctx, stage, props, names } = testStage()
+  const fills: string[] = []
+  ctx.fill = () => fills.push(ctx.fillStyle)
+  const render = (showRays: boolean, reduced: boolean) => {
+    fills.length = 0
+    ctx.arc.mockClear()
+    stage.render({ ...props, sample: room, highlight: 1, showRays, reduced }, 968, 557, 1, false, true, names)
+    expect(ctx.arc).toHaveBeenCalledTimes(showRays ? 1 : 0)
+    return fills
+  }
+  expect(render(false, false)).toEqual([amber, '#efffff'])
+  expect(render(true, false)).toEqual([amber, '#efffff'])
+  expect(render(false, true)).toEqual(['#efffff'])
   stage.dispose()
 })
 

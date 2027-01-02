@@ -50,37 +50,27 @@ export async function checkSceneClip(page, clip, name) {
   assert.deepEqual(after, clip, 'Scene bounds changed during ' + name + ' ' + JSON.stringify({ clip, after }))
 }
 
-// Pip's ring is drawn after the scenery in the same call. Keep the canvas size of the first two
-// draws. A different size means the scenery was painted again before the first flight could move.
-export function observeScenery() {
-  const sizes = window.journeyScenery = []
-  const { arc } = CanvasRenderingContext2D.prototype
-  CanvasRenderingContext2D.prototype.arc = function (x, y, ...rest) {
-    arc.call(this, x, y, ...rest)
-    if (sizes.length < 2 && x === 0 && y === 0 && this.canvas.matches('.dd-stage [role=img] > canvas:nth-of-type(3)')) {
-      sizes.push([this.canvas.width, this.canvas.height])
-    }
-  }
-}
-
-// Each frame starts by clearing the flight layer. Puffs are the only pictures it then puts behind
-// what is already there. Keep where the latest frame drew them, and where Pip's ring is. The pilot in
-// front takes her puffs from the first row of the game's sheet, so nobody else's count as hers.
+// Each frame starts by clearing the flight layer. The nozzles use a square scaled to
+// the pilot's radius, centred on her. In Compare the followed pilot is drawn last.
+// Keep the first two frame sizes too, to catch a resize just after painting the cave.
 export function observePuffs() {
   const layer = canvas => canvas.matches('.dd-stage [role=img] > canvas:nth-of-type(3)')
-  const { arc, clearRect, drawImage } = CanvasRenderingContext2D.prototype
+  const sizes = window.journeyScenery = []
+  const { transform, clearRect, drawImage } = CanvasRenderingContext2D.prototype
   window.journeyPuffs = { drawn: [], pip: undefined }
   CanvasRenderingContext2D.prototype.clearRect = function (...args) {
     if (layer(this.canvas)) window.journeyPuffs = { drawn: [], pip: undefined }
     return clearRect.apply(this, args)
   }
-  CanvasRenderingContext2D.prototype.arc = function (x, y, ...rest) {
-    if (x === 0 && y === 0 && layer(this.canvas)) {
-      const { a, e, f } = this.getTransform()
-      window.journeyPuffs.pip = { x: e, y: f, radius: rest[0] * a }
+  CanvasRenderingContext2D.prototype.transform = function (a, b, c, d, x, y) {
+    transform.call(this, a, b, c, d, x, y)
+    if (a > 0 && a === d && b === 0 && c === 0 && layer(this.canvas)) {
+      if (!window.journeyPuffs.pip && sizes.length < 2) sizes.push([this.canvas.width, this.canvas.height])
+      const matrix = this.getTransform()
+      window.journeyPuffs.pip = { x: matrix.e, y: matrix.f, radius: matrix.a }
     }
-    return arc.call(this, x, y, ...rest)
   }
+  // Puffs go behind what is already there. Only the followed pilot uses the first row.
   CanvasRenderingContext2D.prototype.drawImage = function (...args) {
     if (args.length === 9 && this.globalCompositeOperation === 'destination-over' && layer(this.canvas)) {
       const [x, y, width, height] = args.slice(5)

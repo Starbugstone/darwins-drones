@@ -32,7 +32,7 @@ The [new brain](training/neural-network.md#two-choices-four-jets) asks for horiz
 
 Pip’s [wall sensors](training/neural-network.md#game-inputs-and-outputs-version-5) reach 64 units around her and 96 along her path, towards the next gate and on four forward diagonals. The new input scales require [fresh brains](training/bot-memory.md#a-bot-with-the-older-sensors).
 
-[Group playback](training/pip-reactions.md#which-pilot-the-portrait-follows) stays with the selected pilot by default. Players can cycle through active pilots or jump to the leader. Automatic switching after stalls and crashes is optional. [Sensors](training/first-run.md) starts off and shows the followed pilot’s range in Group or the latest champion’s recorded rays in Compare. These controls affect only the recorded flight.
+[Group playback](training/pip-reactions.md#which-pilot-the-portrait-follows) stays with the selected pilot by default. A white arrow points to that pilot. Players can cycle through active pilots or jump to the leader. Automatic switching after stalls and crashes is optional. [Sensors](training/first-run.md) starts off. Turn it on to see the contact outline and rays for the followed pilot in Group or the latest champion in Compare. These controls affect only the recorded flight.
 
 New [Great cavern plans](training/levels.md) use gate direction, closing speed and progress towards the doorway. Players can switch off early waypoints. [Deploy the compatible reader first](../engine/experiment/README.md#great-cavern-navigation) so a rollback can still open each bot.
 

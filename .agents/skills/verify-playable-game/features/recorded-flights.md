@@ -17,7 +17,7 @@ The game plays back flights that the worker recorded: a group from training, or 
 
 - Watch the group in `Training` once the scene reads `Recorded flight · Gen`.
 - Under the portrait, use `Watch next pilot` to cycle through active pilots and `Watch leader` to jump to the leader. Both keep the same time. `Switch pilots automatically` in `Display settings` starts off. Turning it on reveals the pin. Reduced motion keeps switching manual.
-- Under the portrait, turn on `Sensors` (off by default). Check the cyan ring and gold lines start at the followed pilot, including after switching. Pink follows travel. Green aims at the next gate. Check the key in Flight options on phones. Turn them off again.
+- Under the portrait, turn on `Sensors` (off by default). Check the white arrow follows the selected pilot, including after switching. Only this pilot should have a thin contact outline and cyan and gold rays. Pink follows travel. Green aims at the next gate. Check the key in Flight options on phones. Turn off `Sensors` and check that the outline disappears while the arrow and jets stay in place.
 - Choose `Compare flights` after a run, or `Compare` as soon as it is available.
 - Use the play button, `Playback position` and `Playback speed` below the cave. Tap a checkpoint, finish, impact or zero HP mark to seek to it. Arrow keys move up to 100 ms and stop at intervening marks.
 - Choose `Follow`, `Whole cave` or `Animated effects` on the cave. In a comparison, choose `Trails` or `Sensors` below it.

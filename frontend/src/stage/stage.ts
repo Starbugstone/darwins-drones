@@ -7,7 +7,7 @@ import { drawGateCue, gateCue } from './gates'
 import { caveMask, clipFlight, flightRadius, radius as bodyRadius, readFlightPose } from './hitbox'
 import { hasPuffs, jetEffects, nozzles, puffRoom } from './jetEffects'
 import { hasJets } from './jets'
-import { comparisonTags, crowdOpacity, marker, rays, smaller, sprite, stamp, stopped, trail } from './markers'
+import { collisionOutline, comparisonTags, crowdOpacity, pointer, rays, smaller, sprite, stamp, stopped, trail } from './markers'
 import { rasterize } from './mesh'
 import { overview } from './overview'
 import { makePip } from './pip'
@@ -152,11 +152,11 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     const { timeMs, reduced, showRays, showTrail } = props
     const n = sample ? pilots : 2
     if (sample && n > 1 && !fleet.length) {
-      for (const [tone, rim] of [['orchid', '#d2bcff'], ['mint', '#7effcf'], ['lagoon', '#89f1ff'], ['sunrise', '#ffe494']] as const) {
+      for (const [tone, tint] of [['orchid', '#d2bcff'], ['mint', '#7effcf'], ['lagoon', '#89f1ff'], ['sunrise', '#ffe494']] as const) {
         if (tone === (look?.palette ?? 'sunrise')) continue
         const avatar = makePip({ name: '', expression: 'smile', accessory: 'none', ...look, palette: tone }, true)
-        fleet.push([sprite(rasterize(avatar, 100, 100, 1.28), rim, fleet.length)])
-        // One sprite per marker shape, even when the lead wears a different paint.
+        fleet.push([sprite(rasterize(avatar, 100, 100, 1.28), tint, .11)])
+        // Three distinct paints, even when the lead wears a different paint.
         if (fleet.length === 3) break
       }
     }
@@ -274,34 +274,27 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
         if (!i) gpu?.clear()
         continue
       }
-      if (i === 0) {
+      if (sample && (i === 0 || (i === props.highlight && !reduced))) {
         const roof = view.y('level' in terrain ? roofOver(terrain.level, p.x, p.y) : wallAt(terrain.roof, p.x))
         const headroom = y - (camera.scrolling ? Math.max(60, roof) : roof) - radius
-        marker(ctx, x, y, radius, headroom < lift + (crowd ? 15 : 10) ? 'below' : 'above', reduced, crowd, lift)
+        pointer(ctx, x, y, radius, headroom < lift + 12, lift, i !== 0)
+      }
+      if (i === 0) {
+        if (showRays) {
+          collisionOutline(ctx, x, y, radius)
+          damage.scuffs(ctx, x, y, radius, p.angle)
+        }
         if (lift) nozzles(ctx, x, y, radius)
-        damage.scuffs(ctx, x, y, radius, p.angle)
         pose(x, y, size, p.angle, performance)
       } else if (sample) {
         const alpha = crowd ? opacity[i]! : 1
         ctx.globalAlpha = alpha * (p.ended ? .54 : othersAlpha(n))
         stamp(ctx, smaller(fleet[(i - 1) % fleet.length]!, size * ratio), x, y, size, p.angle, 'low')
         ctx.globalAlpha = alpha
-        if (i === props.highlight && !reduced) {
-          ctx.save()
-          ctx.globalAlpha = .8
-          ctx.strokeStyle = amber
-          ctx.lineWidth = 2
-          ctx.beginPath()
-          ctx.arc(x, y, radius + 5, 0, Math.PI * 2)
-          ctx.stroke()
-          ctx.restore()
-        }
       } else {
-        const shared = lead.index >= 0 && Math.hypot(view.x(lead.x) - x, view.y(lead.y) - y) < 3
-        marker(ctx, x, y, radius, shared ? 'overlap' : 'early', reduced)
         if (!sharedRecording && hasJets(runs!.early.tape.frames)) nozzles(ctx, x, y, radius)
         ctx.globalAlpha = .84
-        ghost ??= sprite(pip!, amber, -1)
+        ghost ??= sprite(pip!, amber, .38)
         stamp(ctx, ghost, x, y, size, p.angle)
       }
       if (sample && p.ended) {
