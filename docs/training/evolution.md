@@ -117,7 +117,7 @@ For the same seed, **First flight** covers one third of the **Open chamber** dis
 
 The [terrain design](../project-brief.md#terrain-and-presentation) gives each section one screen. Generator 4 in `engine/experiment/src/game/route.rs` requires an explicit `route` with `version` 4, a nonzero `seed`, and 2 to 6 `screens`. Each screen adds 64 game units with a fresh 15-second countdown. A checkpoint separates adjacent screens. The finish sits five units before the end.
 
-For example, a three-screen route has checkpoints at 64 and 128, a finish at 187, and a 27-second limit. Crossing a screen boundary preserves Pip's remaining health, elapsed time, and [GRU memory](neural-network.md#one-decision).
+For example, a three-screen route has checkpoints at 64 and 128, a finish at 187, and three 15-second countdowns (45 seconds at most). Crossing a screen boundary preserves Pip's remaining health, elapsed time, and [GRU memory](neural-network.md#one-decision).
 
 | Style | Window as a fraction of usable height | Midpoint measured from the lower limit |
 | --- | --- | --- |

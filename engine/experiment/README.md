@@ -390,7 +390,7 @@ all 0 is the same as a plan without them: the same scores, updates and saves.
 | --- | ---: |
 | `miss` | Up to −150, in full if the flight ends 30 units or more beyond a missed opening |
 | `centre` | Up to +150, for the middle of every checkpoint and the finish |
-| `near` | −8 per second within one unit of a wall. A whole flight there costs less than 150. |
+| `near` | −8 per second within one unit of a wall, −150 at most |
 | `idle` | −30 per second below 1.2 units per second, −150 at most |
 | `detour` | Up to −150, in full if her way is half as long again as the way she got ahead |
 | `up`, `down`, `left`, `right` | +100 per second at full power, +150 at most for each jet |
@@ -563,7 +563,10 @@ caves. `latest` always uses the current winner, even after a regression.
 ### Replay fields
 
 Each run reports `finished`, `checkpoint`, `progress`, `hp`, `ms`, and `tape`.
-The game records `tape.frames` every eighth tick and on the final tick.
+Practice runs on screens and rooms also report `deadlineMs`, the absolute
+deadline for that pilot’s last target. Live groups give one per track in
+`trackDeadlinesMs`. The game records `tape.frames` every eighth tick and on
+the final tick.
 Times are in milliseconds. Each frame adds 32 `memory` values, 22 ray
 endpoints in `rays`, `choices` and `jets` to the pose. The two `choices` are the horizontal and vertical answers from −1 to +1. Inputs 26 and 27 read them back. The four `jets` are applied powers from 0 to 1 in up, down, left, right order. All start at zero. Live tracks contain only poses and powers.
 
@@ -571,7 +574,8 @@ Each tape and live sample carries one course with `length`, `height`, `gate`,
 `finish`, `roof`, `floor`, and any `hazards`. Only `starter` omits `gateWindow`
 and `finishWindow`, the inclusive `[lowY, highY]` ranges.
 
-Scrolling courses add `screenWidth`, `timeLimitMs`, and ordered `checkpoints`.
+Scrolling courses add `screenWidth`, `timeLimitMs`, `gateLimitsMs`, and ordered
+`checkpoints`. Room courses carry both timing fields inside `level`.
 Each join has an `x` and, except on `starter`, a `window`. `gate` and
 `gateWindow` describe the first join.
 

@@ -53,6 +53,8 @@ Include linear and angular drag, rotational inertia, gradual thrust response, fr
 
 **31 December 2026.** Each screen of a scrolling cave gives nine seconds instead of six. Without gravity and drag, a careful flight takes longer, and most flights of trained bots on **Fully random** ran out of time. Pip still earns more for a faster finish.
 
+**2 January 2027.** In training each pilot has 15 seconds per screen or [a separate allowance for each room gate](training/levels.md#time-per-gate). Only the next valid crossing resets the countdown. The total race time keeps running, and official cave files still set a single limit.
+
 The generator exposes course length, clearance bounds, vertical variation, turn frequency, surface roughness, obstacle density, checkpoint spacing, gravity, wind, and environmental events. Build a seeded centreline with variable corridor widths and surface noise. Check physical feasibility for every eligible chassis before publishing a monthly course.
 
 ## Pilot interface
