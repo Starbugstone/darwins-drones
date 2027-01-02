@@ -97,6 +97,12 @@ onMounted(() => {
   if ((!props.slotsOnly && !account.session) || (user.value && !garage.value)) void refresh()
 })
 
+async function openGarage() {
+  game.accountsRequested = true
+  await router.replace({ name: 'workshop' })
+  game.welcome = false
+}
+
 function playGuest() {
   if (restoring.value) {
     cancelled = true
@@ -210,6 +216,7 @@ function reload() { location.reload() }
     <div v-if="error" role="alert">
       {{ t.errors[error] }}
       <button v-if="error === 'invalid_csrf' || error === 'not_signed_in'" @click="reload">{{ t.reload }}</button>
+      <button v-else-if="welcome && user && garage && error === 'older_brain'" @click="openGarage">{{ t.garage }}</button>
       <button v-else-if="!account.session || user && (!garage || welcome)" @click="refresh">{{ t.retry }}</button>
     </div>
     <fieldset v-if="account.session" :disabled="account.busy">

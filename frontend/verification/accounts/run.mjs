@@ -170,6 +170,13 @@ try {
   }
   await button(page, 'Refresh').click()
   await train(page, 'Voyager', 'racer')
+  // garage.test.ts checks the old format. Exercise its error during automatic resume.
+  await page.route('**/api/garage/chunk?*', route => route.fulfill({ status: 409, json: { error: { code: 'older_brain' } } }), { times: 1 })
+  await page.reload()
+  await page.getByRole('alert').filter({ hasText: 'older sensors' }).waitFor()
+  await button(page, 'Private garage').click()
+  await page.locator('.bay-list li').getByText('Voyager', { exact: true }).waitFor()
+  assert.equal(await page.locator('.bay-list li').count(), 5)
   // An unavailable garage must leave local play reachable, even with a valid cookie.
   await page.route('**/api/garage', route => route.fulfill({ status: 500, json: { error: { code: 'server_error' } } }), { times: 1 })
   await page.goto(site + '/#/workshop')
