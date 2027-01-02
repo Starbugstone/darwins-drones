@@ -1,3 +1,4 @@
+import { gateRay, travelRay } from '../sensors'
 import type { Frame } from '../types'
 import type { GateCue } from './gates'
 import { flightRadius } from './hitbox'
@@ -256,11 +257,12 @@ function label(ctx: Context, { x, y, half, text }: Tag, early: boolean) {
 export function rays(ctx: Context, view: View, frame: Pick<Frame, 'x' | 'y' | 'rays'>) {
   const x = view.x(frame.x), y = view.y(frame.y)
   ctx.save()
-  for (const start of [0, 16]) {
-    const color = start ? amber : cyan
+  for (const [start, end, color] of [[0, 16, cyan], [16, 22, amber],
+    [travelRay, travelRay + 1, '#ffa0d5'], [gateRay, gateRay + 1, '#74ffaf']] as const) {
     ctx.beginPath()
     ctx.fillStyle = color
-    for (let i = start; i < Math.min(start + 16, frame.rays.length); i++) {
+    for (let i = start; i < Math.min(end, frame.rays.length); i++) {
+      if (color === amber && (i === travelRay || i === gateRay)) continue
       const p = frame.rays[i]!
       const endX = view.x(p[0]!), endY = view.y(p[1]!)
       ctx.moveTo(x, y)
@@ -270,7 +272,7 @@ export function rays(ctx: Context, view: View, frame: Pick<Frame, 'x' | 'y' | 'r
     ctx.lineWidth = 3
     ctx.strokeStyle = '#03132880'
     ctx.stroke()
-    ctx.lineWidth = 1.4
+    ctx.lineWidth = start > 16 ? 2.4 : 1.4
     ctx.strokeStyle = color
     ctx.stroke()
   }

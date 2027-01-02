@@ -159,7 +159,7 @@ const saved = {
 const comparison = (() => {
   const pose = { x: 30, y: 20, a: 0 }
   const rays = Array.from({ length: 22 }, (_, i) => {
-    const angle = lookAngle(i)! * Math.PI / 180
+    const angle = (lookAngle(i) ?? 0) * Math.PI / 180
     return [pose.x + Math.cos(angle) * lookRange(i)! / 2, pose.y + Math.sin(angle) * lookRange(i)! / 2]
   })
   const frame = (t: number) => ({ t, ...pose, hp: 80, memory: new Array(sizes.memory).fill(0.5), choices: [0.2, -0.9], jets: [0, 0.75, 0, 0], rays })

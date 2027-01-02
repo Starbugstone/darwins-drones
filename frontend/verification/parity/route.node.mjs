@@ -261,7 +261,7 @@ test('a resumed plan returns both saves and needs no continuation plan', () => {
   assert.deepEqual(result.checkpoints, [Uint8Array.of(1), Uint8Array.of(2)])
 })
 
-function save(header, marker = 0, format = 6) {
+function save(header, marker = 0, format = 7) {
   const json = Buffer.from(JSON.stringify(header))
   const prefix = Buffer.from('PIPS\x00\x00\x00')
   prefix[4] = format
@@ -277,7 +277,7 @@ test('every save uses the motion without gravity, including one-room parent save
     check(rules.motion)
     assert.throws(() => check(undefined), /motion version/)
     for (const old of [2, 3, 5, 6]) assert.throws(() => check(old), /motion version/)
-    for (const old of [1, 2, 3]) {
+    for (const old of [1, 2, 3, 4, 5, 6]) {
       assert.throws(() => checkSaveRules(save({ rules }, 0, old), rules === scrolling, 'mock'), /save prefix/)
     }
   }

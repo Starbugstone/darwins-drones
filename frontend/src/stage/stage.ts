@@ -242,8 +242,10 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     jets.end()
     if (showRays && lead.index >= 0) {
       // Group tracks only carry poses. Compare has measured rays except between samples at contact.
-      if (sample) rays(ctx, view, groupRays(sample, lead))
-      else if (runs && !performance?.contact) rays(ctx, view, runs.latest.tape.frames[lead.index]!)
+      if (sample) {
+        const gate = level ? next : nextRoomGate(sample.leadEvents, timeMs)
+        rays(ctx, view, groupRays(sample, lead, gate, sample.trackHeadings?.[0]?.[lead.index]))
+      } else if (runs && !performance?.contact) rays(ctx, view, runs.latest.tape.frames[lead.index]!)
     }
     const lift = hasJets(sample ? sample.tracks[0]! : runs!.latest.tape.frames) ? puffRoom(radius) : 0
     if (showTrail) {

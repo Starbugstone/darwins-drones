@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import pip from '../../../arcade/art/pip.webp'
 import type { Lang } from '../types'
+import { gateRay, travelRay } from '../sensors'
 import { copy, formats, inputReading, unitCode, unitName } from './copy'
 import { curve, mapGeometry, narrow, outward } from './geometry'
 import {
@@ -251,6 +252,7 @@ function focused(event: FocusEvent, over: Unit) {
       @pointerleave="hovered = undefined">
       <g v-if="shown.includes('input')" class="looks" aria-hidden="true">
         <line v-for="(at, index) in map.units.input.slice(0, lookCount)" :key="index" :x1="map.pip.x" :y1="map.pip.y" :x2="at.x" :y2="at.y"
+          :stroke-dasharray="index === travelRay || index === gateRay ? '4 3' : undefined"
           :class="unit?.layer === 'encoder' && !moment ? dot('input', index)?.class : ''"
           :stroke-width="unit?.layer === 'encoder' && !moment ? 1 + 5 * size(dots.input[index] ?? 0) : 1" />
         <image :href="pip" :x="map.pip.x - 21" :y="map.pip.y - 21" width="42" height="42" />

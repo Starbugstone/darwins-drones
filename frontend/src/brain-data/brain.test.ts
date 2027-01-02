@@ -40,7 +40,7 @@ function champion() {
   }
   return {
     seed: 9, generation: 1, generations: 3, continued: false, population: 16, rank: 1,
-    generator: 4, routeSeed: 39, screens: 2, layout: 4, inputOrder: 4, dimensions: [29, 24, 32, 12, 2],
+    generator: 4, routeSeed: 39, screens: 2, layout: 4, inputOrder: 5, dimensions: [29, 24, 32, 12, 2],
     parameters: 6614, sigma: Math.fround(.02),
     blocks: [
       block('encoder', 24, 29), ...['update', 'reset', 'candidate'].map(name => block(name, 32, 24, true)),

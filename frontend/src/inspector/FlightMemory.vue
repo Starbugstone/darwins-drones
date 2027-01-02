@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { Lang } from '../types'
+import { gateRay, travelRay } from '../sensors'
 import { copy, formats, unitName } from './copy'
 import { traceLayout, traces } from './geometry'
 import { inputAt, isUnit, lookCount, lookRange, pushes, sizes, type Target } from './layout'
@@ -77,7 +78,6 @@ useCanvas(canvas, () => parts.value.height, () => [props.moments, parts.value, u
     caption(`${text.value.inputGroups.long} · ${range(16)}`, at.long)
     // The highest long line goes on top.
     const top = (index: number) => index < 16 ? at.short! + index * traces.look : at.long! + (lookCount - 1 - index) * traces.look
-    context.fillStyle = look
     for (let i = 0; i < moments.length; i++) {
       // Whole pixels keep neighbouring samples from blending into seams.
       const from = Math.round(place(moments[i]!.t, width))
@@ -87,6 +87,7 @@ useCanvas(canvas, () => parts.value.height, () => [props.moments, parts.value, u
         const share = moments[i]!.inputs[index]
         // A blocked line stays faintly visible. Only a missing one is blank.
         if (share === undefined) continue
+        context.fillStyle = index === travelRay ? '#ffa0d5' : index === gateRay ? '#74ffaf' : look
         context.globalAlpha = 0.12 + 0.88 * share
         context.fillRect(from, top(index), to - from, traces.look - 1)
       }

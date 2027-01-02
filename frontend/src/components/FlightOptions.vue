@@ -56,6 +56,7 @@ const view = computed(() => camera.value.follow ? 'close' : camera.value.full ||
     <label v-if="comparing"><input v-model="trails" type="checkbox">{{ t.trails }}</label>
     <VisibleBots v-else v-model="visible" :population :lang />
     <label><input v-model="rays" type="checkbox">{{ t.rays }}</label>
+    <p v-if="rays"><slot name="sensors" /></p>
     <label v-if="!reduced"><input :checked="camera.effects" type="checkbox" @change="camera = { ...camera, effects: !camera.effects }">{{ t.effects }}</label>
 
     <template v-if="$slots.about"><h3>{{ t.about }}</h3><div class="about"><slot name="about" /></div></template>

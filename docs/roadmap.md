@@ -28,6 +28,8 @@ The [account build](../frontend/verification/accounts/README.md) has English and
 
 The [new brain](training/neural-network.md#two-choices-four-jets) asks for horizontal and vertical thrust. Opposing jets can never fire together. Older guest bots [start again with the same name, look and plan](training/bot-memory.md#a-bot-that-used-four-outputs). Their earlier saves stay on the device.
 
+Pip’s [wall sensors](training/neural-network.md#game-inputs-and-outputs-version-5) reach 64 units around her and 96 along her path, towards the next gate and on four forward diagonals. The new input scales require [fresh brains](training/bot-memory.md#a-bot-with-the-older-sensors).
+
 [Group playback](training/pip-reactions.md#which-pilot-the-portrait-follows) stays with the selected pilot by default. Players can cycle through active pilots or jump to the leader. Automatic switching after stalls and crashes is optional. [Sensors](training/first-run.md) starts off and shows the followed pilot’s range in Group or the latest champion’s recorded rays in Compare. These controls affect only the recorded flight.
 
 New [Great cavern plans](training/levels.md) use gate direction, closing speed and progress towards the doorway. Players can switch off early waypoints. [Deploy the compatible reader first](../engine/experiment/README.md#great-cavern-navigation) so a rollback can still open each bot.

@@ -52,6 +52,6 @@ mod tests {
     /// A race takes brains of one kind only. The server has room for 40 characters.
     #[test]
     fn the_kind_changes_only_together_with_the_rules() {
-        assert_eq!(Session::brain_kind(), "motion 9, inputs 4, network 4");
+        assert_eq!(Session::brain_kind(), "motion 9, inputs 5, network 4");
     }
 }

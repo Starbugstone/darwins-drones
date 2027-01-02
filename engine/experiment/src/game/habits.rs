@@ -10,7 +10,7 @@ use super::{
 /// Seconds from one look to the next.
 const LOOK: f32 = DECISION_TICKS as f32 / TICKS_PER_SECOND as f32;
 /// The near look lines reach this far.
-const REACH: f32 = 20.0;
+const REACH: f32 = super::NEAR_RANGE;
 /// Pip is near a wall if her body is within one unit of it.
 const NEAR: f32 = (RADIUS + 1.0) / REACH;
 /// Slower than 1.2 units a second is standing still.

@@ -29,7 +29,7 @@ const rows = computed(() => opened.value ? props.moment.inputs.map((_, index) =>
   <div class="sample" data-testid="network-sample" :data-time="moment.t">
     <dl>
       <div><dt>{{ text.sampleAt }}</dt><dd>{{ fmt.thousandths(moment.t / 1000) }} {{ text.seconds }}</dd></div>
-      <div v-for="item in nearest" :key="item.key"><dt>{{ item.label }}</dt><dd>{{ item.value }} <small v-if="item.where">{{ item.where }}</small></dd></div>
+      <div v-for="item in nearest" :key="item.key"><dt>{{ item.label }}</dt><dd>{{ item.value }} <small v-if="item.where">· {{ item.where }}</small></dd></div>
     </dl>
     <details @toggle="opened = ($event.target as HTMLDetailsElement).open">
       <summary>{{ text.allReadings }}</summary>

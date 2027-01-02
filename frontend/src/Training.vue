@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ringRange, longRange } from './sensors'
 import RoomBuilder from './setup/RoomBuilder.vue'
 import type { Blueprint } from './setup/roomBuilder'
 import TrainingMemories from './setup/TrainingMemories.vue'
@@ -382,7 +383,7 @@ const t = computed(() => props.lang === 'fr' ? {
   compareHint: 'La comparaison reste accessible dès que deux vols sont disponibles.',
   deferred: 'Sans affichage en direct, la prochaine comparaison peut attendre la fin du niveau.',
   apply: 'Utiliser le style de l’atelier', applied: 'Style de l’atelier appliqué',
-  sample: 'Vol enregistré', trails: 'Tracés', rays: 'Capteurs', range: '16 rayons cyan de 20 unités · 6 rayons dorés de 60 unités au maximum',
+  sample: 'Vol enregistré', trails: 'Tracés', rays: 'Capteurs', range: `Cyan · ${ringRange} unités. Or, rose et vert · ${longRange} unités. Rose · déplacement. Vert · centre de la prochaine porte.`,
   views: 'Vue du vol',
   how: 'Comment les pilotes apprennent', learn: 'Voir comment Pip apprend, pas à pas',
   gates: roomGates.value
@@ -407,7 +408,7 @@ const t = computed(() => props.lang === 'fr' ? {
   compareHint: 'You can still compare pilots once their flights are ready.',
   deferred: 'With live graphics off, the next comparison may wait until the level ends.',
   apply: 'Use workshop look', applied: 'Workshop look applied',
-  sample: 'Recorded flight', trails: 'Trails', rays: 'Sensors', range: '16 cyan rays up to 20 units · 6 gold rays up to 60 units',
+  sample: 'Recorded flight', trails: 'Trails', rays: 'Sensors', range: `Cyan · ${ringRange} units. Gold, pink and green · ${longRange} units. Pink · travel. Green · next gate centre.`,
   views: 'Flight view',
   how: 'How pilots learn', learn: 'See how Pip learns, step by step',
   gates: roomGates.value
@@ -444,9 +445,13 @@ const t = computed(() => props.lang === 'fr' ? {
             <button type="button" class="group-sensors" :aria-pressed="showRays" :aria-label="t.rays"
               :title="t.range" @click="showRays = !showRays">
               <Icon name="rays" />{{ t.rays }}
-              <span v-if="showRays" aria-hidden="true">20</span>
-              <span v-if="showRays" aria-hidden="true">60</span>
             </button>
+          </div>
+          <div v-if="showRays && !compact && (groupFlight || comparison)" class="sensor-key" :title="t.range">
+            <span>{{ ringRange }}</span>
+            <span>{{ longRange }}</span>
+            <span>{{ lang === 'fr' ? 'Vol' : 'Travel' }}</span>
+            <span>{{ lang === 'fr' ? 'Porte' : 'Gate' }}</span>
           </div>
           <div v-if="comparison" class="example">{{ lang === 'fr' ? 'Exemple hors test' : 'Example outside the test' }}</div>
         </div>
@@ -503,7 +508,7 @@ const t = computed(() => props.lang === 'fr' ? {
             :lang @update:model-value="session.setVisible" />
           <template v-else>
             <button class="toggle" :title="t.trails" :aria-pressed="showTrail" @click="showTrail = !showTrail"><Icon name="trail" />{{ t.trails }}</button>
-            <button class="toggle" :title="t.rays" :aria-pressed="showRays" @click="showRays = !showRays"><Icon name="rays" />{{ t.rays }}</button>
+            <button class="toggle" :title="t.range" :aria-pressed="showRays" @click="showRays = !showRays"><Icon name="rays" />{{ t.rays }}</button>
           </template>
           <SoundControls :lang :chassis="flightLook.chassis" @open="mixerOpen = $event" />
         </div>
@@ -598,6 +603,7 @@ const t = computed(() => props.lang === 'fr' ? {
       <SaveNotice :lang data-testid="sheet-save-notice" class="edge" @open-bot="openBot" />
       <FlightOptions v-model:comparing="comparing" v-model:camera="camera" v-model:speed="speed" v-model:trails="showTrail" v-model:rays="showRays"
         :visible @update:visible="session.setVisible" :lang :reduced :name="flightLook.name || 'Pip'" :sections :population="config.population" :comparable="!!session.snapshot?.comparison">
+        <template #sensors>{{ t.range }}</template>
         <template #newest>
           <LatestReplay v-if="comparison" :lang :generation="pendingReplayGeneration" @load="loadLatestComparison" />
           <LatestReplay v-else-if="sample" group :lang :generation="pending ? session.sample?.generation : undefined" @load="latest" />
@@ -703,17 +709,28 @@ const t = computed(() => props.lang === 'fr' ? {
   position: absolute; inset: 5px 8px auto; pointer-events: none;
   display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
 }
-.group-tools { display: flex; flex-wrap: wrap; gap: 5px; }
+.group-tools { max-width: 100%; display: flex; flex-wrap: wrap; gap: 5px; }
 .group-sensors {
-  pointer-events: auto; display: inline-flex; align-items: center; gap: .4em; cursor: pointer;
+  max-width: 100%; flex-wrap: wrap; pointer-events: auto; display: inline-flex; align-items: center; gap: .4em; cursor: pointer;
   min-height: 2rem; padding: 0 .65rem; border-radius: .65rem; border: 1px solid #86dfff45;
   background: #06132dd9; color: #dceafe; font: 800 .78rem/1.2 var(--body);
 }
 .group-sensors:hover, .group-sensors[aria-pressed=true] { background: #103449; border-color: #82efff; color: #a6f6ff; }
 .group-sensors:focus-visible { outline: 2px solid #ffce75; outline-offset: 2px; }
-.group-sensors span { display: inline-flex; align-items: center; gap: .25em; }
-.group-sensors span::before { content: ''; width: .5em; height: .5em; background: currentColor; }
-.group-sensors span:last-child { color: #ffce75; }
+.sensor-key {
+  display: flex; max-width: 100%; flex-wrap: wrap; gap: .6em; padding: .3em .6em;
+  background: #06132dd9; border-radius: .5em; color: #a6f6ff; font: 800 .78rem/1.2 var(--body);
+}
+.sensor-key span { display: inline-flex; align-items: center; gap: .25em; }
+.sensor-key span::before { content: ''; width: .5em; height: .5em; background: currentColor; }
+.sensor-key span:nth-of-type(2) { color: #ffce75; }
+.sensor-key span:nth-of-type(3) { color: #ffa0d5; }
+.sensor-key span:nth-of-type(4) { color: #74ffaf; }
+@media (forced-colors: active) {
+  .group-sensors, .sensor-key { background: Canvas; border: 1px solid ButtonText; }
+  .group-sensors[aria-pressed=true] { outline: 2px solid Highlight; }
+  .sensor-key span::before { forced-color-adjust: none; }
+}
 @media (pointer: coarse) { .group-sensors { min-height: 2.5rem; } }
 .scene { position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden; }
 @supports (overflow: clip) { .scene { overflow: clip; } }

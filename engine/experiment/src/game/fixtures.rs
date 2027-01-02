@@ -67,8 +67,8 @@ pub(super) fn recount(fly: impl Fn(Recording<'_>) -> super::Trial) {
     let mut seen = Vec::new();
     let flown = fly(Recording::Inputs(&mut seen));
     let habits = flown.habits;
-    // Pip's radius is 1.25, and each of the first 16 inputs is a look line of 20 units.
-    let near = |inputs: &[f32]| inputs[..16].iter().any(|f| f * 20.0 < 1.25 + 1.0);
+    // Pip's radius is 1.25, and each of the first 16 inputs is a look line of 64 units.
+    let near = |inputs: &[f32]| inputs[..16].iter().any(|f| f * 64.0 < 1.25 + 1.0);
     let seconds = seen.iter().filter(|inputs| near(&inputs[..])).count() as f32 / 30.0;
     assert!(0.2 < seconds && seconds < flown.ms as f32 / 1000.0 - 0.2);
     assert!(
@@ -152,7 +152,7 @@ fn run(id: &'static str, seed: u32, style: &'static str, network: Network) -> Fi
                 progress: trial.progress.into(),
             });
         },
-        |_, _, _, _| {},
+        |_, _, _, _, _| {},
     );
     assert!(
         result == trial(&network, seed, style, Recording::None),

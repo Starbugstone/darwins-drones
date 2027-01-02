@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { lookRange } from '../../src/sensors.ts'
 import { resize } from './deck.mjs'
 import { filled, forcedBars } from './graphics.mjs'
 import { running } from './workers.mjs'
@@ -290,7 +291,7 @@ async function checkSensors(sample, fr, frame) {
   assert.equal(frame.rayLengths.length, 22)
   for (const [i, length] of frame.rayLengths.entries()) {
     const raw = rows[i].value
-    const range = i < 16 ? 20 : 60
+    const range = lookRange(i)
     // Float32 endpoints can round just beyond full range.
     assert(length <= range + 0.0001)
     const expected = Math.min(1, length / range)

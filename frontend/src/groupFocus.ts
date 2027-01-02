@@ -10,6 +10,7 @@ export function selectTracks(group: Sample, indices: number[]): Sample {
   return {
     ...group, tracks: indices.map(i => tracks[i]),
     ...(pilots && { pilots: indices.map(i => pilots[i]) }),
+    trackHeadings: group.trackHeadings && indices.map(i => group.trackHeadings![i]),
     trackProgress: trackProgress && indices.map(i => trackProgress[i]),
     leadEvents: events(indices[0]),
     otherEvents: otherEvents && indices.slice(1).map(i => events(i)!),

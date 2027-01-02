@@ -153,7 +153,7 @@ training. The targets have no effect on the jets, checkpoint count, memories,
 exam, comparison flights or official scoring. A group replay uses the original
 generation for the progress events.
 
-The PIPS v6 header records `rules.cavern` as 1 for false and 2 for true.
+The PIPS v7 header records `rules.cavern` as 1 for false and 2 for true.
 Omission keeps the original readings and horizontal progress for historical
 saves. Both versions use the same weights, memory, input order and seed
 schedule. Install this reader in the rollback build before enabling the
@@ -308,7 +308,7 @@ its blow is harder than the first.
 
 Each pilot starts every [trial](src/game.rs) with 100 HP, zero previous
 choices, and zeroed [GRU memory](../neural/README.md). Every four ticks
-the pilot reads [29 inputs](../../docs/training/neural-network.md#game-inputs-and-outputs-version-4)
+the pilot reads [29 inputs](../../docs/training/neural-network.md#game-inputs-and-outputs-version-5)
 and chooses signed thrust for both axes. Inputs 24 and 25 give the offset to the active
 opening's centre.
 
@@ -372,7 +372,7 @@ Seven additional multipliers measure a fraction from zero to one. Each is worth 
 | `clean` | Sections completed without damage divided by all sections |
 | `fast` | Sum of normalised speeds at passed checkpoints divided by all checkpoints |
 
-The optional `technique` array carries these multipliers as seven exact bit patterns in this order. A nonzero value requires v8. The original arrays and the PIPS v6 container stay intact.
+The optional `technique` array carries these multipliers as seven exact bit patterns in this order. A nonzero value requires v8. The original arrays and the PIPS v7 container stay intact.
 
 ### Extra rewards, v7
 
@@ -591,7 +591,7 @@ If you expand a saved population from 16 to 1,024 pilots, the game cycles
 through the 16 saved ranks to fill 51 unchanged slots. The 35 repeats limit
 variety in the first generation of the new plan.
 
-Both loaders check the whole [PIPS v6 container](src/checkpoint.rs).
+Both loaders check the whole [PIPS v7 container](src/checkpoint.rs).
 Motion 9 saves omit `chassis`, keeping Pip's bytes intact. Motion 10 requires
 a known [flight body](#flight-bodies) other than Pip. Older games reject
 these rules. Resume keeps the original body. `continue_on` rejects a plan
@@ -606,17 +606,17 @@ generator: 3 for a single room without `route`, 4 for a scrolling cave with a
 valid `route`. Resume keeps the saved rules. A continuation can use the same
 parents in a new single room or switch to a scrolling plan.
 
-Both loaders require `dd-experiment@0.1.0`, version 4 of the input order,
+Both loaders require `dd-experiment@0.1.0`, version 5 of the input order,
 version 4 of the network layout, and version 1 of the seed schedule and
 evolution. The layout has dimensions `[29, 24, 32, 12, 2]` and 6,614
 parameters.
 
 Saves from before the four jets use container 1 or 2. Bots with 16 memory
 values use container 3. Container 4 has no copy of the bot's first champion,
-and its bots learned to fly with gravity. Container 5 has four outputs.
+and its bots learned to fly with gravity. Container 5 has four outputs. Container 6 uses a fixed sensor fan.
 Both loaders and the champion inspection stop at that number, for example with
-`unsupported Pip checkpoint version 4, expected 6`.
-An older game refuses a container 5 save in the same way. A container 5 save
+`unsupported Pip checkpoint version 4, expected 7`.
+An older game refuses a container 7 save in the same way. A container 7 save
 with any other rule number fails with `incompatible Pip checkpoint rules`.
 The rule numbers count before the course is read, so a save with a course
 from a newer game gets the same answer. Earlier games and drafts used 1 to 6

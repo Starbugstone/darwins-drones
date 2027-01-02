@@ -4,16 +4,16 @@
 //!
 //! Screen right is +x, up is +y. Pip has four jets, always in the order up,
 //! down, left, right. Each is named after the way it pushes her, and its puff
-//! leaves on the other side. Jets and look lines are fixed to the screen. Pip
+//! leaves on the other side. Jets are fixed to the screen. Pip
 //! never turns. Her lean is only for show, in radians growing CCW. She has a
 //! round hitbox.
 //! Checkpoints and the finish are curtains that only test the centre as it
 //! crosses in their direction. That is rightward, except in rooms. Starter
 //! alone accepts the full height of the cave.
 //!
-//! Input order (v4), sampled before choosing the next power of each jet:
-//! 0..16: from the right, every 22.5° CCW, fraction of 20 visible.
-//! 16..22: -37.5° to +37.5° in steps of 15°, fraction of 60 visible.
+//! Input order (v5), sampled before choosing the next power of each jet:
+//! 0..16: from the right, every 22.5° CCW, fraction of 64 visible.
+//! 16..22: −37.5°, travel, −7.5°, +7.5°, gate bearing, +37.5°. Reach 96.
 //! 22..24: x and y step, each as step / (|step| + 0.1).
 //! 24..26: offset to the current opening's middle / (60, 22).
 //! New cavern plans compress both offsets together and adjust hit fractions
@@ -74,7 +74,9 @@ type Jets = [f32; 4];
 /// Horizontal and vertical commands. Positive is right and up.
 type Axes = [f32; OUTPUTS];
 
-// Layout v4 places the two fans first, then motion, target and feedback.
+// Layout v5 places the 22 wall sensors first, then motion, target and feedback.
+const NEAR_RANGE: f32 = 64.0;
+const FAR_RANGE: f32 = 96.0;
 const NEAR: Range<usize> = 0..16;
 const FAR: Range<usize> = NEAR.end..NEAR.end + 6;
 const RAYS: Range<usize> = NEAR.start..FAR.end;
@@ -237,6 +239,7 @@ impl Pip {
     fn pose(&self, trial: &Trial) -> Pose {
         Pose {
             t: trial.ms,
+            heading: self.heading().map(|d| (d * 32767.).round() as i16),
             progress: (trial.progress * 10_000.0).round() as u16,
             x: self.x,
             y: self.y,
@@ -246,8 +249,19 @@ impl Pip {
         }
     }
 
-    /// Where the look lines end if nothing is in the way. They never turn.
-    fn fan() -> impl Iterator<Item = (f32, f32)> {
+    // At rest look straight ahead. Ignore tiny changes of direction at launch.
+    fn heading(&self) -> [f32; 2] {
+        let speed = (self.dx * self.dx + self.dy * self.dy).sqrt();
+        if speed > 0.001 {
+            [self.dx / speed, self.dy / speed]
+        } else {
+            [1., 0.]
+        }
+    }
+
+    /// Keep a full ring and four oblique rays. Two long rays follow travel
+    /// and the next required crossing, independently of Pip's cosmetic lean.
+    fn fan(&self, target: [f32; 2]) -> impl Iterator<Item = (f32, f32)> {
         let fan = |start: f32, step: f32, count, range| {
             let (s, c) = step.to_radians().sin_cos();
             let (mut dy, mut dx) = start.sin_cos();
@@ -257,18 +271,32 @@ impl Pip {
                 line
             })
         };
-        fan(0.0, 22.5, NEAR.len(), 20.0).chain(fan(-37.5_f32.to_radians(), 15.0, FAR.len(), 60.0))
+        let [vx, vy] = self.heading();
+        let (x, y) = (target[0] - self.x, target[1] - self.y);
+        let distance = (x * x + y * y).sqrt();
+        let ring = fan(0.0, 22.5, NEAR.len(), NEAR_RANGE);
+        let ahead = fan(-37.5_f32.to_radians(), 15.0, FAR.len(), FAR_RANGE);
+        ring.chain(ahead.enumerate().map(move |(i, fixed)| match i {
+            1 => (vx * FAR_RANGE, vy * FAR_RANGE),
+            4 if distance > 0.0 => (x / distance * FAR_RANGE, y / distance * FAR_RANGE),
+            4 => (FAR_RANGE, 0.0),
+            _ => fixed,
+        }))
     }
 
-    fn lines<'a>(&'a self, cave: &'a Cave) -> impl Iterator<Item = (f32, f32, f32)> + 'a {
-        Self::fan().map(move |(dx, dy)| (dx, dy, cave.visible(self.x, self.y, dx, dy)))
+    fn lines<'a>(
+        &'a self,
+        cave: &'a Cave,
+        target: [f32; 2],
+    ) -> impl Iterator<Item = (f32, f32, f32)> + 'a {
+        self.fan(target)
+            .map(move |(dx, dy)| (dx, dy, cave.visible(self.x, self.y, dx, dy)))
     }
 
     fn inputs(&self, cave: &Cave, passed: impl Into<usize>, previous: Axes) -> [f32; INPUTS] {
-        let (target, window) = cave.target(passed);
-        let centre = window.map_or_else(|| cave.middle(target), |[low, high]| (low + high) * 0.5);
-        let fractions = self.lines(cave).map(|(_, _, fraction)| fraction);
-        self.readings(fractions, [target, centre], previous)
+        let target = cave.aim(passed);
+        let fractions = self.lines(cave, target).map(|(_, _, fraction)| fraction);
+        self.readings(fractions, target, previous)
     }
 
     fn readings(
@@ -291,9 +319,9 @@ impl Pip {
         values
     }
 
-    fn frame(&self, cave: &Cave, t: u32, state: &State, choices: Axes) -> Value {
+    fn frame(&self, cave: &Cave, passed: usize, t: u32, state: &State, choices: Axes) -> Value {
         let rays: Vec<_> = self
-            .lines(cave)
+            .lines(cave, cave.aim(passed))
             .map(|(dx, dy, fraction)| {
                 // Rounding at an end wall can otherwise put x just outside.
                 [
@@ -314,6 +342,14 @@ impl Pip {
 }
 
 impl Cave {
+    fn aim(&self, passed: impl Into<usize>) -> [f32; 2] {
+        let (x, window) = self.target(passed);
+        [
+            x,
+            window.map_or_else(|| self.middle(x), |[low, high]| (low + high) * 0.5),
+        ]
+    }
+
     fn gates(&self, passed: usize) -> Option<Gates> {
         self.scroll.as_ref().map(|_| Gates {
             passed,
@@ -411,7 +447,7 @@ fn ignore_tick(_: u32, _: &Pip, _: Axes, _: &Trial, _: usize) {}
 fn play(craft: Craft<'_>, cave: Cave, record: Recording<'_>) -> Trial {
     let capacity = cave.timeout_ticks().div_ceil(FRAME_TICKS) as usize + 1;
     match record {
-        Recording::None => simulate(craft, &cave, ignore_tick, |_, _, _, _| {}),
+        Recording::None => simulate(craft, &cave, ignore_tick, |_, _, _, _, _| {}),
         Recording::Inputs(seen) => {
             seen.push(Pip::new(&cave).inputs(&cave, 0usize, [0.0; OUTPUTS]));
             let last = cave.timeout_ticks();
@@ -424,13 +460,13 @@ fn play(craft: Craft<'_>, cave: Cave, record: Recording<'_>) -> Trial {
                         seen.push(pip.inputs(&cave, passed, choices));
                     }
                 },
-                |_, _, _, _| {},
+                |_, _, _, _, _| {},
             )
         }
         Recording::Live(sampling) => {
             let (poses, events) = sampling.begin(|| cave.course());
             poses.reserve_exact(capacity);
-            record_flight(craft, &cave, events, |pip, trial, _, _| {
+            record_flight(craft, &cave, events, |pip, trial, _, _, _| {
                 poses.push(pip.pose(trial));
             })
         }
@@ -440,9 +476,14 @@ fn play(craft: Craft<'_>, cave: Cave, record: Recording<'_>) -> Trial {
                 _ => None,
             };
             let mut frames = Vec::with_capacity(capacity);
-            let mut result = record_flight(craft, &cave, events, |pip, trial, state, choices| {
-                frames.push(pip.frame(&cave, trial.ms, state, choices));
-            });
+            let mut result = record_flight(
+                craft,
+                &cave,
+                events,
+                |pip, trial, state, choices, passed| {
+                    frames.push(pip.frame(&cave, passed, trial.ms, state, choices));
+                },
+            );
             let mut tape = json!(cave.course());
             tape["frames"] = Value::Array(frames);
             result.tape = Some(tape);
@@ -455,7 +496,7 @@ fn record_flight(
     craft: Craft<'_>,
     cave: &Cave,
     events: Option<&mut Vec<FlightEvent>>,
-    capture: impl FnMut(&Pip, &Trial, &State, Axes),
+    capture: impl FnMut(&Pip, &Trial, &State, Axes, usize),
 ) -> Trial {
     let Some(events) = events else {
         return simulate(craft, cave, ignore_tick, capture);
@@ -477,7 +518,7 @@ fn simulate<'n>(
     craft: impl Into<Craft<'n>>,
     cave: &Cave,
     mut observe: impl FnMut(u32, &Pip, Axes, &Trial, usize),
-    mut capture: impl FnMut(&Pip, &Trial, &State, Axes),
+    mut capture: impl FnMut(&Pip, &Trial, &State, Axes, usize),
 ) -> Trial {
     let Craft { network, chassis } = craft.into();
     let mut pip = Pip::new(cave);
@@ -492,7 +533,7 @@ fn simulate<'n>(
         let done = result.finished || pip.hp == 0 || tick == timeout;
         if tick % FRAME_TICKS == 0 || done {
             // Report the choices that produced this pose, still zero at tick 0.
-            capture(&pip, &result, &state, choices);
+            capture(&pip, &result, &state, choices, passed);
         }
         if done {
             break;

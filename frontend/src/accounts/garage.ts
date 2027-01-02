@@ -1,4 +1,5 @@
 import type { BotSave } from '../bot-store'
+import { retired } from '../bot-store/guest'
 import { loadedMeta, recordedBody } from '../bot-store/metadata'
 import { bodyOf } from '../bot-ui/chassis'
 import { botName, type Storage } from '../bot-ui/memory'
@@ -79,6 +80,7 @@ export async function openSlot(request: Request, slot: number, current: Slot | u
   let saved: BotSave | undefined
   if (current) {
     saved = unpack(await download(request, current), label(current.name))
+    if (retired(saved.bytes)) throw new AccountError('older_brain')
     // Let the same Wasm reader as Brain check the population and its agreement with the header.
     const bot = saved
     await new Promise<void>((resolve, reject) => readChampion(bot, new AbortController().signal,

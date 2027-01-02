@@ -187,7 +187,9 @@ fn curtains_neither_stop_motion_nor_block_look_lines() {
     pip.y = cave.gate_window.unwrap()[1] + 0.5;
     pip.dx = 0.25;
     let mut control = Pip { ..pip };
-    assert!(pip.lines(&cave).eq(control.lines(&bare)));
+    assert!(pip
+        .lines(&cave, cave.aim(false))
+        .eq(control.lines(&bare, cave.aim(false))));
     let from = [pip.x, pip.y];
     pip.step(&cave, OFF);
     control.step(&bare, OFF);
@@ -204,18 +206,20 @@ fn look_lines_keep_their_directions_and_stop_at_the_drawn_edges() {
     let mut pip = Pip::new(&cave);
     let initial = pip.inputs(&cave, false, OFF);
     assert!(initial[..22].iter().all(|v| (0.0..=1.0).contains(v)));
-    close(initial[8], pip.x / 20.0);
-    close(initial[12], RADIUS / 20.0);
+    close(initial[8], pip.x / 64.0);
+    close(initial[12], RADIUS / 64.0);
     assert_eq!(initial[22..24], [0.0; 2]);
     close(initial[24], (cave.gate - pip.x) / 60.0);
     let [low, high] = cave.gate_window.unwrap();
     close(initial[25], ((low + high) * 0.5 - pip.y) / 22.0);
     assert_eq!(initial[26..], [0.0, 0.0, 1.0]);
 
-    // Sixteen short lines from the right, then six long ones around it.
-    let short = (0..16).map(|i| (22.5 * i as f64, 20.0));
-    let long = (0..6).map(|i| (15.0 * i as f64 - 37.5, 60.0));
-    let lines: Vec<_> = pip.lines(&cave).collect();
+    // Sixteen lines around Pip, then four diagonals and the two moving rays.
+    let short = (0..16).map(|i| (22.5 * i as f64, 64.0));
+    let long = [-37.5, 0., -7.5, 7.5, 90., 37.5]
+        .into_iter()
+        .map(|angle| (angle, 96.0));
+    let lines: Vec<_> = pip.lines(&cave, [pip.x, pip.y + 10.]).collect();
     assert_eq!(lines.len(), 22);
     for (&(dx, dy, _), (degrees, range)) in lines.iter().zip(short.chain(long)) {
         let (sin, cos) = f64::to_radians(degrees).sin_cos();
@@ -235,12 +239,38 @@ fn look_lines_keep_their_directions_and_stop_at_the_drawn_edges() {
     let [x0, y0] = span[0];
     let [x1, y1] = span[1];
     close(
-        pip.y - later[12] * 20.0,
+        pip.y - later[12] * 64.0,
         y0 + (y1 - y0) * (pip.x - x0) / (x1 - x0),
     );
     close(later[24], (cave.finish - pip.x) / 60.0);
     assert_eq!(later[26..28], [-0.1, 0.9]);
     close(later[28], 0.42);
+}
+
+#[test]
+fn long_rays_follow_motion_and_the_required_gate_independently() {
+    let cave = Cave::new(PIP, "gentle");
+    let mut pip = Pip::new(&cave);
+    pip.dx = -0.3;
+    pip.dy = 0.4;
+    pip.a = 0.8;
+    let [x, y] = cave.aim(false);
+    pip.x = x + 3.;
+    pip.y = y + 4.;
+    // A missed gate stays behind Pip until a legal crossing.
+    let fan: Vec<_> = pip.fan(cave.aim(false)).collect();
+    close(fan[17].0, -0.6 * FAR_RANGE);
+    close(fan[17].1, 0.8 * FAR_RANGE);
+    close(fan[20].0, -0.6 * FAR_RANGE);
+    close(fan[20].1, -0.8 * FAR_RANGE);
+    let next: Vec<_> = pip.fan(cave.aim(true)).collect();
+    assert!(next[20].0 > 0.);
+    assert_eq!(fan[17], next[17]);
+    pip.dx = 0.;
+    pip.dy = 0.;
+    let still: Vec<_> = pip.fan([pip.x, pip.y]).collect();
+    assert_eq!(still[17], (FAR_RANGE, 0.));
+    assert_eq!(still[20], (FAR_RANGE, 0.));
 }
 
 #[test]

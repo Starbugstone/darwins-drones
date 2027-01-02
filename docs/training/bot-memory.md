@@ -56,6 +56,10 @@ If the browser allows no saves, or you choose to [play without saving](#play-wit
 
 Public registration isn't open yet. An account will be free, and training never needs one. **Free accounts**, in **Profile**, marks what an account may add as **Planned**. Nothing there is open, and playing as a guest earns nothing towards it. Guest play sends your saves nowhere. The [preprod test build](../../frontend/verification/accounts/README.md#what-is-saved) has five private slots. Signing in leaves your guest bot on this device.
 
+### A bot with the older sensors
+
+The new sensors look farther and two of them change direction. The same numbers now mean different things to the brain. On opening the new game, a guest gets a fresh brain with the same name, look and plan. The browser keeps the old save unchanged.
+
 ### A bot that used four outputs
 
 Pip now chooses a direction and strength for each axis. A brain trained with four independent jet controls cannot fly with these controls. Guest bots start again as described below. The game keeps the original save.
@@ -253,7 +257,7 @@ The game stores bot details and checkpoint bytes separately in version 2 of its 
 
 The checkpoint records which body flew the level. If an earlier game let you pick another body without training it, your bot keeps the body from its last checkpoint and the outfit you applied. The browser [keeps the recorded body beside the plan](../../frontend/src/bot-store/metadata.ts) so an older game can still read the plan and explain why it can't fly that body. Opening the save restores the recorded body even if an older game dropped the label during a rename.
 
-The engine checks the binary checkpoint separately on resume and continuation. It requires the `PIPS` version 6 format and the matching game build, `dd-experiment@0.1.0`. The engine also checks the network dimensions, parameter count, record lengths, checksum, and pilot values.
+The engine checks the binary checkpoint separately on resume and continuation. It requires the `PIPS` version 7 format and the matching game build, `dd-experiment@0.1.0`. The engine also checks the network dimensions, parameter count, record lengths, checksum, and pilot values.
 
 | Rules in the checkpoint | Required version |
 | --- | --- |
@@ -264,9 +268,9 @@ The engine checks the binary checkpoint separately on resume and continuation. I
 | Every other plan | Rewards 6 |
 | Pip | Motion 9, with no `chassis` field |
 | Miso, Zip or Luma | Motion 10, including the matching [body identifier](../../engine/experiment/README.md#flight-bodies) |
-| All | Input order 4, network layout 4, seed schedule 1, and evolution 1 |
+| All | Input order 5, network layout 4, seed schedule 1, and evolution 1 |
 
-Formats 1 to 4 come from before weightless flight. Format 5 already has 32 memory cells and keeps the first champion, but uses the older four-output brain.
+Formats 1 to 4 come from before weightless flight. Format 5 already has 32 memory cells and keeps the first champion, but uses the older four-output brain. Format 6 uses signed controls with the old sensor ranges.
 
 A save can pass the browser checks and still fail the engine checks, for example after a change to one of the rules above.
 

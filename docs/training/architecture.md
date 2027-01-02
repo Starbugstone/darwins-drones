@@ -66,7 +66,7 @@ The rooms use [closed outlines](../../engine/experiment/README.md#caves-made-of-
 | Time | Nine seconds per screen | Nine seconds per room, and more for long rooms |
 | In a recording | `roof`, `floor`, and `checkpoints` | `level`, with `rings`, `rooms`, and `gates` |
 
-Motion, damage, sensors, scoring, and [the 29 inputs](neural-network.md#game-inputs-and-outputs-version-4) are the same, so a bot can move between the two. A recording leaves the way through the cave out.
+Motion, damage, sensors, scoring, and [the 29 inputs](neural-network.md#game-inputs-and-outputs-version-5) are the same, so a bot can move between the two. A recording leaves the way through the cave out.
 
 The distance that Pip covers in a slide earns nothing until the next gate. That's on purpose: she has to fly, and crossing the gate counts the whole way.
 
