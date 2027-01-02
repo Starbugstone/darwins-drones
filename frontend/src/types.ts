@@ -119,6 +119,8 @@ export interface Frame {
   hp: number
   memory: number[]
   rays: number[][]
+  /** Speed-adjusted ray readings while the active gate is in a Great cavern. */
+  clearance?: number[]
   /** The network's last decision before this frame, from 0 to 1 for each jet. All zero at t = 0.
    * Recordings from before the four jets hold a pair, for the left and right boosters. */
   choices?: Jets | [number, number]

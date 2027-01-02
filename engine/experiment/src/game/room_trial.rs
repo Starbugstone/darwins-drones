@@ -8,6 +8,8 @@ use super::{events, Craft, FlightEvent, Gates, Jets, Pip, Recording, State, Tria
 use super::{DECISION_TICKS, FRAME_TICKS, INPUTS, NEAR, OUTPUTS};
 use serde_json::{json, Value};
 
+mod navigation;
+pub(crate) use navigation::Navigation;
 mod official;
 #[cfg(test)]
 mod tests;
@@ -159,9 +161,10 @@ impl Leg {
         let gate = &level.gates[passed];
         let x = Gap::between(entrance, gate.span, 0);
         // Hall and Passage measure travel across the room, including
-        // where a block forces Pip over or under it. Cavern gives equal
-        // credit on either side of an island. Vertical rooms also count
-        // height, with turn gates wherever horizontal travel reverses.
+        // where a block forces Pip over or under it. Cavern practice
+        // uses the same scale but adjusts for the opening in distance().
+        // Vertical rooms also count height. There is a turn gate wherever
+        // horizontal travel reverses.
         let y = if level.rooms[gate.room].spec.kind.vertical() {
             Gap::between(entrance, gate.span, 1)
         } else {
@@ -180,6 +183,10 @@ impl Leg {
     }
 
     fn project(&self, level: &Level, point: Point) -> f32 {
+        self.distance(level, point, level.navigation)
+    }
+
+    fn distance(&self, level: &Level, point: Point, navigation: Navigation) -> f32 {
         let gate = &level.gates[self.passed];
         // Returning through a turn can put Pip on the far side of the
         // same wall. No position back in an earlier leg can advance this one.
@@ -191,7 +198,12 @@ impl Leg {
         }
         // Each component changes by at most the corresponding step.
         // Within a leg, |delta s| <= scale * (|dx| + |dy|).
-        let covered = self.x.covered(point[0]) + self.y.covered(point[1]);
+        let covered = match navigation {
+            Navigation::Practice { guidance } if navigation::cavern(level, gate) => {
+                navigation::approach(level, gate, point, self.x.origin, guidance)
+            }
+            _ => self.x.covered(point[0]) + self.y.covered(point[1]),
+        };
         (self.start + covered * self.scale).min(gate.s)
     }
 
@@ -247,7 +259,7 @@ fn fly<'n>(
     events: Option<&mut Vec<FlightEvent>>,
     mut decide: impl FnMut(&[f32; INPUTS]),
     mut observe: impl FnMut(&Trial, &Leg, &Pip),
-    mut capture: impl FnMut(&Pip, u32, &Trial, &State, Jets),
+    mut capture: impl FnMut(&Pip, u32, &Trial, &State, Jets, &Gate),
 ) -> Trial {
     let Craft { network, chassis } = craft.into();
     let mut pip = Pip::at(level.start);
@@ -262,18 +274,39 @@ fn fly<'n>(
     for tick in 0..=level.time_ticks {
         let done = trial.finished || pip.hp == 0 || tick == level.time_ticks;
         if tick % FRAME_TICKS == 0 || done {
-            capture(&pip, tick, &trial, &state, choices);
+            capture(
+                &pip,
+                tick,
+                &trial,
+                &state,
+                choices,
+                &level.gates[leg.passed],
+            );
         }
         if done {
             break;
         }
         if tick % DECISION_TICKS == 0 {
-            let fractions = pip.level_lines(level, tick).map(|(_, _, f)| f);
-            let target = level.gates[leg.passed].centre();
-            let inputs = pip.readings(fractions, target, choices);
-            decide(&inputs);
-            let along = leg.project(level, [pip.x, pip.y]);
+            let gate = &level.gates[leg.passed];
+            let enhanced =
+                level.navigation != Navigation::Legacy && navigation::cavern(level, gate);
+            let mut clearance = [0.0; super::RAYS.end];
+            let fractions = pip.level_lines(level, tick).enumerate().map(|(i, ray)| {
+                if enhanced {
+                    clearance[i] = navigation::clearance(&pip, ray);
+                }
+                ray.2
+            });
+            let target = gate.centre();
+            let mut inputs = pip.readings(fractions, target, choices);
+            // Detour and wall habits use physical distances, independent of guidance.
+            let along = leg.distance(level, [pip.x, pip.y], Navigation::Official);
             watch.look(level, &pip, leg.passed, along, &inputs[NEAR]);
+            if enhanced {
+                inputs[super::RAYS].copy_from_slice(&clearance);
+                navigation::sense(&pip, target, &mut inputs);
+            }
+            decide(&inputs);
             let next = network.step(&inputs, &mut state);
             watch.choose(choices, next);
             choices = next;
@@ -299,7 +332,7 @@ fn fly<'n>(
             lead.observe(&trial, leg.passed, &pip);
         }
     }
-    let along = leg.project(level, [pip.x, pip.y]);
+    let along = leg.distance(level, [pip.x, pip.y], Navigation::Official);
     trial.habits = watch.end(level, &pip, leg.passed, along, &trial);
     trial.gates = Some(Gates {
         passed: leg.passed,
@@ -318,19 +351,27 @@ pub(crate) fn play_level<'n>(
 ) -> Trial {
     let capacity = level.time_ticks.div_ceil(FRAME_TICKS) as usize + 1;
     match record {
-        Recording::None => fly(craft, level, None, |_| {}, |_, _, _| {}, |_, _, _, _, _| {}),
+        Recording::None => fly(
+            craft,
+            level,
+            None,
+            |_| {},
+            |_, _, _| {},
+            |_, _, _, _, _, _| {},
+        ),
         Recording::Inputs(seen) => fly(
             craft,
             level,
             None,
             |inputs| seen.push(*inputs),
             |_, _, _| {},
-            |_, _, _, _, _| {},
+            |_, _, _, _, _, _| {},
         ),
         Recording::Live(sampling) => {
             let (poses, events) = sampling.begin_level(level);
             poses.reserve_exact(capacity);
-            let capture = |pip: &Pip, _, trial: &Trial, _: &State, _| poses.push(pip.pose(trial));
+            let capture =
+                |pip: &Pip, _, trial: &Trial, _: &State, _, _: &Gate| poses.push(pip.pose(trial));
             fly(craft, level, events, |_| {}, |_, _, _| {}, capture)
         }
         Recording::Comparison | Recording::LeadComparison(_) => {
@@ -339,19 +380,30 @@ pub(crate) fn play_level<'n>(
                 _ => None,
             };
             let mut frames = Vec::with_capacity(capacity);
-            let capture = |pip: &Pip, tick, trial: &Trial, state: &State, choices| {
+            let capture = |pip: &Pip, tick, trial: &Trial, state: &State, choices, gate: &Gate| {
                 // Moving obstacles stand where they are on this exact tick,
                 // whatever its rounded time says.
+                let mut clearance = [0.0; super::RAYS.end];
+                let enhanced =
+                    level.navigation != Navigation::Legacy && navigation::cavern(level, gate);
                 let rays = pip
                     .level_lines(level, tick)
-                    .map(|(dx, dy, f)| {
+                    .enumerate()
+                    .map(|(i, ray @ (dx, dy, f))| {
+                        if enhanced {
+                            clearance[i] = navigation::clearance(pip, ray);
+                        }
                         [
                             (pip.x + dx * f).clamp(0.0, level.size[0]),
                             (pip.y + dy * f).clamp(0.0, level.size[1]),
                         ]
                     })
                     .collect();
-                frames.push(pip.observation(trial.ms, state, choices, rays));
+                let mut frame = pip.observation(trial.ms, state, choices, rays);
+                if enhanced {
+                    frame["clearance"] = json!(clearance);
+                }
+                frames.push(frame);
             };
             let mut trial = fly(craft, level, events, |_| {}, |_, _, _| {}, capture);
             let mut tape = json!({ "level": level.view() });

@@ -9,7 +9,7 @@ use crate::game::{Gates, Habits, Trial};
 #[serde(default, deny_unknown_fields)]
 pub(super) struct Terms {
     finish: f64,
-    progress: f64,
+    pub(super) progress: f64,
     checkpoint: f64,
     health: f64,
     time: f64,

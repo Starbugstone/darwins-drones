@@ -67,6 +67,12 @@ The game selects the first checkpoint Pip has yet to clear. After a miss, input 
 
 For a window with limits `[lowY, highY]`, `target_y` is `(lowY + highY) × 0.5`. **First flight** accepts the full height and uses the midpoint between floor and roof. The [progress calculation](evolution.md#how-the-game-measures-progress) uses the nearest point in the window. A crossing at the lower edge counts even though the midpoint lies above Pip.
 
+### Great cavern readings
+
+With the new cavern rules, inputs 24 and 25 share one scale. Divide both offsets by `sqrt(18² + dx² + dy²)`. This preserves direction and distinguishes distant gates even when both offsets exceed the usual limits. The target remains the current gate.
+
+For a ray that hits rock, the pilot sees less clearance when moving towards the hit. Multiply the visible fraction by `distance / (distance + 24 × closing speed)`. Distance is measured from the centre with a minimum of one body radius. Closing speed is the positive part of velocity along that ray, in units per tick. The 24 ticks represent 0.2 seconds. This is a warning based on current motion. It neither predicts a moving wall's future position nor applies the brakes. The replay still draws the physical line.
+
 ### What the game supplies
 
 The game calculates 27 readings from Pip and the cave, at indices 0 to 25 and 30. Inputs 26 to 29 repeat the pilot's last choices. The GRU keeps its own history outside the 31 inputs.

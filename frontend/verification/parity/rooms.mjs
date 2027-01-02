@@ -95,9 +95,10 @@ export async function verifyRooms(compare, plan, official, example) {
   const cases = []
   let trained
   const built = custom(['shaft-down', 'passage', 'hall', 'hook-up', 'random', 'zigzag'])
+  const cavern = { ...custom(['cavern', 'passage']), waypoints: true }
   const turns = custom(Array(6).fill('hook-down'))
   assert.equal((await example(turns.route, seed)).gates.length - 1, 17)
-  for (const course of [...lengths.map(vertical), built]) {
+  for (const course of [...lengths.map(vertical), built, cavern]) {
     const { rooms } = course.route
     const label = course.style + ` rooms=${rooms}`
     const exam = rooms === lengths[0] || course === built
@@ -114,6 +115,11 @@ export async function verifyRooms(compare, plan, official, example) {
     // The exam comes last, and can put another pilot first.
     const replies = control.traces[0].map(reply => JSON.parse(reply))
     const { latest, seed: replay } = replies.findLast(reply => reply.comparison).comparison
+    if (course === cavern) {
+      const first = latest.tape.frames[0]
+      assert.equal(first.clearance.length, 22)
+      assert(first.clearance.every(n => n >= 0 && n <= 1))
+    }
     if (course === built) {
       const { path, ...view } = await example(course.route, replay)
       assert.deepEqual(path[0], view.start)

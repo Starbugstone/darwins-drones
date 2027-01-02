@@ -139,6 +139,7 @@ pub(crate) struct RoomSpan {
 /// One cave, shared read-only by all its pilots.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Level {
+    pub(crate) navigation: super::Navigation,
     pub size: Point,
     pub start: Point,
     pub walls: Vec<Wall>,

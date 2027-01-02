@@ -43,6 +43,8 @@ struct Config {
     #[serde(default)]
     weights: Terms,
     extras: Option<Extras>,
+    /// Absent on older plans. Both settings use cavern sensors and gate distance.
+    waypoints: Option<bool>,
 }
 
 /// The highest multiplier of every reward but time.
@@ -84,6 +86,9 @@ fn plan_object(bytes: &[u8]) -> Result<Value, String> {
             return Err("sections must be objects with string choices".into());
         }
     }
+    if input.get("waypoints").is_some_and(|v| !v.is_boolean()) {
+        return Err("waypoints must be a boolean".into());
+    }
     if input.get("extras").is_some_and(Value::is_null) {
         return Err("extras must be left out if there are none".into());
     }
@@ -91,6 +96,28 @@ fn plan_object(bytes: &[u8]) -> Result<Value, String> {
 }
 
 impl Config {
+    // Training is the only schedule with hints. A replay of those same pilots
+    // uses the same generation, even after resuming from a checkpoint.
+    fn prepare_training(&self, levels: &mut Levels, generation: usize, seeds: &[u32]) {
+        if self.waypoints != Some(true)
+            || self.weights.progress <= 0.0
+            || generation * 2 >= self.generations
+        {
+            return;
+        }
+        let Some(game::PlanRoute::Rooms(plan)) = &self.route else {
+            return;
+        };
+        let guidance = 1.0 - 2.0 * generation as f32 / self.generations as f32;
+        for &seed in seeds {
+            levels.entry(seed).or_insert_with(|| {
+                let mut level = game::Level::build(&self.style, plan, seed);
+                level.navigation = game::Navigation::Practice { guidance };
+                level
+            });
+        }
+    }
+
     fn parse(json: &str) -> Result<Self, String> {
         let plan = plan_object(json.as_bytes())?;
         for name in ["weights", "extras"] {
@@ -122,6 +149,11 @@ impl Config {
             }
             None => game::valid_course(&self.style, sections),
         };
+        if self.waypoints.is_some()
+            && !matches!(&self.route, Some(game::PlanRoute::Rooms(plan)) if plan.can_draw_cavern())
+        {
+            return Err("waypoints require a cavern or mystery room".into());
+        }
         if !valid {
             return Err("invalid cave style, sections or route".into());
         }
@@ -177,6 +209,7 @@ fn flyer<'a>(
     let sections = config.sections.clone();
     let route = config.route.clone();
     let chassis = config.chassis;
+    let legacy = config.waypoints.is_none();
     move |network, seed, style, record| {
         let craft = game::Craft { network, chassis };
         let sections = sections.as_deref();
@@ -188,6 +221,9 @@ fn flyer<'a>(
                 let level = levels
                     .entry(seed)
                     .or_insert_with(|| game::Level::build(style, plan, seed));
+                if legacy {
+                    level.navigation = game::Navigation::Legacy;
+                }
                 game::play_level(craft, level, record)
             }
             None => game::trial_planned(craft, seed, style, record, sections),
@@ -289,6 +325,9 @@ impl Session {
     pub fn advance(&mut self, count: u32) -> String {
         let mut levels = std::mem::take(&mut self.levels);
         let generation = self.generation;
+        if let Some(seeds) = self.caves.training.get(generation) {
+            self.config.prepare_training(&mut levels, generation, seeds);
+        }
         let play = flyer(&self.config, &mut levels);
         let update = self.advance_recorded(count, play);
         if generation != self.generation {

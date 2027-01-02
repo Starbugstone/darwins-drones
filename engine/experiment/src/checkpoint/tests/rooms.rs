@@ -181,3 +181,57 @@ fn rooms_go_only_with_their_own_style_and_without_sections() {
     config["sections"] = json!([{"shape":"dip","difficulty":"easy"}]);
     assert!(Session::new(&config.to_string(), 17).is_err());
 }
+
+#[test]
+fn cavern_rules_survive_resume_and_leave_old_flights_alone() {
+    let mut config = plan("custom", 4);
+    config["route"] = custom();
+    config["route"]["plan"][0]["kind"] = json!("cavern");
+    let mut old = Session::new(&config.to_string(), 17).unwrap();
+    old.advance(16);
+    let saved = old.checkpoint().unwrap();
+    assert!(Checkpoint::read(&saved)
+        .unwrap()
+        .header
+        .rules
+        .cavern
+        .is_none());
+    let mut resumed = reload(&old);
+    assert_eq!(old.advance(16), resumed.advance(16));
+    let before = Session::champion_brain(&saved).unwrap();
+    for enabled in [false, true] {
+        config["waypoints"] = json!(enabled);
+        let mut run = Session::continue_on(&saved, &config.to_string(), 21).unwrap();
+        assert!(run.parents == Session::resume(&saved).unwrap().parents);
+        let mut levels = crate::Levels::new();
+        for (i, seeds) in run.caves.training.iter().enumerate() {
+            run.config.prepare_training(&mut levels, i, seeds);
+            for seed in seeds {
+                if enabled && i < 2 {
+                    assert_eq!(
+                        levels[seed].navigation,
+                        game::Navigation::Practice {
+                            guidance: 1.0 - 0.5 * i as f32
+                        }
+                    );
+                } else {
+                    assert!(!levels.contains_key(seed));
+                }
+            }
+        }
+        run.advance(16);
+        let bytes = run.checkpoint().unwrap();
+        assert_eq!(
+            Checkpoint::read(&bytes).unwrap().header.rules.cavern,
+            Some(if enabled { 2 } else { 1 })
+        );
+        let mut copy = reload(&run);
+        copy.set_visible(3);
+        run.set_visible(3);
+        assert_eq!(run.advance(16), copy.advance(16));
+        assert_eq!(run.checkpoint().unwrap(), copy.checkpoint().unwrap());
+        let bad = edit_header(&bytes, |h| h["rules"]["cavern"] = json!(3));
+        reject_all(&bad, INCOMPATIBLE_RULES);
+    }
+    assert_eq!(Session::champion_brain(&saved).unwrap(), before);
+}

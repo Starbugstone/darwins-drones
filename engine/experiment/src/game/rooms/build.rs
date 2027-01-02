@@ -218,6 +218,7 @@ impl Level {
         Self {
             size,
             start,
+            navigation: crate::game::Navigation::UNASSISTED,
             grid: Grid::new(size, &walls),
             walls,
             rings,

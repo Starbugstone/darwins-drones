@@ -143,6 +143,22 @@ on the way down, and at 0.3 it was 24 and 54. A cavern has no such arcs, and the
 wall with a spike may keep a sharper corner. Medium and hard shafts, hooks,
 zigzags and halls have square corners and upright walls.
 
+### Great cavern navigation
+
+On a custom room plan with a cavern or mystery room, the optional boolean
+`waypoints` selects the new [cavern readings](../../docs/training/neural-network.md#great-cavern-readings).
+Both values credit approach to the doorway. With `true`, positive progress can
+also come from approaching intermediate open lanes during the first half of
+training. The targets have no effect on the jets, checkpoint count, memories,
+exam, comparison flights or official scoring. A group replay uses the original
+generation for the progress events.
+
+The PIPS v5 header records `rules.cavern` as 1 for false and 2 for true.
+Omission keeps the original readings and horizontal progress for historical
+saves. Both versions use the same weights, memory, input order and seed
+schedule. Install this reader in the rollback build before enabling the
+option in the game. Earlier builds reject a rule they do not recognise.
+
 ## Official flights
 
 The [monthly challenge](../../docs/monthly-championship.md) flies one saved

@@ -82,8 +82,8 @@ const en = {
     short: '16 short sensors', long: '6 long sensors', motion: 'Movement', marker: 'Next marker', jets: 'Last answers', health: 'Health',
   },
   inputNotes: {
-    short: 'How much of a 20-unit line is clear before the rock. 1 means fully clear. The lines start at Pip’s centre and always point the same way.',
-    long: 'How much of a 60-unit line is clear to the right of Pip, towards the finish. 1 means fully clear.',
+    short: 'How much of a 20-unit line is clear before the rock. 1 means fully clear. In new Great cavern flights, approaching rock lowers the reading.',
+    long: 'How much of a 60-unit line is clear to the right of Pip, towards the finish. 1 means fully clear. In new Great cavern flights, approaching rock lowers the reading.',
     motion: 'Scaled between −1 and +1. Up and right are positive.',
     marker: 'Signed distance to the next checkpoint or the finish, kept between −1 and +1. The game supplies it even when no sensor reaches it.',
     jets: 'Pip’s answer for this jet at the previous decision, from 0 to 1. The jet’s own power can differ.',
@@ -143,7 +143,7 @@ const en = {
   distance: (value: string) => `${value} units`, clearTo: (range: string) => `Clear for ${range} units`,
   lineOf: (value: string, range: string) => `${value} of ${range} units clear`,
   allReadings: 'All 31 inputs in this sample', input: 'Input', value: 'Value', measured: 'Measured',
-  readingsNote: '“Value” is the number the network reads. “Measured” is the same thing in the game. Distances are in cave units from Pip’s centre, and she is 2.5 units wide.',
+  readingsNote: '“Value” is the number the network reads. “Measured” shows the actual distance even when the network gets an earlier warning. Distances are in cave units from Pip’s centre, and she is 2.5 units wide.',
   timingNote: 'Pip senses this just before her next decision. Her memory and last answers come from the decision before, up to 1/30 s earlier, and start at zero.',
   lastSample: 'The flight ends here, so no decision follows. Her memory and last answers come from the last one, up to 1/30 s earlier.',
   outcome: {
@@ -275,8 +275,8 @@ const fr: typeof en = {
     short: '16 capteurs courts', long: '6 capteurs longs', motion: 'Mouvement', marker: 'Prochain repère', jets: 'Dernières réponses', health: 'Santé',
   },
   inputNotes: {
-    short: 'Part dégagée d’une ligne de 20 unités avant la roche. 1 signifie entièrement dégagée. Les lignes partent du centre de Pip et gardent toujours la même direction.',
-    long: 'Part dégagée d’une ligne de 60 unités à droite de Pip, vers l’arrivée. 1 signifie entièrement dégagée.',
+    short: 'Part dégagée d’une ligne de 20 unités avant la roche. 1 signifie entièrement dégagée. Dans les nouveaux vols en grande caverne, la valeur baisse à l’approche de la roche.',
+    long: 'Part dégagée d’une ligne de 60 unités à droite de Pip, vers l’arrivée. 1 signifie entièrement dégagée. Dans les nouveaux vols en grande caverne, la valeur baisse à l’approche de la roche.',
     motion: 'Ramené entre −1 et +1. Le haut et la droite sont positifs.',
     marker: 'Distance signée au prochain point de contrôle ou à l’arrivée, limitée entre −1 et +1. Le jeu la fournit même si aucun capteur ne l’atteint.',
     jets: 'La réponse de Pip pour ce propulseur à la décision précédente, de 0 à 1. La puissance du propulseur peut être différente.',
@@ -336,7 +336,7 @@ const fr: typeof en = {
   distance: value => `${value} unités`, clearTo: range => `Dégagé sur ${range} unités`,
   lineOf: (value, range) => `${value} unités dégagées sur ${range}`,
   allReadings: 'Les 31 entrées de ce relevé', input: 'Entrée', value: 'Valeur', measured: 'Mesure',
-  readingsNote: '« Valeur » est le nombre lu par le réseau. « Mesure » donne la même chose dans le jeu. Les distances sont en unités de grotte depuis le centre de Pip, qui mesure 2,5 unités de large.',
+  readingsNote: '« Valeur » est le nombre lu par le réseau. « Mesure » donne la distance réelle, même si le réseau reçoit une alerte anticipée. Les distances sont en unités de grotte depuis le centre de Pip, qui mesure 2,5 unités de large.',
   timingNote: 'Pip perçoit ceci juste avant sa prochaine décision. Sa mémoire et ses dernières réponses viennent de la décision précédente, au plus 1/30 s avant, et partent de zéro.',
   lastSample: 'Le vol s’arrête ici, donc aucune décision ne suit. Sa mémoire et ses dernières réponses viennent de la dernière, au plus 1/30 s avant.',
   outcome: {
@@ -465,11 +465,11 @@ export function lookName(index: number, lang: Lang) {
 }
 
 /** One recorded input: the number the network reads and what it measures in the game. */
-export function inputReading(inputs: Moment['inputs'], index: number, text: Copy, fmt: Formats) {
+export function inputReading(inputs: Moment['inputs'], index: number, text: Copy, fmt: Formats, distances?: Moment['distances']) {
   const value = inputs[index]
   if (value === undefined) return { value, text: text.notRecorded, measured: '' }
   const range = lookRange(index)
-  if (range) return { value, text: fmt.plain(value), measured: text.lineOf(fmt.tenths(value * range), String(range)) }
+  if (range) return { value, text: fmt.plain(value), measured: text.lineOf(fmt.tenths((distances?.[index] ?? value) * range), String(range)) }
   // Speed and the next marker aren't recorded. That leaves health and Pip's own answers.
   return { value, text: fmt.plain(value), measured: index === inputAt.health ? `${fmt.points(value * 100)} ${text.hp}` : text.ownAnswer }
 }

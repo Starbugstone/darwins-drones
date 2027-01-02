@@ -34,6 +34,7 @@ const RULES: Rules = Rules {
     generator: 3,
     seed_schedule: 1,
     evolution: 1,
+    cavern: None,
     rewards: 6,
     layout: 3,
     dimensions: [31, 24, 32, 12, 4],
@@ -53,6 +54,7 @@ fn rules_for(
     route: Option<&PlanRoute>,
     weights: &Terms,
     extras: Option<&Extras>,
+    waypoints: Option<bool>,
 ) -> Rules {
     let techniques = extras.is_some_and(|e| e.technique() != [0.0; 7]);
     let newer = extras.is_some() || weights.values()[Terms::TIME] > USUAL_REWARD;
@@ -64,6 +66,7 @@ fn rules_for(
     Rules {
         motion: if chassis.is_pip() { RULES.motion } else { 8 },
         generator,
+        cavern: waypoints.map(|on| if on { 2 } else { 1 }),
         rewards: if techniques {
             8
         } else if newer {
@@ -88,6 +91,10 @@ struct Rules {
     generator: u8,
     seed_schedule: u8,
     evolution: u8,
+    /// Absent for the original room rules. Version 1 flies unassisted,
+    /// version 2 fades intermediate targets during the first half of training.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cavern: Option<u8>,
     rewards: u8,
     layout: u8,
     dimensions: [usize; 5],
@@ -149,16 +156,21 @@ impl Header {
         if !raw["rules"].is_object() {
             return Err(invalid("rules must be an object".into()));
         }
+        if raw["rules"].get("cavern").is_some_and(Value::is_null) {
+            return Err(INCOMPATIBLE_RULES.into());
+        }
         let known = Rules::deserialize(&raw["rules"]).is_ok_and(|rules| {
             let (generator, rewards, motion) = (rules.generator, rules.rewards, rules.motion);
             GENERATORS.contains(&generator)
                 && matches!(motion, 7 | 8)
                 && REWARDS.contains(&rewards)
+                && (rules.cavern.is_none() || generator == 5 && matches!(rules.cavern, Some(1 | 2)))
                 && rules
                     == Rules {
                         motion,
                         generator,
                         rewards,
+                        cavern: rules.cavern,
                         ..RULES
                     }
         });
@@ -181,11 +193,21 @@ impl Header {
             (e, None) => e,
             _ => return Err(INCOMPATIBLE_RULES.into()),
         };
-        if self.rules != rules_for(self.chassis, self.route.as_ref(), &weights, extras.as_ref()) {
+        let waypoints = self.rules.cavern.map(|version| version == 2);
+        if self.rules
+            != rules_for(
+                self.chassis,
+                self.route.as_ref(),
+                &weights,
+                extras.as_ref(),
+                waypoints,
+            )
+        {
             return Err(INCOMPATIBLE_RULES.into());
         }
         Config {
             chassis: self.chassis,
+            waypoints,
             population: self.population,
             generations: self.generations,
             visible: self.visible,
@@ -376,6 +398,7 @@ impl Session {
                 self.config.route.as_ref(),
                 &self.config.weights,
                 self.config.extras.as_ref(),
+                self.config.waypoints,
             ),
             chassis: self.config.chassis,
             seed: self.caves.seed,

@@ -187,7 +187,7 @@ fn a_failed_flight_reaches_the_furthest_point_on_its_way_to_the_next_gate() {
                         best = best.max(last);
                     }
                 },
-                |_, _, _, _, _| {},
+                |_, _, _, _, _, _| {},
             );
             let flight = read(&level).fly(&bytes(&weights)).unwrap();
             let summary: Value = serde_json::from_str(&flight.summary).unwrap();

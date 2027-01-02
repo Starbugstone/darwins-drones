@@ -169,7 +169,7 @@ const tip = computed(() => {
     const value = dots.value[layer][index]
     if (value === undefined) reading = text.value.notRecorded
     else if (layer === 'input') {
-      const { text: number, measured } = inputReading(props.moment.inputs, index, text.value, fmt.value)
+      const { text: number, measured } = inputReading(props.moment.inputs, index, text.value, fmt.value, props.moment.distances)
       reading = `${number} · ${measured}`
     } else if (layer === 'output') {
       reading = `${text.value.answer(fmt.value.plain(props.moment.choices[index]!))} · ${text.value.jetAt(fmt.value.percent(value))}`

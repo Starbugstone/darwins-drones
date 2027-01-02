@@ -204,6 +204,14 @@ impl RoomSpec {
 }
 
 impl RoomPlan {
+    pub(crate) fn can_draw_cavern(&self) -> bool {
+        self.plan.as_ref().is_some_and(|rooms| {
+            rooms
+                .iter()
+                .any(|r| matches!(r.kind, Kind::Cavern | Kind::Random))
+        })
+    }
+
     pub(crate) fn style(&self) -> &'static str {
         if self.plan.is_some() {
             "custom"

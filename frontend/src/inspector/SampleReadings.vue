@@ -10,7 +10,7 @@ const text = computed(() => copy[props.lang])
 const fmt = computed(() => formats(props.lang))
 
 const nearest = computed(() => ([['short', 0, 16], ['long', 16, lookCount]] as const).map(([key, start, stop]) => {
-  const found = closest(props.moment.inputs, start, stop)
+  const found = closest(props.moment.distances ?? props.moment.inputs, start, stop)
   const range = lookRange(start)!
   return {
     key, label: text.value.nearest[key],
@@ -20,7 +20,7 @@ const nearest = computed(() => ([['short', 0, 16], ['long', 16, lookCount]] as c
 }))
 const opened = ref(false)
 const rows = computed(() => opened.value ? props.moment.inputs.map((_, index) => ({
-  index, name: unitName({ layer: 'input', index }, props.lang), ...inputReading(props.moment.inputs, index, text.value, fmt.value),
+  index, name: unitName({ layer: 'input', index }, props.lang), ...inputReading(props.moment.inputs, index, text.value, fmt.value, props.moment.distances),
 })) : [])
 </script>
 

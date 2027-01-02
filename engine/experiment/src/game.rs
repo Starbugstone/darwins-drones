@@ -16,6 +16,8 @@
 //! 16..22: -37.5° to +37.5° in steps of 15°, fraction of 60 visible.
 //! 22..24: x and y step, each as step / (|step| + 0.1).
 //! 24..26: offset to the current opening's middle / (60, 22).
+//! New cavern plans compress both offsets together and adjust hit fractions
+//! for closing speed. See room_trial/navigation.rs. Slot order stays fixed.
 //! 26..31: previous up, down, left and right choices, HP / 100. Signed
 //! readings clamp to ±1. Steps, choices and memory start at zero, HP at 100.
 //!
@@ -47,7 +49,7 @@ use dd_neural::{Network, State, INPUTS, OUTPUTS};
 pub(crate) use events::FlightEvent;
 pub(crate) use habits::Habits;
 pub(crate) use motion::Chassis;
-pub(crate) use room_trial::play_level;
+pub(crate) use room_trial::{play_level, Navigation};
 pub use room_trial::{OfficialCave, OfficialFlight};
 pub use rooms::preview_rooms;
 pub(crate) use rooms::{valid_plan, Level, LevelView, RoomPlan};

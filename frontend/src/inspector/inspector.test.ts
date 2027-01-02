@@ -442,6 +442,11 @@ for (const lang of ['en', 'fr'] as const) {
     const clear = await sample(open)
     for (const range of ['20', '60']) expect(clear).toContain(text.clearTo(range))
 
+    const closing = { ...sensing(0, shares), clearance: Array(22).fill(0.08) }
+    const adjusted = readFlight(run([closing, sensing(100, shares)]))!.moments[0]!
+    expect(inputReading(adjusted.inputs, 9, text, fmt, adjusted.distances))
+      .toMatchObject({ text: fmt.plain(0.08), measured: text.lineOf(fmt.tenths(3.2), '20') })
+    expect(await sample(adjusted)).toContain(text.distance(fmt.tenths(3.2)))
     const read = (index: number) => inputReading(near.inputs, index, text, fmt)
     expect(read(9)).toMatchObject({ text: fmt.plain(0.16), measured: text.lineOf(fmt.tenths(3.2), '20') })
     expect(read(27)).toEqual({ value: 0.9, text: fmt.plain(0.9), measured: text.ownAnswer })
