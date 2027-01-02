@@ -3,10 +3,8 @@ import { renderToString } from 'vue/server-renderer'
 import { expect, it } from 'vitest'
 import Setup from '../components/Setup.vue'
 import PlanControls from './PlanControls.vue'
-import { deal, giveBack, setReward } from '../cards/plan'
 import { defaultConfig, type Config, type Lang, type RoutePlan } from '../types'
-import { multiplier, rewards } from './config'
-import { arrange, chooseCourse, courses, initialSections, roomCard, roomCourse, sectionChoices, shapes } from './course'
+import { arrange, chooseCourse, courses, roomCard, roomCourse, sectionChoices, shapes } from './course'
 import { labels } from './labels'
 
 const render = (lang: Lang, modelValue: Config, maxScreens?: number, disabled = false) =>
@@ -69,7 +67,7 @@ for (const lang of ['en', 'fr'] as const) {
   it(`explains the correct gate openings for each course in ${lang}`, async () => {
     const { gates, styles } = labels[lang]
     for (const style of courses) {
-      const config = chooseCourse(defaultConfig(), style, initialSections())
+      const config = chooseCourse(defaultConfig(), style)
       const html = await render(lang, config)
       const checked = courseRadios(html).filter(tag => tag.includes(' checked'))
       expect(checked).toHaveLength(1)
@@ -94,7 +92,9 @@ for (const lang of ['en', 'fr'] as const) {
   })
 
   it(`offers only cards even when loading old manual weights in ${lang}`, async () => {
-    const old = setReward(defaultConfig(), 'time', -1)
+    const old = defaultConfig()
+    old.cards = []
+    old.weights.time = -1
     const html = await render(lang, old)
     expect(html).toContain('id="plan-cards"')
     expect(html).not.toMatch(/type="range"|value="manual"|reward-sign-|class="tune"/)

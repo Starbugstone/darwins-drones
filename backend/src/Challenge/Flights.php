@@ -85,7 +85,7 @@ final class Flights
                 return null;
             }
         }
-        // Nobody pays for a fault of the host. This brain is all zeros, so it runs every jet at half power.
+        // Nobody pays for a fault of the host. An all-zero brain gives neutral commands on both axes.
         $this->harmless[(string) $race] ??= $this->fly($race, $seconds, str_repeat("\0", $size)) instanceof Flight;
         if (!$this->harmless[(string) $race]) {
             throw new CantFly('Even a harmless brain breaks off there.');

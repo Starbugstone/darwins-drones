@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { firstBrainMark } from '../../src/bot-store/firstBrain.ts'
-import { oldestThatFlies } from '../../src/bot-store/guest.ts'
+import { checkpointVersion } from '../../src/bot-store/metadata.ts'
 import { longestFrames, longestMs } from '../../src/brain-data/comparison.ts'
-import { dimensions, layout } from '../../src/brain-data/shape.ts'
+import { dimensions, layout, parameterCount } from '../../src/brain-data/shape.ts'
 import { copy } from '../../src/inspector/copy.ts'
 import { extraPoints, spread } from '../../src/setup/extras.ts'
-import { labels } from '../../src/setup/labels.ts'
+import { points } from '../../src/cards/plan.ts'
 import { flightRadius } from '../../src/stage/hitbox.ts'
 import { makeCamera } from '../../src/stage/replay.ts'
 import { screenMs } from '../parity/route.mjs'
@@ -51,10 +51,19 @@ describe('values copied from the engine', () => {
     expect([layout, ...dimensions], `Give the game preset from ${preset}.`).toEqual(found[0][1].split(',').map(Number))
   })
 
-  it('frontend/src/bot-store/guest.ts sets aside every save format that the engine refuses', () => {
+  it('the browser only recovers bodies from the current save format', () => {
     const checkpoint = 'engine/experiment/src/checkpoint.rs'
-    expect(oldestThatFlies, `Give VERSION from ${checkpoint}, or an older bot opens as a damaged save.`)
+    expect(checkpointVersion, `Give VERSION from ${checkpoint}, or an older bot opens as a damaged save.`)
       .toBe(engine(checkpoint, /\bconst VERSION: u8 = (\d+);/g))
+  })
+
+  it('the challenge request fixture uses the current brain size and kind', () => {
+    const browser = 'backend/tests/Browser.php'
+    const checkpoint = 'engine/experiment/src/checkpoint.rs'
+    const motion = engine(checkpoint, /motion: (\d+),/g)
+    const inputs = engine(checkpoint, /input_order: (\d+),/g)
+    expect(engine(browser, /const BRAIN_BYTES = (\d+);/g)).toBe(parameterCount * 4)
+    expect(read(browser)).toContain(`const BRAIN_KIND = 'motion ${motion}, inputs ${inputs}, network ${layout}'`)
   })
 
   it('the guide and the browser checks give the flight time of the engine', () => {
@@ -84,9 +93,9 @@ describe('values copied from the engine', () => {
 
   it.each(['en', 'fr'])('the %s reward text gives the checkpoint points', lang => {
     const score = 'engine/experiment/src/score.rs'
-    const points = engine(score, /\bweights\.checkpoint \* ([\d.]+) \*/g)
-    expect(labels[lang].guide.match(/(\d+) points/)?.[1],
-      `Give the checkpoint points from ${score} in frontend/src/setup/labels.ts.`).toBe(String(points))
+    const amount = engine(score, /\bweights\.checkpoint \* ([\d.]+) \*/g)
+    const share = lang === 'en' ? 'shared between all gates' : 'à partager entre toutes les portes'
+    expect(points('checkpoint', 1, lang, { version: 4, screens: 3, seed: 1 })).toBe(`+${amount} ${share}`)
   })
 
   it('frontend/src/setup/extras.ts gives the points of the extra rewards', () => {

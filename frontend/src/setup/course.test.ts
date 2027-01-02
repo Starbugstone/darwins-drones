@@ -2,41 +2,31 @@ import { describe, expect, it } from 'vitest'
 import { roomKinds, turnCheckpoints } from '../rooms'
 import { defaultConfig, type Config, type CourseSection, type RoomPlan, type RoutePlan } from '../types'
 import {
-  arrange, chooseCourse, difficulties, hazardFor, hazards, initialSections, normalizePlan, parseSeed,
+  arrange, chooseCourse, difficulties, hazardFor, hazards, normalizePlan, parseSeed,
   courseOf, roomCard, roomCourse, routeLength, sectionChoices, shapes, styles, validCourse, validSections,
 } from './course'
 import { labels } from './labels'
 
-describe('one-cave planner', () => {
-  it('sends sections only for legacy custom caves and restores the draft without changing other settings', () => {
-    const config = { ...defaultConfig(), population: 32, generations: 3, visible: 7 }
-    delete config.route
-    config.weights.damage = -0.5
-    const draft: CourseSection[] = [
-      { shape: 'dip', difficulty: 'hard' },
-      { shape: 'random', difficulty: 'easy', hazard: 'thorns' },
-    ]
-    const custom = chooseCourse(config, 'custom', draft)
-    expect(custom).toEqual({ ...config, style: 'custom', sections: draft })
-    expect(custom.sections?.[0]).not.toBe(draft[0])
-    expect(validCourse(custom)).toBe(true)
-    for (const style of ['starter', 'breeze', 'chamber', 'gentle', 'random'] as const) {
-      expect(validCourse({ ...custom, style })).toBe(false)
-      const next = chooseCourse(custom, style, draft)
-      expect(next).toEqual({ ...config, style })
-      expect(next).not.toHaveProperty('sections')
-      expect(validCourse(next)).toBe(true)
-      expect(chooseCourse(next, 'custom', draft)).toEqual(custom)
-    }
-  })
+function savedSections(): CourseSection[] {
+  return [
+    { shape: 'chimney', difficulty: 'easy', hazard: 'ice' },
+    { shape: 'slalom', difficulty: 'medium', hazard: 'thorns' },
+    { shape: 'drop', difficulty: 'medium', hazard: 'magma' },
+  ]
+}
 
-  it('keeps the original three distinct profiles and obstacles for legacy plans', () => {
-    expect(initialSections()).toEqual([
-      { shape: 'chimney', difficulty: 'easy', hazard: 'ice' },
-      { shape: 'slalom', difficulty: 'medium', hazard: 'thorns' },
-      { shape: 'drop', difficulty: 'medium', hazard: 'magma' },
-    ])
-    expect(validSections(initialSections())).toBe(true)
+describe('course sections', () => {
+  it('reads a single-room save but always starts new courses with a route', () => {
+    const { route: _, ...config } = defaultConfig()
+    const saved: Config = { ...config, style: 'custom', sections: savedSections() }
+    expect(validCourse(saved)).toBe(true)
+    for (const style of styles) {
+      const next = chooseCourse(saved, style)
+      expect(next.route).toMatchObject({ version: 4, screens: 2 })
+      expect(validCourse(next)).toBe(true)
+      if (style !== 'custom') expect(validCourse({ ...saved, style })).toBe(false)
+    }
+    expect(saved).toEqual({ ...config, style: 'custom', sections: savedSections() })
   })
 
   it('shows no obstacle for older sections without adding a field to the plan', () => {
@@ -73,32 +63,6 @@ describe('one-cave planner', () => {
       [{ ...section, hazard: 'unknown' }], [{ ...section, hazard: null }],
       [{ ...section, hazard: 'none', extra: true }],
     ]) expect(validSections(plan)).toBe(false)
-  })
-
-  it('moves whole sections and follows the selection without mutating the old plan', () => {
-    const plan = initialSections()
-    const [a, b, c] = plan
-    expect(arrange(plan, 1, 'left')).toEqual({ sections: [b, a, c], index: 0 })
-    expect(arrange(plan, 1, 'right')).toEqual({ sections: [a, c, b], index: 2 })
-    expect(arrange(plan, 0, 'left')).toBeUndefined()
-    expect(arrange(plan, 2, 'right')).toBeUndefined()
-    expect(arrange(plan, 1, 'remove')).toEqual({ sections: [a, c], index: 1 })
-    expect(arrange(plan, 2, 'remove')).toEqual({ sections: [a, b], index: 1 })
-    expect(plan).toEqual(initialSections())
-  })
-
-  it('keeps one to five legacy sections and selects each new section', () => {
-    const single = initialSections().slice(0, 1)
-    expect(arrange(single, 0, 'remove')).toBeUndefined()
-    let plan = single
-    for (let index = 1; index < 5; index++) {
-      const result = arrange(plan, 0, 'add')!
-      expect(result.index).toBe(index)
-      expect(result.sections).toEqual([...plan, { shape: 'random', difficulty: 'random' }])
-      plan = result.sections
-    }
-    expect(validSections(plan)).toBe(true)
-    expect(arrange(plan, 0, 'add')).toBeUndefined()
   })
 })
 
@@ -159,7 +123,7 @@ describe('room cards', () => {
     const card = roomCard('passage')
     const base = roomCourse(defaultConfig(), [card, roomCard('random')])
     expect(validCourse({ ...base, style: 'random' })).toBe(false)
-    expect(validCourse({ ...base, sections: initialSections() })).toBe(false)
+    expect(validCourse({ ...base, sections: savedSections() })).toBe(false)
     const route = base.route as RoomPlan
     const check = (fields: object) => validCourse({ ...base, route: { ...route, ...fields } as RoomPlan })
     for (const fields of [
@@ -253,7 +217,7 @@ describe('scrolling plans', () => {
   it('upgrades a copy only, preserving old fields and adding a suggestion for a single-section save', () => {
     const config = defaultConfig()
     delete config.route
-    const single = chooseCourse(config, 'custom', [{ shape: 'drop', difficulty: 'random' }])
+    const single: Config = { ...config, style: 'custom', sections: [{ shape: 'drop', difficulty: 'random' }] }
     const saved = structuredClone(single)
     const next = normalizePlan(single, 6)
     expect(validCourse(single)).toBe(true)
@@ -262,7 +226,7 @@ describe('scrolling plans', () => {
     expect(next.sections).toEqual([saved.sections![0], sectionChoices(next.route!.seed, 1)[0]])
     expect(next.sections![0]).not.toBe(single.sections![0])
     expect(single).toEqual(saved)
-    const legacy = chooseCourse(config, 'custom', initialSections())
+    const legacy: Config = { ...config, style: 'custom', sections: savedSections() }
     expect(normalizePlan(legacy, 6).sections).toEqual(legacy.sections)
     expect(normalizePlan(legacy, 2).sections).toEqual(legacy.sections!.slice(0, 2))
     expect(normalizePlan(config, 6).route).toMatchObject({ version: 4, screens: 2 })
@@ -291,8 +255,13 @@ describe('scrolling plans', () => {
   })
 
   it('moves picks with their edited sections and extends from the same seed between two and six screens', () => {
-    const sections = initialSections()
+    const sections = savedSections()
     const route: RoutePlan = { version: 4, seed: 123, screens: 3, picks: [3, 1, 4] }
+    expect(arrange(sections, 0, 'left', route)).toBeUndefined()
+    expect(arrange(sections, 2, 'right', route)).toBeUndefined()
+    expect(arrange(sections, 1, 'left', route)).toEqual({
+      sections: [sections[1], sections[0], sections[2]], index: 0, picks: [1, 3, 4],
+    })
     expect(arrange(sections, 1, 'right', route)).toEqual({
       sections: [sections[0], sections[2], sections[1]], index: 2, picks: [3, 4, 1],
     })
@@ -310,7 +279,7 @@ describe('scrolling plans', () => {
     }
     expect(arrange(result.sections, 0, 'add', next)).toBeUndefined()
     expect(route.picks).toEqual([3, 1, 4])
-    expect(sections).toEqual(initialSections())
+    expect(sections).toEqual(savedSections())
   })
 
   it('rejects invalid versions, lengths, seeds, pick indices and extraneous fields', () => {
@@ -326,7 +295,7 @@ describe('scrolling plans', () => {
     }
     expect(validCourse({ ...base, route: custom.route })).toBe(false)
     expect(validCourse({ ...base, sections: custom.sections })).toBe(false)
-    expect(validCourse({ ...custom, sections: initialSections() })).toBe(false)
+    expect(validCourse({ ...custom, sections: savedSections() })).toBe(false)
     expect(validCourse({ ...custom, sections: undefined })).toBe(false)
     expect(validCourse({ ...custom, route: undefined, sections: Array(6).fill(custom.sections![0]) })).toBe(false)
   })

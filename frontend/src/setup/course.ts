@@ -8,7 +8,7 @@ export type CourseName = typeof courses[number]
 export const shapes = ['straight', 'rise', 'dip', 'arch', 'slalom', 'chimney', 'drop', 'random'] as const
 export const difficulties = ['easy', 'medium', 'hard', 'random'] as const
 export const hazards = ['none', 'ice', 'magma', 'thorns', 'random'] as const
-export const maxSections = 5 // Legacy single-screen plans.
+const maxSections = 5 // Only for reading a saved single room.
 export const minScreens = 2
 export const maxScreens = 6
 const cardCount = 5
@@ -98,14 +98,6 @@ export function hazardFor(section: CourseSection) {
   return section.hazard ?? 'none'
 }
 
-export function initialSections(): CourseSection[] {
-  return [
-    { shape: 'chimney', difficulty: 'easy', hazard: 'ice' },
-    { shape: 'slalom', difficulty: 'medium', hazard: 'thorns' },
-    { shape: 'drop', difficulty: 'medium', hazard: 'magma' },
-  ]
-}
-
 export function validSections(sections: unknown, limit = maxSections): sections is CourseSection[] {
   if (!Array.isArray(sections) || sections.length < 1 || sections.length > limit) return false
   for (const section of sections) {
@@ -151,10 +143,6 @@ export function chooseCourse(config: Config, course: CourseName, draft?: CourseS
   const next = { ...config, style: vertical ? 'random' as const : course }
   delete next.sections
   delete next.waypoints
-  if (!config.route && !vertical) {
-    if (course === 'custom') next.sections = (draft ?? initialSections()).map(section => ({ ...section }))
-    return next
-  }
   const version = vertical ? 5 : 4
   const seed = config.route?.seed ?? newSeed()
   const long = config.route?.version === version ? routeLength(config.route) : length
@@ -189,17 +177,17 @@ export function normalizePlan(config: Config, maxScreens: number): Config {
 
 export type Action = 'left' | 'right' | 'add' | 'remove'
 
-export function arrange(sections: CourseSection[], index: number, action: Action, route?: RoutePlan) {
+export function arrange(sections: CourseSection[], index: number, action: Action, route: RoutePlan) {
   if (!sections[index]) return
   const next = sections.slice()
-  const picks = route?.picks?.slice()
+  const picks = route.picks?.slice()
   if (action === 'add') {
-    if (next.length >= (route ? maxScreens : maxSections)) return
-    next.push(route ? sectionChoices(route.seed, next.length)[0] : { shape: 'random', difficulty: 'random' })
+    if (next.length >= maxScreens) return
+    next.push(sectionChoices(route.seed, next.length)[0])
     picks?.push(0)
     index = next.length - 1
   } else if (action === 'remove') {
-    if (next.length <= (route ? minScreens : 1)) return
+    if (next.length <= minScreens) return
     next.splice(index, 1)
     picks?.splice(index, 1)
     index = Math.min(index, next.length - 1)

@@ -1,4 +1,4 @@
-import { displayMultiplier, presets, applyPreset, rewards, terms, usual, valueOf, withValues, type Reward } from '../setup/config'
+import { rewards, usual, valueOf, withValues, type Reward } from '../setup/config'
 import { extraPoints, flightSeconds, spread } from '../setup/extras'
 import type { Config, Lang } from '../types'
 import { cards, inLang, pulls, sliders, type Card, type Face, type Text } from './list'
@@ -68,21 +68,6 @@ export function ownRewards(config: Config): Reward[] {
   return manual(config) ? rewards.filter(key => valueOf(config, key) !== usual(key)) : []
 }
 
-/** Earlier versions of the game read only the preset and the eight weights. They get the closest true name for them. */
-function named(config: Config): Config {
-  const preset = presets.find(name => terms.every(key => config.weights[key] === applyPreset(config, name).weights[key])) ?? 'balanced'
-  return { ...config, preset }
-}
-
-export function setReward(config: Config, key: Reward, value: number): Config {
-  const base = manual(config) ? config : applyPreset(deal(config, noCards), 'balanced')
-  return named({ ...withValues(base, { [key]: value }), cards: [] })
-}
-
-export function giveBack(config: Config, keys: readonly Reward[]): Config {
-  return named({ ...withValues(config, Object.fromEntries(keys.map(key => [key, usual(key)]))), cards: [] })
-}
-
 /** The card among these that pulls apart from this one, and why. */
 export function pullOf(ref: string, slots: Slots): { other: Placed; why: Text } | undefined {
   if (place(ref)?.reversed) return
@@ -124,7 +109,6 @@ export function points(key: Reward, value: number, lang: Lang, route: Config['ro
   return (close ? about[0].toUpperCase() + about.slice(1) + ' ' : '') + (slider.both || amount > 0 ? '+' : '−') + price + ' ' + inLang(value < 0 && slider.minus || slider.per, lang) +
     (limit ? most + (loose ? about + ' ' : '') + said(limit, loose) + flight : '')
 }
-export const times = (value: number, lang: Lang) => (value < 0 ? '−' : '') + '×' + displayMultiplier(Math.abs(value), lang)
 
 export const cardName = ({ card, reversed, divisor }: Placed, lang: Lang) =>
   inLang(card.name, lang) + (reversed ? lang === 'fr' ? ' (inversée)' : ' (reversed)' : '') +

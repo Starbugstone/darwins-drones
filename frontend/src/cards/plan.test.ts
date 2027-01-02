@@ -4,7 +4,7 @@ import { effect, rewards, valueOf } from '../setup/config'
 import { defaultConfig, type Config } from '../types'
 import { hasPicture } from './art'
 import { cards, pulls, sliders } from './list'
-import { cardRef, cardsOf, manual, playable, deal, noCards, place, points, pullIn, pullOf, setReward, slotCount } from './plan'
+import { cardRef, cardsOf, manual, playable, deal, noCards, place, points, pullIn, pullOf, slotCount } from './plan'
 
 const plan = defaultConfig()
 const all = cards.map(card => card.id)
@@ -47,7 +47,7 @@ describe('two independent cards', () => {
   })
 
   it('does not silently mix legacy, malformed or overridden plans with cards', () => {
-    for (const old of [setReward(plan, 'time', -1), { ...plan, cards: ['far', 'quick', 'safe'] },
+    for (const old of [{ ...plan, cards: [], weights: { ...plan.weights, time: -1 } }, { ...plan, cards: ['far', 'quick', 'safe'] },
       { ...plan, cards: 'far' as never }, { ...plan, weights: { ...plan.weights, time: 10 } }]) {
       const original = structuredClone(old)
       expect(manual(old)).toBe(true)

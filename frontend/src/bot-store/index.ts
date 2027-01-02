@@ -1,10 +1,11 @@
-import type { PracticeHistory } from '../setup/memories'
+import { validPractice, type PracticeHistory } from '../setup/memories'
+import { validCourse } from '../setup/course'
 import { incompatible, read, transaction } from './database'
 import { withoutFirstBrain } from './firstBrain'
 import { createGuestAccess } from './guest'
 import { saveInWorker } from './saver'
 import { checksum, writeBot } from './write'
-import { loadedMeta, publicMeta, type StoredMeta } from './metadata'
+import { loadedMeta, publicMeta, retired, type StoredMeta } from './metadata'
 import type { Config, Snapshot, Stats } from '../types'
 import type { Look } from '../guest'
 
@@ -56,7 +57,7 @@ export async function listBots(): Promise<BotMeta[]> {
   return bots.map(publicMeta).sort((a, b) => b.updated - a.updated)
 }
 
-export async function loadBot(id: string): Promise<BotSave | undefined> {
+async function checkedRecord(id: string) {
   const [meta, bytes] = await transaction(['bots', 'checkpoints'], 'readonly', tx => Promise.all([
     read<StoredMeta | undefined>(tx.objectStore('bots').get(id)),
     read<Uint8Array | undefined>(tx.objectStore('checkpoints').get(id)),
@@ -67,6 +68,22 @@ export async function loadBot(id: string): Promise<BotSave | undefined> {
     throw incompatible()
   }
   if (meta.integrity !== await checksum(meta, bytes)) throw incompatible()
+  return { meta, bytes }
+}
+
+// A reset can reuse the verified plan, but never loads a retired population as a bot.
+async function retiredPlan({ id, revision }: Pick<BotMeta, 'id' | 'revision'>) {
+  const saved = await checkedRecord(id)
+  if (!saved || saved.meta.revision !== revision || !retired(saved.bytes)) return
+  const meta = publicMeta(saved.meta)
+  if (validCourse(meta.config) && validPractice(meta)) return meta.config
+}
+
+export async function loadBot(id: string): Promise<BotSave | undefined> {
+  const saved = await checkedRecord(id)
+  if (!saved) return
+  if (retired(saved.bytes)) throw incompatible()
+  const { meta, bytes } = saved
   return { ...loadedMeta(meta, bytes), bytes }
 }
 
@@ -114,4 +131,4 @@ export async function saveBot(bot: BotSave): Promise<BotSave> {
 }
 
 // A separate library can implement list, load and save without a guest slot.
-export const guest = createGuestAccess(loadBot)
+export const guest = createGuestAccess(loadBot, retiredPlan)

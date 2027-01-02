@@ -72,7 +72,7 @@ function selectCourse(name: CourseName) {
   if (rooms.value) previousRooms.value = rooms.value
   else if (config.style === 'custom') draft.value = config
   if (name === 'custom' && !rooms.value && restoreRooms && previousRooms.value) return applyRooms(previousRooms.value)
-  if (!route) return update(chooseCourse(config, name))
+  if (!route) return
   if (!rooms.value) lengths[route.version] = routeLength(route)
   const version = name === 'vertical' ? 5 : 4
   const own = name === 'custom' && draft.value?.route?.version === 4 ? draft.value.route : undefined

@@ -1,6 +1,5 @@
 import type { BotSave } from '../bot-store'
-import { retired } from '../bot-store/guest'
-import { loadedMeta, recordedBody } from '../bot-store/metadata'
+import { loadedMeta, recordedBody, retired } from '../bot-store/metadata'
 import { bodyOf } from '../bot-ui/chassis'
 import { botName, type Storage } from '../bot-ui/memory'
 import { readChampion } from '../brain-data/reader'
@@ -32,6 +31,7 @@ export function unpack(data: Uint8Array, name: string): BotSave {
       !meta.history.every((item: { generation: number }, i: number) => item?.generation === i + 1) ||
       !meta.config?.weights || meta.size !== data.length - end - 1) throw invalid()
   const bytes = data.slice(end + 1)
+  if (retired(bytes)) throw new AccountError('older_brain')
   return { ...loadedMeta(meta, bytes), bytes }
 }
 
@@ -80,7 +80,6 @@ export async function openSlot(request: Request, slot: number, current: Slot | u
   let saved: BotSave | undefined
   if (current) {
     saved = unpack(await download(request, current), label(current.name))
-    if (retired(saved.bytes)) throw new AccountError('older_brain')
     // Let the same Wasm reader as Brain check the population and its agreement with the header.
     const bot = saved
     await new Promise<void>((resolve, reject) => readChampion(bot, new AbortController().signal,
@@ -95,7 +94,7 @@ export async function openSlot(request: Request, slot: number, current: Slot | u
     async loadBot(id) { return saved?.id === id ? saved : undefined },
     async saveBot(bot) {
       if (bot.revision !== (saved?.revision ?? 0)) throw invalid()
-      if (bodyOf(bot.config.chassis) !== bodyOf(recordedBody(bot.bytes))) throw invalid()
+      if (retired(bot.bytes) || bodyOf(bot.config.chassis) !== bodyOf(recordedBody(bot.bytes))) throw invalid()
       if (saved && (saved.id !== bot.id || bodyOf(saved.config.chassis) !== bodyOf(bot.config.chassis))) throw invalid()
       const next = { ...bot, size: bot.bytes.length, updated: Date.now(), revision: bot.revision + 1 }
       try {

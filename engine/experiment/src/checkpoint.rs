@@ -370,7 +370,7 @@ impl<'a> Checkpoint<'a> {
             if !(Pilot::MIN_SIGMA..=Pilot::MAX_SIGMA).contains(&sigma) {
                 return Err("checkpoint mutation strength out of range".into());
             }
-            // dd-neural's finite arithmetic guarantee for layout 3.
+            // dd-neural's finite arithmetic guarantee for layout 4.
             if !weights.all(|w| w.abs() <= 1e18) {
                 return Err("checkpoint weight out of range".into());
             }

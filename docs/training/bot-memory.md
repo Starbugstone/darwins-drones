@@ -264,11 +264,14 @@ The engine checks the binary checkpoint separately on resume and continuation. I
 | Single room without `route` | Generator 3 |
 | Scrolling cave | Generator 4 |
 | Vertical cave or [custom room cards](levels.md#build-a-cave-with-room-cards) | Generator 5 |
-| Plan with [extra rewards](evolution.md#rewards-for-how-she-flies), or with `time` above 3 | Rewards 7 |
+| Plan using any [technique rewards](../../engine/experiment/README.md#extra-rewards-v8) | Rewards 8 |
+| Any other plan with [extra rewards](evolution.md#rewards-for-how-she-flies), or with `time` above 3 | Rewards 7 |
 | Every other plan | Rewards 6 |
 | Pip | Motion 9, with no `chassis` field |
 | Miso, Zip or Luma | Motion 10, including the matching [body identifier](../../engine/experiment/README.md#flight-bodies) |
 | All | Input order 5, network layout 4, seed schedule 1, and evolution 1 |
+
+The browser recognises a retired checkpoint by its `PIPS` prefix and format byte. It can reuse a verified guest plan for a fresh start without decoding the old brain or changing the saved bytes. Only format 7 can supply a missing body label.
 
 Formats 1 to 4 come from before weightless flight. Format 5 already has 32 memory cells and keeps the first champion, but uses the older four-output brain. Format 6 uses signed controls with the old sensor ranges.
 

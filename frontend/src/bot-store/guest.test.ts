@@ -6,6 +6,7 @@ import { startTraining } from '../runtime'
 import { defaultConfig, type Snapshot } from '../types'
 import { canRetrySave, needsReload } from '../bot-ui/memory'
 import { guest, listBots, loadBot, saveBot, type BotSave } from './index'
+import { recordedBody } from './metadata'
 import { seedLegacy, storage } from './storage.fixture'
 
 vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
@@ -972,12 +973,28 @@ it('gives an explicit Pip draft priority over the body of a retired bot while ke
   expect(raw(db, 'old')).toEqual(original)
 })
 
-it.each([2, 3, 4, 5, 6])('starts a fresh bot with the name, look and plan of one saved in format %i, and never changes the old one', async format => {
+it.each([5, 6])('keeps the verified plan without decoding a format %i body', async format => {
+  const { db } = storage(2)
+  const header = new TextEncoder().encode(JSON.stringify({ chassis: 'scout' }))
+  const bytes = pips(format, header.length, 0, ...header)
+  expect(recordedBody(bytes)).toBeUndefined()
+  await seedLegacy(db, trained('old', { bytes, look: { ...look, chassis: 'scout' } }))
+  const original = raw(db, 'old')
+  const player = tab()
+  await player.chooseBot()
+  expect(player.guestSlot).toMatchObject({ status: 'empty', retired: 1 })
+  expect(player.config).toMatchObject({ population: 40, generations: 7 })
+  expect(player.look).toMatchObject({ chassis: 'scout' })
+  expect(raw(db, 'old')).toStrictEqual(original)
+})
+
+it.each([1, 2, 3, 4, 5, 6])('starts a fresh bot with the name, look and plan of one saved in format %i, and never changes the old one', async format => {
   const { db, transaction } = storage(2)
   await seedLegacy(db, trained('a', { bytes: pips(format, 97), config: { ...config, population: 40, generations: 7, route: { version: 4, seed: 9, screens: 5 }, weights: { ...config.weights, spin: 2, time: 3 } } }))
   db.levels.push({ ...trained('a', { bytes: pips(format, 97) }), revision: 1 })
   db.guest.set(slotKey, { state: 'occupied', id: 'a' })
   const original = raw(db, 'a')
+  await expect(loadBot('a')).rejects.toMatchObject({ name: 'DataError' })
   transaction.mockClear()
 
   // Every visit finds the same fresh bot. Looking changes nothing, so an earlier game could still open the old one.

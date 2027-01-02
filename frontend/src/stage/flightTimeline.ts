@@ -1,6 +1,6 @@
 import { effect } from '../setup/config'
 import type { FlightEvent, Frame, Run, Sample, Weights } from '../types'
-import { hasJets, readJets } from './jets'
+import { readJets } from './jets'
 import { outcomeMs, surpriseMs, type PipMood, type PipPerformance } from './reaction'
 import { clamp, frameIndex } from './replay'
 
@@ -31,9 +31,9 @@ function timedOut({ finished, hp, ms, tape }: Run) {
   return 'length' in tape && tape.length === 96 && ms === 10_000
 }
 
-// Old tracks have no gate cursor. A pair of positions cannot prove a valid
+// Single-room recordings have no gate cursor. A pair of positions cannot prove a valid
 // passage or a new best approach to a window between the two observations.
-function legacyEvents(track: Track, run?: Run) {
+function eventsFromResults(track: Track, run?: Run) {
   const events: FlightEvent[] = []
   for (let i = 1; i < track.length; i++) {
     const point = track[i]!
@@ -100,29 +100,16 @@ const jets = [0, 0, 0, 0]
 
 // The hum follows the power of all four jets together. The square root keeps
 // one jet audible without making two at once any louder than full.
-// Recordings from before the jets keep their sound: the two boosters in a
-// comparison, and travel speed in a group, which recorded no power at all.
-function engineLevel(track: Track, index: number, ms: number) {
-  if (hasJets(track)) {
-    readJets(jets, track, ms, true)
-    return Math.sqrt((jets[0]! + jets[1]! + jets[2]! + jets[3]!) / 2)
-  }
-  const point = track[index]!
-  if (!Array.isArray(point)) {
-    const [left = 0, right = 0] = point.choices ?? []
-    return (left + right) / 2
-  }
-  const prior = track[index - 1] as number[] | undefined
-  if (!prior) return 0
-  const distance = Math.hypot(point[1]! - prior[1]!, point[2]! - prior[2]!)
-  return clamp(distance / (.06 * Math.max(1, point[0]! - prior[0]!)), 0, 1)
+function engineLevel(track: Track, ms: number) {
+  if (!readJets(jets, track, ms, true)) return 0
+  return Math.sqrt((jets[0]! + jets[1]! + jets[2]! + jets[3]!) / 2)
 }
 
 export function flightTimeline(sample?: Sample, run?: Run, weights?: Weights) {
   const track = sample?.tracks[0] ?? run?.tape.frames
   if (!track?.length) return
   const end = time(track.at(-1)!)
-  const record = sample?.leadEvents ?? run?.tape.leadEvents ?? legacyEvents(track, run)
+  const record = sample?.leadEvents ?? run?.tape.leadEvents ?? eventsFromResults(track, run)
   // Even when a rapid scrape shares one gasp, every HP change has its own
   // tick. Never take health from a later pose or infer it from a reward.
   const impacts = record.filter(e => e.kind === 'impact' && e.hp !== undefined)
@@ -154,7 +141,7 @@ export function flightTimeline(sample?: Sample, run?: Run, weights?: Weights) {
     return {
       mood, timeMs, ageMs, animated, ended, endingBeat, event,
       hp: contactTick?.hp ?? health(point), contact: contactTick?.pose,
-      thrust: ended ? 0 : engineLevel(track, index, timeMs),
+      thrust: ended ? 0 : engineLevel(track, timeMs),
       intensity: !event || !animated || ended ? 1 : clamp((duration - age) / 160, 0, 1),
     }
   }

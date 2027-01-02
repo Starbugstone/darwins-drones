@@ -325,9 +325,10 @@ node frontend/verification/parity/study.mjs --group unseen --routes
 
 The offline game uses the Vue client in [frontend/src](../../frontend/src).
 
-Choosing **Speed** sets the time multiplier to 2 and progress to 1.5 in
-`frontend/src/setup/config.ts`. The client sends all eight multipliers,
-including any edits, when you select **Start training**.
+Choose one or two cards. [The client](../../frontend/src/cards/plan.ts) builds
+the multipliers from those cards, including their direction and balance.
+It sends the eight base values and any active extras to the worker. Card
+names stay in the client. The preset label for a new level is `balanced`.
 
 `frontend/src/training.worker.ts` embeds the Wasm bytes in both builds.
 The same worker trains bots and [reads saved champions](#read-a-saved-champion).
