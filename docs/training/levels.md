@@ -104,6 +104,10 @@ Five rooms give four joins. The hairpin adds two turning checkpoints, so Pip cro
 
 To practise a climb, swap the first room for **Shaft up**. To give Pip several ways around rock islands, try **Great cavern**. She senses the nearby walls and the next gate, without access to the plan or the dotted line. Her longer rays always point right, even when she turns back.
 
+In **Great cavern**, Pip can tell which way the gate lies even across a wide room. A wall she is flying towards reads closer as she speeds up. She still has to learn when to brake.
+
+**Great cavern waypoints** starts on when you build a course with a Great cavern or Mystery room. With **Explorer**, Pip can earn progress for approaching open lanes around the islands. This help fades to zero by the middle of the level. It never adds gates to pass. Turn it off to practise with just the doorway as the progress target. Either way, the test flights have no waypoint help.
+
 ## Design a cave section by section
 
 Select **Custom** or **Sur mesure**. Choose one of five illustrated paths for each screen. Each card shows an example of a different shape. The walls vary with each cave. The first path is always **Easy** with no obstacle.

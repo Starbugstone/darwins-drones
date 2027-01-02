@@ -158,6 +158,12 @@ The game checks crossings first. A valid checkpoint crossing guarantees at least
 
 **First flight** uses horizontal distance alone, capped at the next marker. Even a slide along the wall can earn progress there.
 
+### Great cavern in a room plan
+
+In new Great cavern training, the best approach to the doorway counts. The engine subtracts the straight-line distance to the nearest point of the doorway from the length of the room, with a minimum of zero. Flying at a solid part of the end wall leaves distance to cover. Only a crossing of the actual gate earns checkpoint points.
+
+With [waypoints](levels.md) and a positive progress weight, the engine also checks the approach to each open lane. It uses the best of those distances gained and the direct approach, so visiting the same spot twice cannot add points. The weight of any extra progress starts at 100% and falls linearly to zero halfway through the level. Rehearsals of earlier courses, tests, comparisons and official flights never use this help. Resuming an unfinished level keeps its original rules.
+
 ## How a cave contributes to the score
 
 `Score::new` in `engine/experiment/src/score.rs` combines three training caves and sums the eight contributions in `f64`. The table gives each term's value for one cave before the player's multipliers.

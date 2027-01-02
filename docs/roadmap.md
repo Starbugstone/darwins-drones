@@ -28,7 +28,7 @@ The [account build](../frontend/verification/accounts/README.md) has English and
 
 [Group playback](training/pip-reactions.md#which-pilot-the-portrait-follows) stays with the selected pilot by default. Players can cycle through active pilots or jump to the leader. Automatic switching after stalls and crashes is optional. These controls affect only the recorded flight.
 
-The engine can read and resume both versions of [Great cavern practice](../engine/experiment/README.md#great-cavern-navigation). Deploy this reader before the game starts writing the new rule so a rollback can still open each bot.
+New [Great cavern plans](training/levels.md) use gate direction, closing speed and progress towards the doorway. Players can switch off early waypoints. [Deploy the compatible reader first](../engine/experiment/README.md#great-cavern-navigation) so a rollback can still open each bot.
 
 The [room builder](training/levels.md#build-a-cave-with-room-cards) is ready for review. Players can combine eight room types and mystery rooms with difficulty and static obstacles, preview fresh layouts, save a course and reuse earlier designs. Training unlocks up to six rooms. Each hairpin and zigzag adds two checkpoints beyond the joins. The finish is separate. Before releasing the editor, put the compatible save reader in the rollback build so it accepts room courses in training history.
 

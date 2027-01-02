@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref, shallowReactive, shallowRef } from 
 import { roomKinds, turnCheckpoints } from '../rooms'
 import type { Lang, RoomCard } from '../types'
 import { labels } from './labels'
-import { maxScreens, minScreens, nextUnlock } from './course'
+import { hasCavern, maxScreens, minScreens, nextUnlock } from './course'
 import type { EarlierPlan } from './memories'
 import { blueprint, describeRoom, editRooms, names, roomSummary, savedRooms, saveRooms, type Blueprint, type Draft, type Edit } from './roomBuilder'
 import { useRoomPreview } from './roomPreview'
@@ -12,8 +12,8 @@ import RoomMap from './RoomMap.vue'
 import HazardIcon from './HazardIcon.vue'
 import Icon from '../components/Icon.vue'
 
-const props = defineProps<{ initial: Blueprint; limit: number; lang: Lang; earlier: EarlierPlan[] }>()
-const emit = defineEmits<{ close: []; apply: [route: Blueprint] }>()
+const props = defineProps<{ initial: Blueprint; waypoints?: boolean; limit: number; lang: Lang; earlier: EarlierPlan[] }>()
+const emit = defineEmits<{ close: []; apply: [route: Blueprint, waypoints: boolean] }>()
 const dialog = ref<HTMLDialogElement>()
 const library = ref<HTMLElement>()
 const history = shallowReactive<Draft[]>([])
@@ -22,6 +22,7 @@ const route = computed(() => draft.value.route)
 const index = computed(() => draft.value.index)
 const active = computed(() => route.value.plan[index.value])
 const { level, failed, redraw, example } = useRoomPreview(route)
+const waypoints = ref(props.waypoints ?? true)
 const zoom = ref(false)
 const inserting = ref(false)
 const canAdd = computed(() => route.value.rooms < props.limit)
@@ -34,6 +35,8 @@ const levels = ['easy', 'medium', 'hard'] as const
 const obstacles = ['none', 'ice', 'magma', 'thorns'] as const
 const words = computed(() => labels[props.lang].plan)
 const t = computed(() => props.lang === 'fr' ? {
+  waypoints: 'Repères en grande caverne',
+  guidance: 'Avec la carte Exploration, se rapprocher des passages entre les rochers rapporte des points. Cette aide disparaît à mi-entraînement.',
   title: 'Construire une grotte', cancel: 'Fermer sans appliquer', apply: 'Utiliser ce parcours', finish: 'Arrivée',
   fresh: 'Les cartes fixent le parcours. Les parois et les salles mystères varient à chaque vol.',
   example: 'Autre exemple', zoom: 'Voir la salle', whole: 'Toute la grotte',
@@ -46,6 +49,8 @@ const t = computed(() => props.lang === 'fr' ? {
   error: 'Enregistrement indisponible. Vous pouvez encore utiliser le parcours.',
   reuse: 'Reprendre un niveau', gen: 'Gén.', choose: 'Choisissez une salle', locked: 'salles requises', stop: 'Annuler l’insertion',
 } : {
+  waypoints: 'Great cavern waypoints',
+  guidance: 'Explorer gives credit for approaching gaps around the rocks. This help fades out halfway through training.',
   title: 'Build a cave', cancel: 'Close without applying', apply: 'Use this course', finish: 'Finish',
   fresh: 'The cards set the route. Walls and mystery rooms vary each flight.',
   example: 'Another example', zoom: 'Zoom to room', whole: 'Whole cave',
@@ -62,7 +67,7 @@ const t = computed(() => props.lang === 'fr' ? {
 onMounted(() => dialog.value?.showModal())
 function apply() {
   dialog.value?.close()
-  emit('apply', route.value)
+  emit('apply', route.value, waypoints.value)
 }
 function select(i: number) {
   inserting.value = false
@@ -167,6 +172,10 @@ function drop(i: number) {
           <button type="button" :aria-pressed="zoom" @click="zoom = !zoom">{{ zoom ? t.whole : t.zoom }}</button>
         </div>
         <p>{{ t.fresh }}</p>
+        <label v-if="hasCavern(route.plan)" class="waypoints">
+          <input v-model="waypoints" type="checkbox" data-testid="room-waypoints" />
+          <span><strong>{{ t.waypoints }}</strong>{{ t.guidance }}</span>
+        </label>
         <div class="placed">
           <button v-for="(card, i) of route.plan" :key="i" type="button" :data-room-index="i" :aria-pressed="index === i"
             :aria-label="(i+1) + '. ' + describeRoom(card, lang)" :title="describeRoom(card, lang)" draggable="true"
@@ -252,6 +261,12 @@ p { color: var(--muted); font-size: .79rem; }
   overflow: auto; overscroll-behavior: contain; display: grid; gap: .65rem 1.5rem;
   grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); padding: 1rem 1.15rem;
 }
+.waypoints {
+  display: flex; align-items: flex-start; gap: .6rem; color: var(--muted);
+  cursor: pointer; font-size: .79rem; line-height: 1.4; padding-block: .35rem;
+}
+.waypoints input { flex: none; width: 1.1rem; height: 1.1rem; margin: .06rem 0 0; accent-color: var(--cyan); }
+.waypoints strong { display: block; color: var(--ink); font-size: .86rem; }
 .summary, .arrange, .palette { display: flex; flex-direction: column; gap: .55rem; min-width: 0; }
 .palette { grid-column: 2; grid-row: 1 / 3; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
