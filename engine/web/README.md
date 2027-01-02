@@ -130,12 +130,12 @@ If `cave.fly` throws a string, the brain can't fly, whatever the cave is like.
 Anything else that it throws is a crash.
 
 Construction, saving, loading and inspection throw the session's error string on
-failure. All readers accept compatible [v6 saves](../experiment/README.md#local-saves)
+failure. All readers accept compatible [v7 saves](../experiment/README.md#local-saves)
 for single rooms (generator 3), scrolling caves (generator 4) and caves made of
 rooms (generator 5). Pip uses motion 9. The other [flight bodies](../experiment/README.md#flight-bodies)
 use motion 10 and save the plan's `chassis`. All support rewards 6, 7 and 8. The readers reject
-every earlier save: those from before the four jets, those of bots with 16
-memory values, those of bots that learned to fly with gravity and those using four independent outputs.
+formats 1 through 6. Format 5 used four independent outputs. Format 6 used
+signed controls with the shorter, fixed sensor fan.
 Keep the last complete save until the next write succeeds.
 
 ### Inspect a saved champion

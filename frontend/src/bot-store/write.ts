@@ -1,7 +1,7 @@
 import { incompatible, read, transaction } from './database'
 import { assertGuestWrite, markOccupied } from './guest'
 import type { BotMeta } from './index'
-import { recordedBody, storedMeta, type StoredMeta } from './metadata'
+import { recordedBody, retired, storedMeta, type StoredMeta } from './metadata'
 
 // Detect accidental mismatches between stores. Name, look and visibility are editable.
 export async function checksum(meta: BotMeta, bytes: Uint8Array): Promise<string> {
@@ -25,7 +25,7 @@ export async function writeBot(meta: BotMeta, bytes: Uint8Array): Promise<void> 
   const revision = meta.revision - 1
   // Web Crypto can yield beyond the active lifetime of an IndexedDB transaction.
   const record = storedMeta(meta)
-  if (record.flightBody !== recordedBody(bytes)) throw incompatible()
+  if (retired(bytes) || record.flightBody !== recordedBody(bytes)) throw incompatible()
   const stored: StoredMeta = { ...record, integrity: await checksum(record, bytes) }
 
   await transaction(['bots', 'checkpoints', 'levels'], 'readwrite', async tx => {
@@ -43,16 +43,14 @@ export async function writeBot(meta: BotMeta, bytes: Uint8Array): Promise<void> 
     }
     // Total minus generation is constant throughout a level, even on resume.
     const newLevel = previous && (previous.seed !== seed || previous.total - previous.generation !== total - generation)
-    let body = previous?.flightBody
-    if (previous && !body && (record.flightBody || newLevel)) {
-      // Older clients could drop a label. At a level boundary check that even
-      // an unlabelled Pip plan agrees, without rereading the pilots every generation.
-      const saved = await read<Uint8Array | undefined>(tx.objectStore('checkpoints').get(id))
-      if (!saved) throw incompatible()
-      body = recordedBody(saved)
-    }
-    if (previous && body !== record.flightBody) throw incompatible()
     const activate = await assertGuestWrite(tx, id, !!previous)
+    if (previous) {
+      // A retired save can still own the slot so an older build can reopen it.
+      const saved = await read<Uint8Array | undefined>(tx.objectStore('checkpoints').get(id))
+      if (!(saved instanceof Uint8Array) || retired(saved)) throw incompatible()
+      const body = recordedBody(saved)
+      if (body !== record.flightBody || (previous.flightBody && previous.flightBody !== body)) throw incompatible()
+    }
     try {
       if (activate) markOccupied(tx, id)
       if (newLevel) tx.objectStore('levels').add(previous)

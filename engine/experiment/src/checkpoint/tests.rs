@@ -615,6 +615,7 @@ fn reject_all(bytes: &[u8], message: &str) {
         Session::resume(bytes).err(),
         Session::continue_on(bytes, &plan("chamber", 2).to_string(), 3).err(),
         Session::inspect_champion(bytes).err(),
+        Session::replay_champion(bytes).err(),
         Session::champion_brain(bytes).err(),
         Session::measure_changes(bytes).err(),
         Session::measure_memory(bytes, &plan("chamber", 2).to_string()).err(),

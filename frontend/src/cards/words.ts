@@ -24,7 +24,6 @@ const en = {
   laid: (name: string, i: number) => `${name} is in slot ${i + 1}.`, replaced: (name: string) => `${name} is back in your hand.`,
   moved: 'Swapped.', dropped: 'Nothing changed.', first: 'Choose a card for this slot.',
   pull: (a: string, b: string) => `${a} and ${b} pull apart.`, both: 'Adjust their balance.', pullShort: (name: string) => `Pulls apart from ${name}`,
-  self: 'set by you', changed: 'changed',
   stage: 'She hovers in her cave. Tap her!', sound: 'Sound',
   // Pip herself.
   empty: 'What should I try?', two: 'Both? I’ll do my best!',
@@ -73,7 +72,6 @@ export const words: Record<Lang, Words> = {
     laid: (name, i) => `${name} est dans l’emplacement ${i + 1}.`, replaced: name => `${name} revient dans votre main.`,
     moved: 'Échangées.', dropped: 'Rien n’a changé.', first: 'Choisissez une carte pour cet emplacement.',
     pull: (a, b) => `${a} et ${b} s’opposent.`, both: 'Ajustez leur importance.', pullShort: name => `S’oppose à ${name}`,
-    self: 'réglé par vous', changed: 'modifiée',
     stage: 'Elle flotte dans sa grotte. Touchez-la !', sound: 'Son',
     empty: 'Que veux-tu que j’essaie ?', two: 'Les deux ? Je vais essayer !',
     without: name => `D’accord, sans « ${name} ».`, better: 'Je progresse !', same: 'C’était amusant ! On recommence ?', clever: 'Hi hi ! Je suis maligne, non ?',
